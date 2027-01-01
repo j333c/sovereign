@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.14] - 2027-01-01
+
+Centralized stale-mount-safe startup directory initialization across all daemon subsystems and split Automated vs. HITL verification checklist.
+
+### Fixed
+- **Centralized stale-mount-safe `MkdirAllSafe` (`internal/fsutil/fsutil.go`, `internal/storage/`, `internal/enrichment/`, `internal/optical/`, `internal/documents/`):** Added shared `IsNetworkMount`, `IsUnderNetworkMount`, and `MkdirAllSafe` helpers inspecting `/proc/mounts` without blocking I/O and updated all 6 startup constructors (`EnsureDataLayout`, `EnsureDropzoneDirectories`, `NewEnrichmentEngine`, `NewOpticalRipper`, `documents.NewPoller`, `documents.NewIngestEngine`) so a stale CIFS/NFS share never blocks daemon boot or leaves the UI stuck on `/boot`.
+
+### Changed
+- Rewrote `docs/real-machine-smoke-checklist.md` tailored to the active test host (`debjens`) and separated Automated/Agent-Verified checks from Human-in-the-Loop (HITL) checks.
+- Aligned version metadata to `v1.0.0-rc.14`.
+
+---
+
 ## [v1.0.0-rc.13] - 2027-01-01
 
 Stale network mount startup resilience and updated `v1.0.0-rc.13` real-machine HITL smoke checklist.
