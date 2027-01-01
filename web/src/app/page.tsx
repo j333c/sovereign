@@ -362,8 +362,24 @@ function HomeScreenContent({
       }));
 
       try {
-        await client.restartService(backendId);
+        if (previousState?.status === "stopped") {
+          await client.activateService(backendId);
+        } else {
+          await client.restartService(backendId);
+        }
       } catch (err: unknown) {
+        if (
+          err instanceof ProblemDetailsError &&
+          previousState?.status !== "stopped" &&
+          `${err.title || ""} ${err.detail || ""}`.toLowerCase().includes("inactive")
+        ) {
+          try {
+            await client.activateService(backendId);
+            return;
+          } catch (activateErr: unknown) {
+            err = activateErr;
+          }
+        }
         let title = t.restartFailed;
         let detail = t.restartFailedDetail;
         if (err instanceof ProblemDetailsError) {

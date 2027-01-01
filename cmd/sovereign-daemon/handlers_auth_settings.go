@@ -1,12 +1,13 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 	"sovereign/internal/auth"
 	"sovereign/internal/supervisor"
+	"strings"
 )
 
 func (s *Server) handleSetupStatus(w http.ResponseWriter, r *http.Request) {
@@ -78,11 +79,61 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	authMgr.SetSessionCookie(w, sess.Token)
+
+	// Automatically activate services selected during first-run setup in the background.
+	if len(req.Features) > 0 {
+		s.mu.RLock()
+		mgr := s.serviceMgr
+		s.mu.RUnlock()
+		if mgr != nil {
+			selected := mapFeaturesToServices(req.Features)
+			if len(selected) > 0 {
+				go func(services []string) {
+					ctx := context.Background()
+					for _, svcID := range services {
+						s.logger.Info("activating feature service selected during setup", "service", svcID)
+						if _, actErr := mgr.ActivateService(ctx, svcID); actErr != nil {
+							s.logger.Warn("failed to auto-activate service after setup", "service", svcID, "error", actErr)
+							continue
+						}
+						s.syncIngressRoutes(ctx)
+					}
+				}(selected)
+			}
+		}
+	}
+
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"status":        "ok",
 		"is_configured": true,
 		"session":       sess,
 	})
+}
+
+func mapFeaturesToServices(features []string) []string {
+	var out []string
+	seen := make(map[string]bool)
+	add := func(id string) {
+		if !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, f := range features {
+		switch strings.ToLower(strings.TrimSpace(f)) {
+		case "video":
+			add("jellyfin")
+		case "audio":
+			add("navidrome")
+			add("audiobookshelf")
+		case "dms":
+			add("paperless")
+		case "ai":
+			add("llama")
+			add("openwebui")
+		}
+	}
+	return out
 }
 
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
