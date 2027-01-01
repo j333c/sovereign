@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.23] - 2027-01-02
+
+Clean public GitHub repository export, removed promotional `/hardware` and `/landing` routes (moved to GitHub Wiki), calm startup/inactive dashboard statuses, honest media/Paperless descriptors, llama.cpp Safe Stub explanation, mounted-volumes storage table, live GPU inventory with update-proof workload overrides, and richer System & Hardware settings.
+
+### Added
+- **System & Hardware API (`GET /api/v1/system/hardware`):** Exposes daemon version, OS/arch, CPU cores, total RAM, optical drives, discovered GPUs (vendor, PCI address, VRAM, accel backend, role), and effective workload assignments.
+- **Mounted Volumes view (`StorageSettingsTab`):** Lists `/`, `/data`, and active network/local mounts under `/data` from `/proc/mounts` with source/share, filesystem badge, and capacity (skipping `statfs` on degraded network shares).
+- **Update-proof GPU workload overrides (`HardwareSharingTab`, `JellyfinProvisioner`, `LlamaProvisioner`):** Allows pinning Jellyfin, `llama.cpp`, and overnight transcoding to specific GPUs via SQLite settings (`gpu_jellyfin_device`, `gpu_llama_device`, `gpu_transcode_device`) without touching upstream images, falling back automatically to PCI-topology detection if a device disappears.
+- **Clean public GitHub export (`scripts/export-public.sh`):** Keeps internal development documentation on internal `origin` while publishing a clean, user-facing tree to `github`.
+
+### Fixed
+- **Dashboard startup & inactive statuses (`StatusBadge`, `ServiceCard`, `page.tsx`):** Shows calm neutral `■ Inactive` / `Not installed` badges instead of bright red `Stopped / Error (Inactive)`, and holds cards in `starting` until `/api/v1/services` responds.
+- **Truthful dashboard descriptors (`page.tsx`, 4-locale i18n):** Removed hardcoded `"124 Movies"` metric and stopped displaying `"Mailbox Connected"` when Paperless-ngx is inactive or not installed.
+- **`llama.cpp` Safe Stub explanation (`supervisor.go`, `ServicesSettingsTab`):** Surfaces clear guidance and a direct link to **AI Backend & Models** when no `.gguf` model is installed yet.
+- **Installed Version display (`SystemSettingsTab`):** Renders the running Sovereign version alongside OS/arch, CPU, RAM, GPU mode, detected GPUs, and optical drive status.
+- **Test isolation (`handlers_storage_test.go`):** Isolated `TestServer_StoragePersistenceRestorationOnRestart` from the host Docker socket.
+
+### Changed
+- Removed promotional `/hardware` and `/landing` routes from the appliance web UI (documentation now lives on the [GitHub Wiki](https://github.com/j333c/sovereign/wiki)).
+- Aligned appliance version metadata to `v1.0.0-rc.23` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.22] - 2027-01-02
 
 Generic sysfs iGPU/dGPU PCI-topology classification, smooth live DVD rip progress, empty-tray CD guard, cleaner appliance navigation (moving promotional Hardware/Showcase links out to GitHub Wiki), and Wiki page drafts.

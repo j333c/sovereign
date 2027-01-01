@@ -151,10 +151,10 @@ Sovereign is localized with 100% string and documentation parity across four lau
 - **Spanish (Español)**: [docs/guides/es/GUIAS.md](docs/guides/es/GUIAS.md)
 - **French (Français)**: [docs/guides/fr/GUIDES.md](docs/guides/fr/GUIDES.md)
 
-Interactive in-browser documentation and feature showcases are accessible directly at:
-- **Feature Showcase**: `http://sovereign.local/landing`
+Documentation and feature showcases are available on the GitHub Wiki and in-browser:
+- **Feature Showcase**: [GitHub Wiki — Showcase](https://github.com/j333c/sovereign/wiki/Showcase)
+- **Hardware Tiers & Hybrid GPU Guide**: [GitHub Wiki — Hardware Tiers](https://github.com/j333c/sovereign/wiki/Hardware-Tiers)
 - **Guides & Troubleshooting**: `http://sovereign.local/guides`
-- **Hardware Tier Calculator**: `http://sovereign.local/hardware`
 
 ---
 

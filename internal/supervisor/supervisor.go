@@ -255,6 +255,9 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 	if jp == nil {
 		jp = NewJellyfinProvisioner(cfg.DataDir, cfg.Logger, cfg.HardwareOpts)
 	}
+	if cfg.StateStore != nil {
+		jp.SetSettingStore(cfg.StateStore)
+	}
 
 	ap := cfg.AudioProvisioner
 	if ap == nil {
@@ -426,6 +429,12 @@ func (m *ServiceManager) SetStateStore(ss ServiceStateStore) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.stateStore = ss
+	if m.jellyfinProvisioner != nil {
+		m.jellyfinProvisioner.SetSettingStore(ss)
+	}
+	if m.llamaProvisioner != nil {
+		m.llamaProvisioner.SetSettingStore(ss)
+	}
 }
 
 func autoStartSettingKey(serviceID string) string {

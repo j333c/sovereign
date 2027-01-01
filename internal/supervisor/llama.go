@@ -258,8 +258,18 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 		return nil, fmt.Errorf("failed to ensure models directory %q: %w", modelsDir, err)
 	}
 
-	// 2. Probe hardware acceleration & calculate thread budget
+	// 2. Probe hardware acceleration & calculate thread budget (with optional GPU override)
 	hw, isGPU := DetectLlamaHardware(hwOpts)
+	p.mu.RLock()
+	store := p.settingStore
+	p.mu.RUnlock()
+	if store != nil {
+		if override, sErr := store.GetSetting(ctx, "gpu_llama_device"); sErr == nil && override != "" {
+			overridden := applyGPUOverride(override, hwOpts, hw)
+			hw = overridden
+			isGPU = overridden.Type != HWAccelNone && len(overridden.Devices) > 0
+		}
+	}
 	threads := CalculateLlamaThreads(cpuFn())
 
 	// 3. Scan models directory for candidate model files
@@ -331,9 +341,6 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 	// Context length and GPU offload layers are dynamically read from settingStore (defaults: 4096, 99)
 	ctxLength := "4096"
 	gpuLayers := "99"
-	p.mu.RLock()
-	store := p.settingStore
-	p.mu.RUnlock()
 	if store != nil {
 		if val, err := store.GetSetting(ctx, "ai_context_length"); err == nil && val != "" {
 			ctxLength = val

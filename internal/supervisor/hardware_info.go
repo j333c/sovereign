@@ -128,6 +128,50 @@ func normalizeAssignment(override, fallback string, knownPaths map[string]bool) 
 	return fallback
 }
 
+// applyGPUOverride selects a user-configured GPU device if it is valid and currently present
+// on the host; otherwise it falls back cleanly to automatic PCI-topology detection.
+func applyGPUOverride(override string, opts HardwareProbeOptions, fallback HardwareDetectResult) HardwareDetectResult {
+	v := strings.TrimSpace(override)
+	if v == "" || strings.EqualFold(v, "auto") || !ValidateGPUDeviceOverride(v) {
+		return fallback
+	}
+	if opts.DevRoot == "" {
+		opts.DevRoot = "/dev"
+	}
+	if opts.SysfsRoot == "" {
+		opts.SysfsRoot = "/sys"
+	}
+	nodes := discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot)
+	for _, n := range nodes {
+		p := "/dev/dri/" + n.Name
+		if p == v {
+			return HardwareDetectResult{
+				Type:        accelTypeForVendor(n.Vendor),
+				Devices:     []string{p + ":" + p},
+				VaapiDevice: p,
+				IsHybrid:    len(nodes) > 1,
+			}
+		}
+	}
+	if v == "/dev/nvidia0" {
+		if _, err := os.Stat(filepath.Join(opts.DevRoot, "nvidia0")); err == nil {
+			var nvidiaDevices []string
+			for _, c := range []string{"nvidia0", "nvidiactl", "nvidia-uvm", "nvidia-modeset"} {
+				devPath := filepath.Join(opts.DevRoot, c)
+				if _, sErr := os.Stat(devPath); sErr == nil {
+					nvidiaDevices = append(nvidiaDevices, devPath+":"+devPath)
+				}
+			}
+			return HardwareDetectResult{
+				Type:     HWAccelNVENC,
+				Devices:  nvidiaDevices,
+				IsHybrid: len(nodes) > 0,
+			}
+		}
+	}
+	return fallback
+}
+
 // ProbeSystemHardware inspects host CPU, RAM, GPUs, optical drives, and workload GPU assignments.
 func ProbeSystemHardware(opts HardwareProbeOptions, overrides map[string]string) SystemHardwareReport {
 	if opts.DevRoot == "" {

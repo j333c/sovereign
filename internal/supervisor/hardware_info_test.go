@@ -68,4 +68,20 @@ func TestProbeSystemHardware_DualGPUAndOverrides(t *testing.T) {
 	if overridden.Assignments.Jellyfin != "/dev/dri/renderD128" {
 		t.Errorf("expected override renderD128, got %q", overridden.Assignments.Jellyfin)
 	}
+
+	// applyGPUOverride uses exact valid device, and falls back gracefully if device disappears.
+	fallback := HardwareDetectResult{Type: HWAccelVAAPI, Devices: []string{"/dev/dri/renderD129:/dev/dri/renderD129"}, VaapiDevice: "/dev/dri/renderD129"}
+	opts := HardwareProbeOptions{DevRoot: devRoot, SysfsRoot: sysfsRoot, ProcRoot: procRoot}
+	gotOverride := applyGPUOverride("/dev/dri/renderD128", opts, fallback)
+	if gotOverride.Type != HWAccelQSV || gotOverride.VaapiDevice != "/dev/dri/renderD128" {
+		t.Errorf("expected QSV renderD128 override, got %+v", gotOverride)
+	}
+	gotMissing := applyGPUOverride("/dev/dri/renderD199", opts, fallback)
+	if gotMissing.VaapiDevice != "/dev/dri/renderD129" {
+		t.Errorf("expected fallback renderD129 when override device missing, got %+v", gotMissing)
+	}
+	gotAuto := applyGPUOverride("auto", opts, fallback)
+	if gotAuto.VaapiDevice != "/dev/dri/renderD129" {
+		t.Errorf("expected fallback renderD129 for auto, got %+v", gotAuto)
+	}
 }

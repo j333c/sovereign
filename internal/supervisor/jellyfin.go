@@ -49,12 +49,18 @@ type JellyfinProvisionResult struct {
 // JellyfinProvisioner prepares storage paths, direct-play configuration, hardware acceleration,
 // and handles library refresh dispatches for the Jellyfin video streaming container.
 type JellyfinProvisioner struct {
-	dataDir     string
-	logger      *slog.Logger
-	hwOpts      HardwareProbeOptions
-	httpClient  *http.Client
-	baseURL     string
-	RefreshFunc func(ctx context.Context) error
+	dataDir      string
+	logger       *slog.Logger
+	hwOpts       HardwareProbeOptions
+	httpClient   *http.Client
+	baseURL      string
+	settingStore SettingGetter
+	RefreshFunc  func(ctx context.Context) error
+}
+
+// SetSettingStore sets or updates the settings store for optional GPU device overrides.
+func (p *JellyfinProvisioner) SetSettingStore(s SettingGetter) {
+	p.settingStore = s
 }
 
 // NewJellyfinProvisioner initializes a new provisioner for Jellyfin.
@@ -411,8 +417,13 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 		}
 	}
 
-	// 2. Hardware acceleration detection
+	// 2. Hardware acceleration detection (with optional update-proof user GPU override)
 	hw := DetectHardwareAcceleration(p.hwOpts)
+	if p.settingStore != nil {
+		if override, sErr := p.settingStore.GetSetting(ctx, "gpu_jellyfin_device"); sErr == nil && override != "" {
+			hw = applyGPUOverride(override, p.hwOpts, hw)
+		}
+	}
 	p.logger.Info("detected hardware acceleration for jellyfin", "type", hw.Type, "devices", hw.Devices)
 
 	// 3. Ensure direct-play and system XML configurations exist in Jellyfin's /config/config directory
