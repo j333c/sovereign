@@ -130,6 +130,9 @@ paths:
       operationId: rebootSystem
       tags:
         - System
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Appliance is rebooting.
@@ -143,8 +146,14 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
-        '500':
-          description: Internal server error.
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -153,16 +162,39 @@ paths:
   /api/v1/system/factory-reset:
     post:
       summary: Resets appliance configuration to factory defaults
-      description: Validates RESET confirmation string, resets database state, and invalidates sessions.
+      description: |
+        Validates a localized factory-reset confirmation token, resets database state, and invalidates active sessions.
+        Checks the JSON body `confirmation` field first, then falls back to the `X-Confirmation-Token` header,
+        and finally the `?confirmation=` query parameter.
+        Accepted tokens (trimmed, case-insensitive, NFD/NFC normalized):
+        RESET, DELETE, LÖSCHEN/LOESCHEN, ZURÜCKSETZEN/ZURUECKSETZEN, ELIMINAR, RESTABLECER, SUPPRIMER, RÉINITIALISER/REINITIALISER.
       operationId: factoryReset
       tags:
         - System
+      parameters:
+        - name: X-Confirmation-Token
+          in: header
+          required: false
+          description: Fallback localized confirmation token if omitted from JSON body.
+          schema:
+            type: string
+            example: RESET
+        - name: confirmation
+          in: query
+          required: false
+          description: Fallback localized confirmation token if omitted from JSON body and X-Confirmation-Token header.
+          schema:
+            type: string
+            example: RESET
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/FactoryResetRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Appliance reset to factory defaults.
@@ -171,7 +203,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/SystemActionResponse'
         '400':
-          description: Invalid confirmation string.
+          description: Missing or invalid localized confirmation token.
           content:
             application/problem+json:
               schema:
@@ -182,6 +214,25 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Failed to reset appliance configuration.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
   /api/v1/system/update-status/dismiss:
     post:
       summary: Dismisses the overnight update notification
@@ -189,6 +240,9 @@ paths:
       operationId: dismissUpdateStatus
       tags:
         - System
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Overnight update status dismissed successfully.
@@ -198,6 +252,24 @@ paths:
                 $ref: '#/components/schemas/DismissUpdateStatusResponse'
         '500':
           description: Internal server error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -226,6 +298,20 @@ paths:
       summary: Real-time SSE telemetry stream alias
       description: Convenience root alias for /api/v1/system/events emitting telemetry, service lifecycle, and dms events (including dms.deadline_detected).
       operationId: getEvents
+      responses:
+        '200':
+          description: Continuous Server-Sent Events telemetry stream.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: SSE stream emitting telemetry.update, service.*, and dms.* events.
+
+  /api/v1/events:
+    get:
+      summary: Real-time SSE telemetry event stream alias
+      description: Alias for /api/v1/system/events emitting continuous hardware telemetry, service lifecycle, and document events.
+      operationId: getV1Events
       responses:
         '200':
           description: Continuous Server-Sent Events telemetry stream.
@@ -279,6 +365,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StorageInitializeRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Storage pool successfully initialized and mounted.
@@ -298,6 +387,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/storage/nas/test:
     post:
@@ -310,6 +417,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StorageNASTestRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Network storage credentials and connectivity verified successfully.
@@ -329,6 +439,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/storage/nas/mount:
     post:
@@ -341,6 +469,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/StorageNASMountRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Network storage share mounted successfully.
@@ -356,6 +487,24 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '500':
           description: Mount execution failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -514,6 +663,9 @@ paths:
       summary: Retrieve administrative settings
       description: Returns configuration settings. Requires administrative privileges.
       operationId: getSettings
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Configuration settings.
@@ -533,18 +685,45 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Database is not initialized or internal error retrieving settings.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
     post:
       summary: Update administrative settings
-      description: Updates key-value settings. Requires administrative privileges.
+      description: |
+        Updates allowlisted configuration settings. Requires administrative privileges.
+        Switching `update_channel` to `preview` requires a localized confirmation token
+        (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU) in the JSON body
+        `confirmation` field, with fallbacks to the `X-Confirmation-Token` header and
+        `?confirmation=` query parameter.
       operationId: updateSettings
+      parameters:
+        - name: X-Confirmation-Token
+          in: header
+          required: false
+          description: Fallback localized preview confirmation token if omitted from JSON body.
+          schema:
+            type: string
+            example: PREVIEW
+        - name: confirmation
+          in: query
+          required: false
+          description: Fallback localized preview confirmation token if omitted from JSON body and X-Confirmation-Token header.
+          schema:
+            type: string
+            example: PREVIEW
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties:
-                type: string
+              $ref: '#/components/schemas/SettingsUpdateRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Settings updated successfully.
@@ -557,7 +736,7 @@ paths:
                     type: string
                     example: ok
         '400':
-          description: Malformed payload.
+          description: Malformed payload, unsupported or protected setting key, invalid update channel, or missing/invalid preview confirmation token.
           content:
             application/problem+json:
               schema:
@@ -570,22 +749,49 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '403':
           description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Database is not initialized or failed to update setting.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
     put:
       summary: Update administrative settings
-      description: Updates key-value settings via PUT. Requires administrative privileges.
+      description: |
+        Updates allowlisted configuration settings via PUT. Requires administrative privileges.
+        Switching `update_channel` to `preview` requires a localized confirmation token
+        (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU) in the JSON body
+        `confirmation` field, with fallbacks to the `X-Confirmation-Token` header and
+        `?confirmation=` query parameter.
       operationId: updateSettingsPut
+      parameters:
+        - name: X-Confirmation-Token
+          in: header
+          required: false
+          description: Fallback localized preview confirmation token if omitted from JSON body.
+          schema:
+            type: string
+            example: PREVIEW
+        - name: confirmation
+          in: query
+          required: false
+          description: Fallback localized preview confirmation token if omitted from JSON body and X-Confirmation-Token header.
+          schema:
+            type: string
+            example: PREVIEW
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties:
-                type: string
+              $ref: '#/components/schemas/SettingsUpdateRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Settings updated successfully.
@@ -598,7 +804,7 @@ paths:
                     type: string
                     example: ok
         '400':
-          description: Malformed payload or missing preview confirmation token.
+          description: Malformed payload, unsupported or protected setting key, invalid update channel, or missing/invalid preview confirmation token.
           content:
             application/problem+json:
               schema:
@@ -611,6 +817,12 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '403':
           description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Database is not initialized or failed to update setting.
           content:
             application/problem+json:
               schema:
@@ -671,7 +883,7 @@ paths:
   /api/v1/services/{id}/activate:
     post:
       summary: Activate managed service on-demand
-      description: Pulls OCI image from official repository on-demand and starts container with bounded memory.
+      description: Pulls OCI image from official repository on-demand and starts container synchronously with bounded memory.
       operationId: activateService
       parameters:
         - name: id
@@ -681,6 +893,9 @@ paths:
           schema:
             type: string
             example: paperless
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Service activated successfully.
@@ -688,12 +903,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ServiceStatus'
-        '202':
-          description: Service activation initiated.
+        '400':
+          description: Service ID missing in request path.
           content:
-            application/json:
+            application/problem+json:
               schema:
-                $ref: '#/components/schemas/ServiceStatus'
+                $ref: '#/components/schemas/ProblemDetails'
         '404':
           description: Service not found.
           content:
@@ -712,6 +927,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/services/{id}/deactivate:
     post:
@@ -726,6 +959,9 @@ paths:
           schema:
             type: string
             example: paperless
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Service deactivated successfully.
@@ -745,6 +981,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/services/{id}/restart:
     post:
@@ -759,6 +1013,9 @@ paths:
           schema:
             type: string
             example: paperless
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Service restarted successfully.
@@ -784,6 +1041,18 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/services/{id}/refresh:
     post:
@@ -797,6 +1066,9 @@ paths:
           schema:
             type: string
             example: jellyfin
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Library refresh triggered successfully.
@@ -827,13 +1099,25 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '503':
-          description: Service inactive.
+          description: Service inactive, or authentication/authorization state unavailable.
           content:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '500':
           description: Internal supervisor error.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
           content:
             application/problem+json:
               schema:
@@ -860,6 +1144,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ServiceUpgradeRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Service upgraded and revision recorded.
@@ -887,6 +1174,18 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '500':
           description: Internal supervisor error during upgrade.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -919,6 +1218,9 @@ paths:
                   type: integer
                   description: Optional revision number to rollback.
                   example: 3
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Service successfully rolled back.
@@ -950,6 +1252,18 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/drop/upload:
     post:
@@ -960,7 +1274,24 @@ paths:
         Documents: PDF, PNG, JPG, JPEG, TIFF, TIF).
         Atomically moves verified media to /data/media/:category (triggering library refresh)
         or verified documents to /data/documents/consume/ (0644 permissions, emitting dms.document_ingested).
+        Category precedence: multipart `category` field overrides the `?category=` query parameter,
+        which overrides the `X-Media-Category` header fallback.
       operationId: uploadDropMedia
+      parameters:
+        - name: category
+          in: query
+          required: false
+          description: Fallback target library category when omitted from multipart form fields.
+          schema:
+            type: string
+            enum: [movies, tv, music, audiobooks, documents]
+        - name: X-Media-Category
+          in: header
+          required: false
+          description: Fallback target library category when omitted from multipart form fields and ?category= query parameter.
+          schema:
+            type: string
+            enum: [movies, tv, music, audiobooks, documents]
       requestBody:
         required: true
         content:
@@ -968,13 +1299,12 @@ paths:
             schema:
               type: object
               required:
-                - category
                 - file
               properties:
                 category:
                   type: string
                   enum: [movies, tv, music, audiobooks, documents]
-                  description: Target library category
+                  description: Target library category (may alternatively be supplied via ?category= or X-Media-Category).
                 file:
                   type: string
                   format: binary
@@ -988,6 +1318,12 @@ paths:
                 $ref: '#/components/schemas/DropUploadResponse'
         '400':
           description: Missing or invalid category or file field.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '499':
+          description: Client closed connection or aborted upload stream.
           content:
             application/problem+json:
               schema:
@@ -1051,6 +1387,9 @@ paths:
                   type: string
                   format: binary
                   description: Scanned document or image file
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Document verified and moved to Paperless consume folder.
@@ -1076,12 +1415,33 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/documents/imap:
     get:
       summary: Retrieve configured IMAP mailbox settings
       description: Returns active IMAP connection settings with passwords masked as asterisks.
       operationId: getIMAPConfig
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Current IMAP mailbox configuration.
@@ -1091,6 +1451,24 @@ paths:
                 $ref: '#/components/schemas/IMAPConfigResponse'
         '500':
           description: Internal supervisor error retrieving IMAP settings.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1108,6 +1486,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IMAPConfigRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: IMAP configuration saved successfully.
@@ -1127,6 +1508,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/documents/imap/test:
     post:
@@ -1142,6 +1541,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/IMAPTestRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Mailbox connection and login handshake succeeded.
@@ -1157,6 +1559,24 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '502':
           description: Mailbox connection or authentication failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1185,6 +1605,9 @@ paths:
           schema:
             type: integer
             default: 14
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: List of detected document deadlines and obligations.
@@ -1196,6 +1619,24 @@ paths:
                   $ref: '#/components/schemas/DocumentDeadline'
         '500':
           description: Internal server error querying deadlines.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1214,6 +1655,9 @@ paths:
           description: Unique deadline UUID identifier.
           schema:
             type: string
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Deadline dismissed successfully.
@@ -1233,6 +1677,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/documents/deadlines/scan:
     post:
@@ -1247,6 +1709,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ScanDeadlinesRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Scan executed and detected obligations returned.
@@ -1266,6 +1731,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/alerts/config:
     get:
@@ -1273,6 +1756,9 @@ paths:
       description: |
         Retrieves current alert channel configurations for Home Assistant webhooks, MQTT, and SMTP email digests with passwords redacted.
       operationId: getAlertConfig
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Alert channel configuration with passwords redacted.
@@ -1282,6 +1768,24 @@ paths:
                 $ref: '#/components/schemas/AlertConfigResponse'
         '500':
           description: Error retrieving alert configuration.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1297,6 +1801,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateAlertConfigRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Updated alert configuration with passwords redacted.
@@ -1316,6 +1823,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/alerts/test/webhook:
     post:
@@ -1329,6 +1854,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TestWebhookRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Test notification dispatched successfully.
@@ -1348,6 +1876,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/alerts/test/mqtt:
     post:
@@ -1361,6 +1907,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TestMQTTRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Test packet published successfully.
@@ -1380,6 +1929,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/alerts/test/email:
     post:
@@ -1393,6 +1960,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TestEmailRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Test email dispatched successfully.
@@ -1412,6 +1982,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/alerts/dispatch:
     post:
@@ -1419,6 +2007,9 @@ paths:
       description: |
         Manually triggers evaluation of pending deadlines and delivers alerts across all configured channels, updating deadline states to notified.
       operationId: dispatchAlerts
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Alert cycle completed.
@@ -1428,6 +2019,24 @@ paths:
                 $ref: '#/components/schemas/AlertDispatchResponse'
         '500':
           description: Error executing alert dispatch cycle.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1457,6 +2066,9 @@ paths:
       summary: Eject optical drive tray
       description: Manually triggers the optical drive tray ejection and resets ripping status to idle.
       operationId: ejectOpticalDrive
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Drive tray ejected successfully.
@@ -1466,6 +2078,24 @@ paths:
                 $ref: '#/components/schemas/OpticalEjectResponse'
         '500':
           description: Failed to eject optical drive.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1493,6 +2123,9 @@ paths:
             schema:
               type: string
               format: binary
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Decryption keys uploaded and activated.
@@ -1530,6 +2163,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/enrichment/status:
     get:
@@ -1555,6 +2194,9 @@ paths:
       summary: Trigger manual enrichment scan
       description: Initiates an immediate scan of staged optical discs, enriches metadata and artwork, promotes media, and dispatches library refreshes.
       operationId: triggerEnrichmentScan
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Enrichment scan completed.
@@ -1564,6 +2206,24 @@ paths:
                 $ref: '#/components/schemas/EnrichmentScanResponse'
         '500':
           description: Internal error executing enrichment scan.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1597,6 +2257,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EnqueueTranscodeRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '201':
           description: Media file enqueued successfully.
@@ -1612,6 +2275,24 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '500':
           description: Failed to enqueue media file.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1632,6 +2313,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/EnqueueMobileRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Pre-existing mobile profile found on disk; re-encoding skipped.
@@ -1704,6 +2388,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateTranscodeScheduleRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Schedule updated successfully.
@@ -1735,6 +2422,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/transcode/override:
     post:
@@ -1747,6 +2440,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TranscodeOverrideRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Manual override state updated.
@@ -1774,6 +2470,12 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '500':
           description: Failed to set manual override.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -1990,6 +2692,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/SetActivePersonaRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Active persona successfully updated.
@@ -1999,6 +2704,24 @@ paths:
                 $ref: '#/components/schemas/Persona'
         '400':
           description: Invalid persona identifier or malformed request payload.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -2036,6 +2759,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RAGSearchRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Ranked document matches with page numbers and citations.
@@ -2056,7 +2782,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '503':
-          description: RAG engine unavailable
+          description: RAG engine unavailable, or authentication/authorization state unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
           content:
             application/problem+json:
               schema:
@@ -2073,6 +2811,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RAGQueryRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Synthesized response with exact document citations.
@@ -2093,7 +2834,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
         '503':
-          description: AI Gateway or model unavailable
+          description: AI Gateway or model unavailable, or authentication/authorization state unavailable.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
           content:
             application/problem+json:
               schema:
@@ -2135,6 +2888,9 @@ paths:
                 filename:
                   type: string
                   example: qwen2.5-7b.gguf
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Active model switched successfully.
@@ -2163,6 +2919,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/ai/models/download:
     post:
@@ -2175,6 +2949,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AIModelDownloadRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '202':
           description: Download accepted and background transfer initiated.
@@ -2196,6 +2973,24 @@ paths:
                 $ref: '#/components/schemas/ProblemDetails'
         '507':
           description: Insufficient storage space (model size + 5 GB safety reserve required)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
           content:
             application/problem+json:
               schema:
@@ -2230,6 +3025,9 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Download cancelled.
@@ -2249,6 +3047,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/ai/models/{filename}:
     delete:
@@ -2261,6 +3077,9 @@ paths:
           required: true
           schema:
             type: string
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Model deleted successfully.
@@ -2292,6 +3111,24 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/ai/settings:
     get:
@@ -2316,6 +3153,9 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AISettingsUpdateRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Updated AI parameters.
@@ -2329,12 +3169,33 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/ai/reload:
     post:
       summary: Reload AI inference engine
       description: Gracefully reloads the llama-server inference backend container and resets arbitrator state.
       operationId: reloadAIEngine
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: Backend engine reloaded successfully.
@@ -2354,12 +3215,33 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
   /api/v1/ai/logs:
     get:
       summary: Get scrubbed inference logs
       description: Returns recent operational and inference logs stripped of personal user prompts or sensitive query text.
       operationId: getAIInferenceLogs
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
       responses:
         '200':
           description: List of scrubbed inference logs.
@@ -2367,8 +3249,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AIInferenceLogsResponse'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
 
 components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: sovereign_session
+      description: HttpOnly, SameSite=Strict session cookie issued by /api/v1/auth/login or /api/v1/auth/setup.
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: Session token passed via Authorization Bearer header (alternative to the sovereign_session cookie).
+
   schemas:
     SystemActionResponse:
       type: object
@@ -2390,6 +3301,9 @@ components:
       properties:
         confirmation:
           type: string
+          description: |
+            Localized confirmation token (trimmed, case-insensitive, NFD/NFC normalized):
+            RESET, DELETE, LÖSCHEN/LOESCHEN, ZURÜCKSETZEN/ZURUECKSETZEN, ELIMINAR, RESTABLECER, SUPPRIMER, RÉINITIALISER/REINITIALISER.
           example: RESET
 
     HealthResponse:
@@ -2944,6 +3858,31 @@ components:
           enum: [stable, security-only, preview]
           example: stable
 
+    SettingsUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        language:
+          type: string
+          example: en
+        admin_email:
+          type: string
+          example: alex@family.net
+        hostname:
+          type: string
+          example: sovereign.local
+        features:
+          type: string
+          example: video,audio,dms,ai
+        update_channel:
+          type: string
+          enum: [stable, security-only, preview]
+          example: stable
+        confirmation:
+          type: string
+          description: Localized confirmation token required when switching update_channel to preview (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU).
+          example: PREVIEW
+
     TelemetryUpdate:
       type: object
       required:
@@ -3264,7 +4203,7 @@ components:
           example: song.mp3
         category:
           type: string
-          enum: [movies, tv, music, audiobooks]
+          enum: [movies, tv, music, audiobooks, documents]
           example: music
         size:
           type: integer
@@ -3308,7 +4247,7 @@ components:
           example: song.mp3
         category:
           type: string
-          enum: [movies, tv, music, audiobooks]
+          enum: [movies, tv, music, audiobooks, documents]
           example: music
         size:
           type: integer
@@ -4691,6 +5630,7 @@ components:
         - tokens_per_sec
         - vram_usage_bytes
         - ram_usage_bytes
+        - has_gpu
       properties:
         active_model:
           type: string
@@ -4721,6 +5661,11 @@ components:
         has_gpu:
           type: boolean
           example: true
+        preset:
+          type: string
+          enum: [precise, balanced, creative]
+          description: Active generation intent preset.
+          example: balanced
 
     AISettingsUpdateRequest:
       type: object
@@ -4737,6 +5682,11 @@ components:
         active_model:
           type: string
           example: qwen2.5-7b.gguf
+        preset:
+          type: string
+          enum: [precise, balanced, creative]
+          description: Generation intent preset to activate.
+          example: balanced
 
     AIInferenceLogEntry:
       type: object

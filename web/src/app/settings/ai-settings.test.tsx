@@ -69,6 +69,7 @@ const defaultSettings: AISettingsResponse = {
   tokens_per_sec: 24.5,
   vram_usage_bytes: 4800000000,
   ram_usage_bytes: 1200000000,
+  has_gpu: true,
 };
 
 const defaultModels: AIModelsResponse = {
