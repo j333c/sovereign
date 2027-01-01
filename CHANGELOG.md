@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.12] - 2027-01-01
+
+Conflict-free Avahi mDNS alias service and Jellyfin reverse-proxy `network.xml` provisioning.
+
+### Fixed
+- **Avahi mDNS alias (`install.sh`):** Replaced the `/etc/avahi/hosts` entry (which collided with the host's reverse PTR record) with a managed `sovereign-mdns.service` systemd unit running `avahi-publish-address -R -f sovereign.local <host_ip>`. Legacy `/etc/avahi/hosts` entries are cleaned up on upgrade and uninstall.
+- **Jellyfin reverse-proxy `network.xml` (`internal/supervisor/jellyfin.go`):** Provisioned `/config/config/network.xml` with RFC1918 `LocalNetworkSubnets`, Docker-bridge `KnownProxies`, `EnableUPnP: false`, and `EnableRemoteAccess: false` so LAN requests through Caddy are recognized as local.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.12`.
+
+---
+
 ## [v1.0.0-rc.11] - 2027-01-01
 
 Direct `/media/web/` Jellyfin redirect, Avahi daemon restart fix, and shared NAS mount propagation with startup auto-remount.
