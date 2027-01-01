@@ -21,9 +21,9 @@ blocked_reason: "Story 11.5 is hitl: true and requires human approval before exe
 
 | Story | Title | Risk | HITL | Status | Result File | Commit(s) | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 11.1 | Web client UX fixes, modal token forwarding, and localized RESET parity | medium | false | in-progress | pending | — | Wave 1 |
-| 11.2 | Release, installer, remote-verify, and tag-audit pipeline hardening | high | false | in-progress | pending | — | Wave 1 (includes extra high-risk dry-run/bare-remote test) |
-| 11.3 | OpenAPI 3.1 contract alignment and TypeScript client codegen | medium | false | pending | pending | — | After 11.1 |
+| 11.1 | Web client UX fixes, modal token forwarding, and localized RESET parity | medium | false | built | [story-11.1-result.md](./tickets/story-web-client-ux-fixes-modal-token-forwarding-and-localized-res-result.md) | `88ecb46`, `1de26f0` | Merged on `feat/epic-11-hardening` (209/209 web, build OK, daemon+ai `-race` OK) |
+| 11.2 | Release, installer, remote-verify, and tag-audit pipeline hardening | high | false | built | [story-11.2-result.md](./tickets/story-release-installer-remote-verify-and-tag-audit-pipeline-harde-result.md) | `63ba396`, `b3570b2`, merge `c7e37f1` | Merged cleanly (64/64 scripts, 13/13 images, ldflags OK, daemon `-race` OK) |
+| 11.3 | OpenAPI 3.1 contract alignment and TypeScript client codegen | medium | false | in-progress | [story-11.3-result.md](./tickets/story-openapi-3-1-contract-alignment-and-typescript-client-codegen-result.md) | — | After 11.1 |
 | 11.4 | Pinning, fsutil consolidation, opt-in privacy, and runtime security hygiene | high | false | pending | pending | — | After 11.2 & 11.3 |
 | 11.5 | Docs, AGENTS.md refresh, CI static analysis, and real-machine smoke checklist | low | true | blocked | — | — | Blocked before dispatch: `hitl: true` requires human approval |
 
