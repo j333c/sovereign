@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.15] - 2027-01-01
+
+Stale-mount-safe spoke activation and updated `v1.0.0-rc.15` verification checklist.
+
+### Fixed
+- **Supervisor & spoke provisioner stale-mount safety (`internal/supervisor/{supervisor,jellyfin,audio,paperless,llama}.go`):** Replaced raw `os.MkdirAll` calls during `ActivateService` and spoke provisioning with `fsutil.MkdirAllSafe` so activating Jellyfin, Navidrome, Audiobookshelf, Paperless-ngx, or `llama.cpp` never fails with `mkdir /data/media: file exists` when a CIFS/NFS share is stale.
+
+### Changed
+- Updated `docs/real-machine-smoke-checklist.md` to `v1.0.0-rc.15`, marking live host checks verified on `v1.0.0-rc.14` and adding the stale-mount spoke activation check.
+- Aligned version metadata to `v1.0.0-rc.15`.
+
+---
+
 ## [v1.0.0-rc.14] - 2027-01-01
 
 Centralized stale-mount-safe startup directory initialization across all daemon subsystems and split Automated vs. HITL verification checklist.

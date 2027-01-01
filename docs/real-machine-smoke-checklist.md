@@ -1,4 +1,4 @@
-# Sovereign Verification & HITL Checklist (`v1.0.0-rc.14`)
+# Sovereign Verification & HITL Checklist (`v1.0.0-rc.15`)
 
 Tailored for the active test host (`debjens`, Debian `forky/sid`, `x86_64`, 13 GiB RAM, 98 GB free, LAN IP `192.168.0.50`, mDNS `sovereign.local`, NAS `storage.crins` share `Daten`).
 
@@ -7,7 +7,7 @@ Items are split so **no human time is spent on checks an agent or script can ver
 ## Environment
 - **Host / Arch / RAM / Disk:** `debjens` (`x86_64`), 13 GiB RAM, 98 GB free
 - **OS:** Debian `forky/sid` (AppArmor enabled)
-- **Target Ref:** `v1.0.0-rc.14`
+- **Target Ref:** `v1.0.0-rc.15`
 - **Access URLs:** `http://sovereign.local/` and `http://192.168.0.50/` (Jellyfin: `/media/web/`)
 
 ---
@@ -23,17 +23,18 @@ Run by CI and/or agent after each upgrade (zero manual clicks required):
 - [x] Dual-remote parity (`origin` + `github`) and Release Pipeline publish `SHA256SUMS.txt`, `sovereign-daemon-linux-amd64`, and `sovereign-daemon-linux-arm64`.
 - [x] Registry check confirmed HTTP 200 multi-arch manifests for all 6 spoke images, `caddy:2.8.4-alpine`, and `redis:7.4.2-alpine` (`jellyfin/jellyfin:12.2.20261005-225228`, `ghcr.io/ggml-org/llama.cpp:server-b13880`).
 
-### Live Host Verification (run after upgrading to `v1.0.0-rc.14`)
-- [ ] `systemctl is-active sovereign.service sovereign-mdns.service` reports `active` for both units.
-- [ ] `docker compose -f /opt/sovereign/docker-compose.yml ps` shows `caddy`, `sovereign-daemon`, `sovereign-web`, and `sovereign-redis` up.
-- [ ] `GET http://127.0.0.1:8080/api/v1/health` reports `"version":"v1.0.0-rc.14"` and `"database":"connected"`.
-- [ ] `docker inspect sovereign-daemon --format '{{range .Mounts}}{{.Destination}}={{.Propagation}} {{end}}'` shows `/data=rshared`, and `docker network inspect sovereign-ai` shows `"Internal": true`.
-- [ ] Security boundaries: only `sovereign-daemon` mounts `/var/run/docker.sock`; spawned spokes have `no-new-privileges:true`.
-- [ ] `avahi-resolve -4 -n sovereign.local` resolves to `192.168.0.50`, and `/etc/avahi/hosts` contains no conflicting `sovereign.local` line.
-- [ ] `GET /api/v1/system/ingress` returns `"caddy_connected": true`, `"ips": ["192.168.0.50"]`, and `"fallback_url": "http://192.168.0.50"`.
+### Live Host Verification (verified on `v1.0.0-rc.14`; re-check health/routes on `v1.0.0-rc.15`)
+- [x] `systemctl is-active sovereign.service sovereign-mdns.service` reports `active` for both units.
+- [x] `docker compose -f /opt/sovereign/docker-compose.yml ps` shows `caddy`, `sovereign-daemon`, `sovereign-web`, and `sovereign-redis` up.
+- [ ] `GET http://127.0.0.1:8080/api/v1/health` reports `"version":"v1.0.0-rc.15"` and `"database":"connected"`.
+- [x] `docker inspect sovereign-daemon --format '{{range .Mounts}}{{.Destination}}={{.Propagation}} {{end}}'` shows `/data=rshared`, and `docker network inspect sovereign-ai` shows `"Internal": true`.
+- [x] Security boundaries: only `sovereign-daemon` mounts `/var/run/docker.sock`; spawned spokes have `no-new-privileges:true`.
+- [x] `avahi-resolve -4 -n sovereign.local` resolves to `192.168.0.50`, and `/etc/avahi/hosts` contains no conflicting `sovereign.local` line.
+- [x] `GET /api/v1/system/ingress` returns `"caddy_connected": true`, `"ips": ["192.168.0.50"]`, and `"fallback_url": "http://192.168.0.50"`.
 - [ ] HTTP routes: `GET /` → `200`, `GET /media` and `GET /media/` → `301 Location: /media/web/`, `GET /media/web/` → `200`, `GET /api/v1/system/boot-status` → `"mode":"operational"`.
 - [ ] Jellyfin provisioned files exist under `/data/state/services/jellyfin/config/config/{system.xml,encoding.xml,network.xml}` with `EnableUPnP=false`, `EnableRemoteAccess=false`, RFC1918 `LocalNetworkSubnets`, and Docker-bridge `KnownProxies`.
-- [ ] Stale-mount boot safety: when `/data/media` is a stale CIFS mount in `/proc/mounts`, `sovereign-daemon` starts cleanly in `< 5s` without blocking on `os.MkdirAll` or returning `502` on `/boot`.
+- [x] Stale-mount boot safety: when `/data/media` is a stale CIFS mount in `/proc/mounts`, `sovereign-daemon` starts cleanly in `< 5s` without blocking on `os.MkdirAll` or returning `502` on `/boot`.
+- [ ] Stale-mount spoke activation safety: `ActivateService` and spoke provisioners skip `os.MkdirAll` on active/stale network mounts (`fsutil.MkdirAllSafe`).
 - [ ] Browser subagent smoke pass: `http://sovereign.local/` and `http://192.168.0.50/` render without console errors, buttons are visible without hover, `/setup` & `/settings` show fallback IP, `en`/`de`/`es`/`fr` switch with zero hydration warnings and zero external network requests.
 - [ ] API/Browser automated checks for `/drop` (valid upload + reason-specific HTTP `422` rejections + duplicate filename queue IDs), `DestructiveModal` (wrong `PREVIEW`/`RESET` token returns HTTP `400` and stale error clears on reopen), and AI settings (slider keyboard nav, preset persistence, HTTP `507` size details if AI enabled).
 - [ ] Optional: `sovereign-daemon` restart restores persisted NAS mount automatically (`RestoreNASMount`) and reports healthy in `/api/v1/storage/status`.
@@ -71,6 +72,6 @@ Only actions that require `sudo` password, real credentials, physical access, or
 ---
 
 ## Sign-Off
-- [ ] Part A (Automated/Agent) passed on `v1.0.0-rc.14`.
+- [ ] Part A (Automated/Agent) passed on `v1.0.0-rc.15`.
 - [ ] Part B (HITL) passed (non-applicable items marked `N/A` with reason).
-- Ready to promote `v1.0.0-rc.14` → `v1.0.0`: **YES / NO** — Notes: _______________________
+- Ready to promote `v1.0.0-rc.15` → `v1.0.0`: **YES / NO** — Notes: _______________________
