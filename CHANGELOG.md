@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.9] - 2027-01-01
+
+Real-registry spoke image tag fix for Jellyfin and `llama.cpp`, plus sanitized service pull error events.
+
+### Fixed
+- **Spoke image tags (`internal/supervisor/supervisor.go`, `internal/supervisor/llama.go`, `api/openapi.yaml`):** Replaced nonexistent tags `jellyfin/jellyfin:12.2.0` (HTTP 404) with immutable multi-arch `jellyfin/jellyfin:12.2.20261005-225228` and `ghcr.io/ggml-org/llama.cpp:b11647` (HTTP 404) with multi-arch `ghcr.io/ggml-org/llama.cpp:server-b13880`. All remaining spoke, gateway, and Redis image tags verified HTTP 200 against Docker Hub / GHCR.
+- **Sanitized pull error events (`internal/supervisor/supervisor.go`):** Replaced raw `fmt.Sprintf` Docker pull JSON and provisioning error details in `service.error` SSE broadcasts with calm user-facing copy (technical details remain logged server-side).
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.9`.
+
+---
+
 ## [v1.0.0-rc.8] - 2027-01-01
 
 Daemon background task lifecycle fix resolving the `v1.0.0-rc.7` CI and Release Pipeline failures.

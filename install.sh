@@ -487,7 +487,7 @@ start_services() {
   log_info "Building and launching Sovereign containers via Docker Compose..."
   cd "${INSTALL_DIR}"
   local app_version host_ip
-  app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo 'v1.0.0-rc.8')"
+  app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo 'v1.0.0-rc.9')"
   host_ip="$(get_primary_ip)"
   SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_HOST_IP="${host_ip}" SOVEREIGN_VERSION="${app_version}" docker compose up -d --build --force-recreate
   if command -v systemctl >/dev/null 2>&1; then
