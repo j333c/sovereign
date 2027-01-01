@@ -37,11 +37,11 @@ func TestServer_Services_ListInitial(t *testing.T) {
 		t.Fatalf("failed to decode services response: %v", err)
 	}
 
-	if len(res.Services) != 6 {
-		t.Fatalf("expected 6 services, got %d", len(res.Services))
+	if len(res.Services) != 7 {
+		t.Fatalf("expected 7 services, got %d", len(res.Services))
 	}
 
-	expectedIDs := []string{"jellyfin", "navidrome", "audiobookshelf", "paperless", "llama", "openwebui"}
+	expectedIDs := []string{"jellyfin", "navidrome", "audiobookshelf", "paperless", "llama", "openwebui", "ripper"}
 	for i, id := range expectedIDs {
 		svc := res.Services[i]
 		if svc.ID != id {
