@@ -1,0 +1,78 @@
+# Sovereign Initiative — Epics in build order (migrated from v6 epics.md)
+
+[[epic]]
+id = 1
+slug = "epic-appliance-foundation-setup-wizard-and-power-resili"
+title = "Appliance Foundation, Setup Wizard & Power Resilience"
+description = "The user can power on the Sovereign server, discover `sovereign.local` via mDNS on the local network, complete the 5-step First-Run Setup Wizard (storage pool / NAS mount, network, admin credentials, initial feature checklist), access the responsive central da"
+covers = ["FR1", "FR4", "FR5"]
+
+[[epic]]
+id = 2
+slug = "epic-in-house-media-streaming-and-staged-ingestion-drop"
+title = "In-House Media Streaming & Staged Ingestion Dropzone"
+description = "The user can activate video streaming (Jellyfin) and audio/audiobook streaming (Navidrome & Audiobookshelf) with one click—downloading official upstream container images strictly on-demand—and copy media files into the household dropzone (`\\\\sovereign\\drop` or"
+covers = ["FR2", "FR6", "FR9", "FR10"]
+
+[[epic]]
+id = 3
+slug = "epic-physical-disc-automation-and-off-peak-transcoding"
+title = "Physical Disc Automation & Off-Peak Transcoding Queue"
+description = "The user can slide Blu-ray, DVD, or Audio CD discs into the server's optical drive to have them automatically ripped, tagged with cover art and metadata, and auto-ejected, while a scheduled background transcoding queue converts raw imports into standardized di"
+covers = ["FR7", "FR8"]
+
+[[epic]]
+id = 4
+slug = "epic-private-document-archiving-and-smart-home-alert-br"
+title = "Private Document Archiving & Smart Home Alert Bridge"
+description = "The user can ingest paper mail and invoices via smartphone scanner apps or email forwarding into a centralized Paperless-ngx archive with automated OCR, and receive urgent reminders on our home wall tablet or email when contractual deadlines or bills are appro"
+covers = ["FR11", "FR12", "FR13"]
+
+[[epic]]
+id = 5
+slug = "epic-local-ai-knowledge-and-turnkey-inference-platform"
+title = "Local AI Knowledge & Turnkey Inference Platform"
+description = "The user can chat privately with a turnkey local AI (Open WebUI) to query household records (direct RAG from Paperless-ngx with page citations) without cloud leaks, manage GGUF models and sampling intent presets in the Admin settings, and rely on dynamic GPU a"
+covers = ["FR14", "FR15", "FR16", "FR17", "FR18"]
+
+[[epic]]
+id = 6
+slug = "epic-appliance-resilience-safe-updates-and-system-admin"
+title = "Appliance Resilience, Safe Updates & System Administration"
+description = "The user can rely on unattended scheduled container updates with automatic 180s health verification and atomic rollbacks, trigger manual one-click rollbacks for any service, manage system settings with confirmation protections, and operate the entire appliance"
+covers = ["FR3", "FR19"]
+
+[[epic]]
+id = 7
+slug = "epic-ecosystem-governance-hardware-profiles-and-project"
+title = "Ecosystem Governance, Hardware Profiles & Project Presence"
+description = "The open-source user or hardware adopter can consult public hardware specification tiers to choose or assemble compatible equipment, access comprehensive multilingual documentation, and explore the transparent marketing site and GitHub repository with full att"
+covers = ["FR20", "FR21"]
+
+[[epic]]
+id = 8
+slug = "epic-operational-hardening-edge-case-resilience-and-ver"
+title = "Operational Hardening, Edge-Case Resilience & Verification Safety Net"
+description = "The appliance administrator and developer can rely on comprehensive transaction atomicity during initial setup, safe WAL checkpointing before snapshot restoration, rollback loop circuit breakers, pre-flight disk capacity guards, graceful peripheral disconnect"
+covers = []
+
+[[epic]]
+id = 9
+slug = "epic-turnkey-one-line-linux-host-installer-and-host-pro"
+title = "Turnkey One-Line Linux Host Installer & Host Provisioning Engine"
+description = "The user can convert any compatible x86_64 or ARM64 Linux machine into a fully functional Sovereign appliance via a single console command (`curl -fsSL https://raw.githubusercontent.com/j333c/sovereign/main/install.sh | sudo bash`), featuring automated OS dete"
+covers = ["FR22"]
+
+[[epic]]
+id = 10
+slug = "epic-multi-channel-release-distribution-spoke-lifecycle"
+title = "Multi-Channel Release Distribution, Spoke Lifecycle & Governance Pipeline"
+description = "The user and appliance administrator can select and receive targeted update streams (Stable, Security-only, Preview) with git-native rate-limit-free discovery, rely on unattended 3:00 AM updates with pre-upgrade snapshots and 180s health verification, receive"
+covers = ["FR23", "FR24", "FR25", "FR26"]
+
+[[epic]]
+id = 11
+slug = "epic-hardening-and-release-readiness"
+title = "Hardening & v1.0.0 Release Readiness"
+description = "Close remaining web UX bugs, release/CI pipeline defects, OpenAPI drift, architectural invariant gaps, and documentation staleness ahead of v1.0.0-rc.3 and v1.0.0 stable."
+covers = ["FR3", "FR15", "FR19", "FR22", "FR23", "FR24", "FR25", "FR26"]

@@ -1,0 +1,66 @@
+# Epic 11: Hardening & v1.0.0 Release Readiness — Entries in build order
+
+[[entry]]
+id = 1
+type = "story"
+title = "Web client UX fixes, modal token forwarding, and localized RESET parity"
+description = "Fix the broken AI rollback mapping (llama-server -> llama), AI slider onKeyUp unintended reloads, /guides#hash and /settings?tab=services deep links, /settings initial auth flash and post-login reload, stale DestructiveModal errors and post-reset redirect, dropped healthy->stopped SSE transitions, /drop upload ID collisions and 422 copy, hardcoded 4.7 GB / 9.7 GB warnings, disconnected generationPreset, ServicesSettingsTab live statuses, StorageSettingsTab NFS option, and forward localized RESET tokens to handleFactoryReset."
+verify = "All targeted unit tests and npm --prefix web test + go test -race ./cmd/sovereign-daemon pass; Tab onto AI slider does not trigger POST /api/v1/ai/settings; AI rollback matches llama revisions; localized RESET tokens succeed."
+covers = ["E11-REQ-01", "E11-REQ-02"]
+invariants = ["INV-4"]
+after = []
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 2
+type = "story"
+title = "Release, installer, remote-verify, and tag-audit pipeline hardening"
+description = "Make AppVersion overridable via -X main.AppVersion=${TAG} in release.yml and Dockerfile.daemon; harden release.yml against script injection (env:), narrow contents: write to publish job, set fetch-depth: 0, and add missing test/vet/build steps; remove offline local-tag fallback and fix TAG_COUNT double-zero bug in verify-remotes.sh; fix extract-changelog.py trailing separator, anchored regex, removeprefix, and SemVer fallback sort; expand audit-spoke-tags.sh to audit ALL Compose images (including redis:7.4.2-alpine) and Dockerfiles and pass -u in audit-spoke-tags.yml; fix install.sh offline get_primary_ip, -s -- usage text, --upgrade channel validation, and dynamic systemd paths."
+verify = "make test-scripts, bash -n install.sh scripts/*.sh tests/*.sh, and scripts/audit-spoke-tags.sh pass and explicitly validate redis:7.4.2-alpine and Dockerfile base images; built daemon logs the injected version instead of 0.1.0."
+covers = ["E11-REQ-03"]
+invariants = ["INV-1"]
+after = []
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 3
+type = "story"
+title = "OpenAPI 3.1 contract alignment and TypeScript client codegen"
+description = "Add components.securitySchemes and 401/403 responses across all 32 protected routes in api/openapi.yaml; document GET /api/v1/events; add documents to DropHistoryItem.category; reconcile POST /api/v1/services/{id}/activate, POST /api/v1/drop/upload, /api/v1/system/reboot, /api/v1/system/factory-reset, and allowlisted /api/v1/settings schemas; regenerate web/src/lib/api/schema.d.ts via npm --prefix web run codegen."
+verify = "npm --prefix web run codegen produces a clean diff with zero hand-edits, and npm --prefix web test + go test -race ./cmd/sovereign-daemon pass."
+covers = ["E11-REQ-04"]
+invariants = ["INV-4"]
+after = [1]
+hitl = false
+risk = "medium"
+refine = true
+
+[[entry]]
+id = 4
+type = "story"
+title = "Pinning, fsutil consolidation, opt-in privacy, and runtime security hygiene"
+description = "Pin Dockerfile base images (golang, alpine, node) and align Node (22 vs 24) and Go (1.27.2); pin GitHub Actions to commit SHAs; replace fedora:latest in tests/installer_test.sh; add no-new-privileges to spawned spoke containers; route remaining syscall.Statfs and atomic writes through internal/fsutil; gate MusicBrainz/CoverArtArchive behind explicit opt-in and disable Jellyfin UPnP/RemoteAccess by default; add dial-time SSRF guards to model_downloader.go, webhook.go, and enrichment/client.go; remove fabricated metrics and prod mock.go leakage; replace raw err.Error() responses and remaining hardcoded English UI strings with calm localized copy."
+verify = "go vet ./..., go test -race -count=1 ./..., npm --prefix web test, and scripts/audit-spoke-tags.sh pass with zero floating tags, zero direct Statfs outside fsutil, and clean i18n parity."
+covers = ["E11-REQ-05"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = [2, 3]
+hitl = false
+risk = "high"
+refine = true
+
+[[entry]]
+id = 5
+type = "story"
+title = "Docs, AGENTS.md refresh, CI static analysis, and real-machine smoke checklist"
+description = "Refresh AGENTS.md via bmad-project-context for the v7 initiative-sovereign layout and post-Phase 1 state; reconcile deferred-work.md, README.md RAM/disk wording, SECURITY.md PGP placeholder, LICENSES.md, and version metadata for v1.0.0-rc.3; add go test -race, govulncheck, shellcheck, hadolint, and docker compose config to CI; author a concise real-machine smoke verification checklist in docs/ covering clean install, Caddy TLS, spoke activate/upgrade/rollback, offline/power-loss recovery, and uninstall."
+verify = "All CI checks pass cleanly, AGENTS.md matches HEAD and initiative-sovereign paths, compliance tests pass, and real-machine smoke checklist is ready for v1.0.0-rc.3 testing."
+covers = ["E11-REQ-06"]
+invariants = ["INV-1", "INV-2", "INV-3", "INV-4"]
+after = [4]
+hitl = true
+risk = "low"
+refine = true

@@ -1,0 +1,61 @@
+# Epic 6: Appliance Resilience, Safe Updates & System Administration — Entries in build order
+
+[[entry]]
+id = 1
+type = "story"
+title = "Declarative Compose Revisioning & Pre-Upgrade Snapshot Engine"
+description = "Service configurations managed through versioned Compose specifications with pre-upgrade SQLite database snapshots."
+verify = "sovereign-daemon generates a declarative revision file at /data/state/compose/rev-:rev.yaml."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "6-1-declarative-compose-revisioning-and-pre-upgrade-sn"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Automated 180-Second Health Verification & Atomic Rollback Execution"
+description = "Background container updates at 3:00 AM to automatically roll back if the new version fails to boot or healthcheck."
+verify = "the 180-second health verification window begins."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "6-2-automated-180-second-health-verification-and-atomi"
+
+[[entry]]
+id = 3
+type = "story"
+title = "One-Click Manual Rollback & Rollback Confirmation Modal"
+description = "To click \"Roll back to previous version\" on the service card or in Settings."
+verify = "RollbackModal displays current version, previous version tag, and backup snapshot timestamp."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "6-3-one-click-manual-rollback-and-rollback-confirmatio"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Modular Central Settings Hub & Destructive Protection Dialogs"
+description = "An authenticated, tabbed Settings hub with connection tests and confirmation dialogs for destructive actions."
+verify = "a valid HttpOnly session cookie is verified (or prompts for password authentication)."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "6-4-modular-central-settings-hub-and-destructive-prote"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Full Four-Language Internationalization (i18n)"
+description = "The entire appliance interface, setup wizard, and bundled guides available in my native language."
+verify = "the interface automatically detects browser language headers, defaulting to English, German (DE), Spanish (ES), or French (FR)."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "6-5-full-four-language-internationalization-i18n"

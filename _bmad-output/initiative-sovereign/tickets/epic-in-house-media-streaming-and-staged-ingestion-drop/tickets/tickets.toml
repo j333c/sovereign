@@ -1,0 +1,61 @@
+# Epic 2: In-House Media Streaming & Staged Ingestion Dropzone — Entries in build order
+
+[[entry]]
+id = 1
+type = "story"
+title = "On-Demand Container Lifecycle Engine & Health Probing"
+description = "Features to download official container images only when I activate them and monitor their health with watchdog debouncing."
+verify = "the image is not pre-downloaded on initial setup."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-1-on-demand-container-lifecycle-engine-and-health-pr"
+
+[[entry]]
+id = 2
+type = "story"
+title = "ServiceCard & StatusBadge Appliance UI Controls"
+description = "Interactive feature cards on the dashboard showing clear traffic-light status and an \"Open UI\" launcher button."
+verify = "each feature card displays a StatusBadge pairing color and geometry: Green ● (\"Running Healthy\"), Amber ◆ (\"Attention Required\" or \"Starting...\"), Red ▲ (\"Stopped / Error\")."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-2-servicecard-and-statusbadge-appliance-ui-controls"
+
+[[entry]]
+id = 3
+type = "story"
+title = "In-House Video Streaming Integration (Jellyfin)"
+description = "Jellyfin pre-configured to stream high-definition video from my media library with hardware transcoding fallback."
+verify = "/data/media/movies and /data/media/tv are automatically mounted as pre-configured library paths."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-3-in-house-video-streaming-integration-jellyfin"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Music & Audiobook Streaming Integration (Navidrome & Audiobookshelf)"
+description = "Dedicated audio streaming backends for music playlists and audiobook chapter syncing."
+verify = "Navidrome mounts /data/media/music and Audiobookshelf mounts /data/media/audiobooks."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-4-music-and-audiobook-streaming-integration-navidrom"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Staged Dropzone Ingestion Pipeline & Web Upload Interface"
+description = "To drag files into `http://sovereign.local/drop` or copy them to `\\\\sovereign\\drop` on my computer."
+verify = "category selectors for Movies, TV, Music, and Audiobooks are available with drag-over visual feedback and copyable network path."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "2-5-staged-dropzone-ingestion-pipeline-and-web-upload"

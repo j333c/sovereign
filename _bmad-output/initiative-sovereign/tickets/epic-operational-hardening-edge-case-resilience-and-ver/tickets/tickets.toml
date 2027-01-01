@@ -1,0 +1,61 @@
+# Epic 8: Operational Hardening, Edge-Case Resilience & Verification Safety Net — Entries in build order
+
+[[entry]]
+id = 1
+type = "story"
+title = "Core Daemon Transaction Atomicity, WAL Restoration Checkpointing & Rollback Circuit Breaker"
+description = "The supervisor daemon to enforce database transaction atomicity during setup, force a WAL checkpoint before database snapshot restorations, implement a circuit breaker on container rollbacks, and log active telemetry warnings if the Docker socket is unavailable."
+verify = "the underlying database transaction rolls back atomically without leaving partial setup records or orphaned state in sovereign.db."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "8-1-core-daemon-transaction-atomicity-wal-restoration"
+
+[[entry]]
+id = 2
+type = "story"
+title = "Ingestion Pre-Flight Capacity Guards & Peripheral Error Recovery"
+description = "The dropzone to verify disk capacity before accepting large files, the optical ripper to handle drive disconnection or eject errors gracefully, metadata queries to retry with exponential backoff, and IMAP document ingestion to support custom/self-signed TLS certificates."
+verify = "a pre-flight disk capacity check verifies that the target storage pool has sufficient free space (upload size + 1 GB safety buffer), rejecting with a calm, informative error message if capacity is insufficient."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "8-2-ingestion-pre-flight-capacity-guards-and-periphera"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Critical Path Fault-Injection & Long-Running Stream Verification Suite"
+description = "Automated end-to-end integration tests verifying SSE stream endurance, persistent alert dispatch queue retries, and the 5GB model storage reservation guard."
+verify = "the stream remains open and stable for >= 300 seconds without server-side write timeout drops, mid-stream memory leaks, or unhandled socket closure errors."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "8-3-critical-path-fault-injection-and-long-running-str"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Multilingual Modal Token Validation & Hardware Calculator Baseline Fallback"
+description = "Destructive confirmation dialogs to validate localized confirmation tokens accurately, the hardware calculator to provide a sensible Light Tier baseline, and turnkey hardware roadmap docs to display clear warranty disclaimers."
+verify = "the modal validates the token case-insensitively according to the active locale without rejecting valid localized input."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "8-4-multilingual-modal-token-validation-and-hardware-c"
+
+[[entry]]
+id = 5
+type = "story"
+title = "Public GitHub Repository Distribution & Dual-Remote Synchronization"
+description = "Sovereign to maintain a public GitHub repository at `https://github.com/j333c/sovereign` synchronized with internal development on `http://git.crins:3000/jens/sovereign`."
+verify = "the repository contains the complete codebase, daemon orchestrator, Next.js web application, compose templates, Caddy configurations, and public guides needed to install, update, and run Sovereign."
+covers = []
+after = []
+hitl = false
+risk = "low"
+v6_key = "8-5-public-github-repository-distribution-and-dual-rem"
