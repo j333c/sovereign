@@ -136,7 +136,9 @@ func (v *VerificationEngine) runVerificationLoop(ctx context.Context, sess *Veri
 		case <-ticker.C:
 			now := v.cfg.TimeFunc()
 			if now.After(sess.Deadline) {
+				v.mu.Lock()
 				sess.Passed = true
+				v.mu.Unlock()
 				v.logger.Info("service successfully passed 180-second health verification window",
 					"service", sess.ServiceID,
 					"revision", sess.Revision,
@@ -159,42 +161,53 @@ func (v *VerificationEngine) runVerificationLoop(ctx context.Context, sess *Veri
 				if err == nil && st != nil {
 					if st.Status == StatusStopped || st.Status == StatusError {
 						healthy = false
+						v.mu.Lock()
 						sess.ConsecutiveFailures = v.cfg.ConsecutiveFailures
+						v.mu.Unlock()
 					}
 				}
 			}
 
 			if healthy {
+				v.mu.Lock()
 				sess.ConsecutiveFailures = 0
+				v.mu.Unlock()
 				if v.mgr != nil && v.mgr.debouncer != nil {
 					v.mgr.debouncer.RecordProbe(sess.ServiceID, true)
 				}
 				continue
 			}
 
+			v.mu.Lock()
 			sess.ConsecutiveFailures++
+			failures := sess.ConsecutiveFailures
+			v.mu.Unlock()
 			if v.mgr != nil && v.mgr.debouncer != nil {
 				v.mgr.debouncer.RecordProbe(sess.ServiceID, false)
 			}
 			v.logger.Warn("health verification probe failed",
 				"service", sess.ServiceID,
-				"consecutive_failures", sess.ConsecutiveFailures,
+				"consecutive_failures", failures,
 				"threshold", v.cfg.ConsecutiveFailures,
 			)
 
-			if sess.ConsecutiveFailures >= v.cfg.ConsecutiveFailures {
+			if failures >= v.cfg.ConsecutiveFailures {
+				v.mu.Lock()
 				sess.RolledBack = true
+				v.mu.Unlock()
 				v.logger.Warn("health verification failed across consecutive retries: executing automated atomic rollback",
 					"service", sess.ServiceID,
 					"revision", sess.Revision,
 				)
 				if v.mgr != nil {
-					if _, err := v.mgr.RollbackService(context.Background(), sess.ServiceID, sess.Revision); err != nil {
+					rbCtx, rbCancel := context.WithTimeout(context.Background(), 5*time.Minute)
+					if _, err := v.mgr.RollbackService(rbCtx, sess.ServiceID, sess.Revision); err != nil {
 						v.logger.Error("automated rollback execution encountered error",
 							"service", sess.ServiceID,
 							"error", err,
 						)
 					}
+					rbCancel()
 				}
 				return
 			}
@@ -406,9 +419,11 @@ func (m *ServiceManager) rollbackServiceInternal(ctx context.Context, serviceID 
 	// 3. Restore declarative compose specification from /data/state/compose/rev-:prev_rev.yaml
 	if prevRevNum > 0 {
 		prevComposePath := filepath.Join(m.dataDir, "state", "compose", fmt.Sprintf("rev-%d.yaml", prevRevNum))
-		activeComposePath := filepath.Join(m.dataDir, "state", "compose", "docker-compose.yaml")
+		activeComposePath := filepath.Join(m.dataDir, "state", "compose", fmt.Sprintf("%s.yaml", id))
 		if _, err := os.Stat(prevComposePath); err == nil {
-			_ = copyFile(prevComposePath, activeComposePath)
+			if err := copyFile(prevComposePath, activeComposePath); err != nil {
+				m.logger.Error("failed to restore compose file during rollback", "src", prevComposePath, "dst", activeComposePath, "error", err)
+			}
 		}
 	}
 
@@ -434,7 +449,18 @@ func (m *ServiceManager) rollbackServiceInternal(ctx context.Context, serviceID 
 
 	if volumeSource != "" {
 		targetDir := filepath.Join(m.dataDir, "state", "services", id)
-		_ = CopyDir(volumeSource, targetDir)
+		if err := CopyDir(volumeSource, targetDir); err != nil {
+			m.logger.Error("failed to restore service volume state during rollback", "src", volumeSource, "dst", targetDir, "error", err)
+		}
+		if id == ServicePaperless {
+			paperlessBackup := filepath.Join(volumeSource, "data")
+			if fi, err := os.Stat(paperlessBackup); err == nil && fi.IsDir() {
+				paperlessTarget := filepath.Join(m.dataDir, "documents", "data")
+				if err := CopyDir(paperlessBackup, paperlessTarget); err != nil {
+					m.logger.Error("failed to restore paperless documents/data during rollback", "src", paperlessBackup, "dst", paperlessTarget, "error", err)
+				}
+			}
+		}
 	}
 
 	// 5. Restore SQLite state from /data/state/backups/pre-upgrade-:rev.db via db.RestoreSnapshot
@@ -484,8 +510,7 @@ func (m *ServiceManager) rollbackServiceInternal(ctx context.Context, serviceID 
 	// 8. Update service runtime status:
 	// For automated rollbacks, set to degraded with reassurance microcopy:
 	// "Update couldn't start properly. We've safely restored your previous working version."
-	// For manual rollbacks, probe container health; if healthy, restore green running/healthy state.
-	m.mu.Lock()
+	// For manual rollbacks, probe container health OUTSIDE m.mu; if healthy, restore green running/healthy state.
 	status := StatusDegraded
 	health := HealthDegraded
 	reassurance := ReassuranceRollbackRestored
@@ -494,7 +519,7 @@ func (m *ServiceManager) rollbackServiceInternal(ctx context.Context, serviceID 
 		healthy := true
 		if m.engine != nil {
 			h, probeErr := m.engine.ProbeHealth(ctx, id)
-			if probeErr == nil && !h {
+			if probeErr != nil || !h {
 				healthy = false
 			}
 		}
@@ -505,6 +530,7 @@ func (m *ServiceManager) rollbackServiceInternal(ctx context.Context, serviceID 
 		}
 	}
 
+	m.mu.Lock()
 	if st, exists := m.statuses[id]; exists {
 		st.Status = status
 		st.Health = health

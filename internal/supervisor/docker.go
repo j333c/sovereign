@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -98,7 +99,7 @@ func NewDockerEngine(socketPath string, logger *slog.Logger) *DockerEngine {
 
 // PullImage pulls the OCI image from upstream registry and parses JSON progress stream.
 func (d *DockerEngine) PullImage(ctx context.Context, image string, progressCb func(percent float64, status string)) error {
-	pullURL := fmt.Sprintf("http://docker/images/create?fromImage=%s", image)
+	pullURL := fmt.Sprintf("http://docker/images/create?fromImage=%s", url.QueryEscape(image))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, pullURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create pull request: %w", err)
@@ -170,7 +171,7 @@ func (d *DockerEngine) PullImage(ctx context.Context, image string, progressCb f
 
 // IsImagePresent checks if the image exists in local Docker image cache.
 func (d *DockerEngine) IsImagePresent(ctx context.Context, image string) (bool, error) {
-	reqURL := fmt.Sprintf("http://docker/images/%s/json", image)
+	reqURL := fmt.Sprintf("http://docker/images/%s/json", url.PathEscape(image))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return false, err
@@ -195,26 +196,35 @@ func (d *DockerEngine) IsImagePresent(ctx context.Context, image string) (bool, 
 func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) error {
 	cName := containerName(spec.Name)
 
-	// First inspect if container exists
-	existing, err := d.InspectContainer(ctx, cName)
+	// First inspect if container exists; recreate it if the target image changed.
+	existing, existingConfigImage, err := d.inspectContainerDetail(ctx, cName)
 	if err == nil && existing != nil {
-		if existing.Running {
-			return nil
+		imageMatches := spec.Image == "" || existingConfigImage == "" || existingConfigImage == spec.Image
+		if imageMatches {
+			if existing.Running {
+				return nil
+			}
+			// Start existing container with matching image
+			startURL := fmt.Sprintf("http://docker/containers/%s/start", url.PathEscape(cName))
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, startURL, nil)
+			if err != nil {
+				return err
+			}
+			resp, err := d.client.Do(req)
+			if err != nil {
+				return err
+			}
+			defer resp.Body.Close()
+			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+				d.attachSecondaryNetworks(ctx, cName, spec.Networks)
+				return nil
+			}
+			body, _ := io.ReadAll(resp.Body)
+			return fmt.Errorf("container start failed status %d: %s", resp.StatusCode, string(body))
 		}
-		// Start existing container
-		startURL := fmt.Sprintf("http://docker/containers/%s/start", cName)
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, startURL, nil)
-		if err != nil {
-			return err
-		}
-		resp, err := d.client.Do(req)
-		if err != nil {
-			return err
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			d.attachSecondaryNetworks(ctx, cName, spec.Networks)
-			return nil
+		// Image changed (upgrade/rollback): remove stale container before recreating.
+		if err := d.removeContainer(ctx, cName); err != nil {
+			return fmt.Errorf("failed to remove stale container %s before recreate: %w", cName, err)
 		}
 	}
 
@@ -306,7 +316,7 @@ func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) e
 		return err
 	}
 
-	createURL := fmt.Sprintf("http://docker/containers/create?name=%s", cName)
+	createURL := fmt.Sprintf("http://docker/containers/create?name=%s", url.QueryEscape(cName))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, createURL, bytes.NewReader(payloadBytes))
 	if err != nil {
 		return err
@@ -325,7 +335,7 @@ func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) e
 	}
 
 	// Start created container
-	startURL := fmt.Sprintf("http://docker/containers/%s/start", cName)
+	startURL := fmt.Sprintf("http://docker/containers/%s/start", url.PathEscape(cName))
 	startReq, err := http.NewRequestWithContext(ctx, http.MethodPost, startURL, nil)
 	if err != nil {
 		return err
@@ -354,7 +364,7 @@ func (d *DockerEngine) attachSecondaryNetworks(ctx context.Context, cName string
 		if netName == primaryNet {
 			continue
 		}
-		connectURL := fmt.Sprintf("http://docker/networks/%s/connect", netName)
+		connectURL := fmt.Sprintf("http://docker/networks/%s/connect", url.PathEscape(netName))
 		bodyData, _ := json.Marshal(map[string]string{"Container": cName})
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, connectURL, bytes.NewReader(bodyData))
 		if err != nil {
@@ -373,7 +383,7 @@ func (d *DockerEngine) attachSecondaryNetworks(ctx context.Context, cName string
 // StopContainer stops running container instance.
 func (d *DockerEngine) StopContainer(ctx context.Context, name string) error {
 	cName := containerName(name)
-	stopURL := fmt.Sprintf("http://docker/containers/%s/stop", cName)
+	stopURL := fmt.Sprintf("http://docker/containers/%s/stop", url.PathEscape(cName))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, stopURL, nil)
 	if err != nil {
 		return err
@@ -395,7 +405,7 @@ func (d *DockerEngine) StopContainer(ctx context.Context, name string) error {
 // RestartContainer restarts container instance.
 func (d *DockerEngine) RestartContainer(ctx context.Context, name string) error {
 	cName := containerName(name)
-	restartURL := fmt.Sprintf("http://docker/containers/%s/restart", cName)
+	restartURL := fmt.Sprintf("http://docker/containers/%s/restart", url.PathEscape(cName))
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, restartURL, nil)
 	if err != nil {
 		return err
@@ -414,29 +424,59 @@ func (d *DockerEngine) RestartContainer(ctx context.Context, name string) error 
 	return nil
 }
 
+func (d *DockerEngine) removeContainer(ctx context.Context, cName string) error {
+	delURL := fmt.Sprintf("http://docker/containers/%s?force=true", url.PathEscape(cName))
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, delURL, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound || (resp.StatusCode >= 200 && resp.StatusCode < 300) {
+		return nil
+	}
+	body, _ := io.ReadAll(resp.Body)
+	return fmt.Errorf("remove container %s failed status %d: %s", cName, resp.StatusCode, string(body))
+}
+
 // InspectContainer gets container details.
 func (d *DockerEngine) InspectContainer(ctx context.Context, name string) (*ContainerInfo, error) {
+	info, _, err := d.inspectContainerDetail(ctx, name)
+	return info, err
+}
+
+func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) (*ContainerInfo, string, error) {
 	cName := containerName(name)
-	url := fmt.Sprintf("http://docker/containers/%s/json", cName)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	reqURL := fmt.Sprintf("http://docker/containers/%s/json", url.PathEscape(cName))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	resp, err := d.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, errors.New("container not found")
+		return nil, "", errors.New("container not found")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, "", fmt.Errorf("inspect container %s failed status %d: %s", name, resp.StatusCode, string(body))
 	}
 
 	var data struct {
-		ID    string `json:"Id"`
-		Name  string `json:"Name"`
-		Image string `json:"Image"`
+		ID     string `json:"Id"`
+		Name   string `json:"Name"`
+		Image  string `json:"Image"`
+		Config struct {
+			Image string `json:"Image"`
+		} `json:"Config"`
 		State struct {
 			Running bool   `json:"Running"`
 			Status  string `json:"Status"`
@@ -444,7 +484,7 @@ func (d *DockerEngine) InspectContainer(ctx context.Context, name string) (*Cont
 	}
 
 	if err := json.NewDecoder(resp.Body).Decode(&data); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
 	return &ContainerInfo{
@@ -453,7 +493,7 @@ func (d *DockerEngine) InspectContainer(ctx context.Context, name string) (*Cont
 		Image:   data.Image,
 		Running: data.State.Running,
 		Status:  data.State.Status,
-	}, nil
+	}, data.Config.Image, nil
 }
 
 // ProbeHealth checks if the container is healthy by inspecting running state.

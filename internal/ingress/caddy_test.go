@@ -77,12 +77,13 @@ func TestCaddyClient_BuildConfigurationPayload(t *testing.T) {
 
 	// Route 0: /api and /api/* -> sovereign-daemon:8080
 	// Route 1: /v1 and /v1/* -> sovereign-daemon:8080
-	// Route 2: /media -> jellyfin:8096
-	// Route 3: /docs -> paperless:8000
-	// Route 4: /admin-api -> caddy-internal:2019
-	// Route 5: fallback -> sovereign-web:3000
-	if len(caddyRoutes) != 6 {
-		t.Fatalf("expected 6 routes in caddy config, got %d", len(caddyRoutes))
+	// Route 2: /drop and /drop/* -> sovereign-web:3000
+	// Route 3: /media -> jellyfin:8096
+	// Route 4: /docs -> paperless:8000
+	// Route 5: /admin-api -> caddy-internal:2019
+	// Route 6: fallback -> sovereign-web:3000
+	if len(caddyRoutes) != 7 {
+		t.Fatalf("expected 7 routes in caddy config, got %d", len(caddyRoutes))
 	}
 
 	// Verify route 0: API
@@ -111,8 +112,13 @@ func TestCaddyClient_BuildConfigurationPayload(t *testing.T) {
 		t.Errorf("expected route-v1 path match [/v1 /v1/*], got %v", v1MatchList[0]["path"])
 	}
 
-	// Verify route 2: Jellyfin prefix rewrite and upstream
-	jellyfinRoute := caddyRoutes[2]
+	// Verify route 2: /drop explicit frontend route
+	if caddyRoutes[2]["@id"] != "route-drop" {
+		t.Errorf("expected route 2 to have id route-drop, got %v", caddyRoutes[2]["@id"])
+	}
+
+	// Verify route 3: Jellyfin prefix rewrite and upstream
+	jellyfinRoute := caddyRoutes[3]
 	if jellyfinRoute["@id"] != "route-spoke-media" {
 		t.Errorf("expected jellyfin route id route-spoke-media, got %v", jellyfinRoute["@id"])
 	}
@@ -193,6 +199,14 @@ func TestCaddyClient_BuildConfigurationPayload(t *testing.T) {
 	directUpstreams8000, ok := directHandles8000[0]["upstreams"].([]map[string]any)
 	if !ok || len(directUpstreams8000) == 0 || directUpstreams8000[0]["dial"] != "sovereign-paperless:8000" {
 		t.Errorf("expected upstream dial sovereign-paperless:8000, got %v", directHandles8000[0]["upstreams"])
+	}
+
+	// Verify TLS server and internal automation policy are preserved
+	if _, ok := servers["srv_tls"].(map[string]any); !ok {
+		t.Errorf("expected srv_tls server block for :443 in caddy config")
+	}
+	if _, ok := apps["tls"].(map[string]any); !ok {
+		t.Errorf("expected apps.tls internal automation policy in caddy config")
 	}
 
 	// Verify port 2019 is strictly excluded from spoke servers
@@ -344,15 +358,16 @@ func TestCaddyClient_AudioRoutes_MusicAndAudiobooks(t *testing.T) {
 
 	// Route 0: /api
 	// Route 1: /v1
-	// Route 2: /music -> sovereign-navidrome:4533
-	// Route 3: /audiobooks -> sovereign-audiobookshelf:13378
-	// Route 4: fallback web
-	if len(caddyRoutes) != 5 {
-		t.Fatalf("expected 5 routes in caddy config, got %d", len(caddyRoutes))
+	// Route 2: /drop
+	// Route 3: /music -> sovereign-navidrome:4533
+	// Route 4: /audiobooks -> sovereign-audiobookshelf:13378
+	// Route 5: fallback web
+	if len(caddyRoutes) != 6 {
+		t.Fatalf("expected 6 routes in caddy config, got %d", len(caddyRoutes))
 	}
 
 	// Verify Navidrome spoke route
-	musicRoute := caddyRoutes[2]
+	musicRoute := caddyRoutes[3]
 	if musicRoute["@id"] != "route-spoke-music" {
 		t.Errorf("expected music route id route-spoke-music, got %v", musicRoute["@id"])
 	}
@@ -369,7 +384,7 @@ func TestCaddyClient_AudioRoutes_MusicAndAudiobooks(t *testing.T) {
 	}
 
 	// Verify Audiobookshelf spoke route
-	absRoute := caddyRoutes[3]
+	absRoute := caddyRoutes[4]
 	if absRoute["@id"] != "route-spoke-audiobooks" {
 		t.Errorf("expected audiobooks route id route-spoke-audiobooks, got %v", absRoute["@id"])
 	}
@@ -443,14 +458,21 @@ func TestCaddyClient_OpenWebUIRoutes_ChatAndPort3001(t *testing.T) {
 
 	// Route 0: /api
 	// Route 1: /v1
-	// Route 2: /chat -> sovereign-openwebui:3001
-	// Route 3: fallback web
-	if len(caddyRoutes) != 4 {
-		t.Fatalf("expected 4 routes in caddy config, got %d", len(caddyRoutes))
+	// Route 2: /drop
+	// Route 3: /chat -> /chat/ permanent redirect
+	// Route 4: /chat/* -> sovereign-openwebui:3001
+	// Route 5: fallback web
+	if len(caddyRoutes) != 6 {
+		t.Fatalf("expected 6 routes in caddy config, got %d", len(caddyRoutes))
+	}
+
+	// Verify /chat -> /chat/ permanent redirect
+	if caddyRoutes[3]["@id"] != "route-chat-redirect" {
+		t.Errorf("expected route 3 to be route-chat-redirect, got %v", caddyRoutes[3]["@id"])
 	}
 
 	// Verify Open WebUI subpath route
-	chatRoute := caddyRoutes[2]
+	chatRoute := caddyRoutes[4]
 	if chatRoute["@id"] != "route-spoke-chat" {
 		t.Errorf("expected chat route id route-spoke-chat, got %v", chatRoute["@id"])
 	}

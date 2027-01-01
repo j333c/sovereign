@@ -191,6 +191,7 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("Single Core Concurrency and Subpath", func(t *testing.T) {
+		t.Setenv("SOVEREIGN_PAPERLESS_URL", DefaultPaperlessLocalURL)
 		prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{
 			NumCPU: func() int { return 1 },
 		})
@@ -283,6 +284,7 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 }
 
 func TestPaperless_ComposeSynthesis_AndSecurityBoundaries(t *testing.T) {
+	t.Setenv("SOVEREIGN_PAPERLESS_URL", DefaultPaperlessLocalURL)
 	tempDir, err := os.MkdirTemp("", "paperless-compose-test-*")
 	if err != nil {
 		t.Fatalf("failed to create temp dir: %v", err)

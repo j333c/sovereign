@@ -3,6 +3,7 @@ package documents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -588,7 +589,8 @@ func TestObligationScanner_LLMFallbackToRegexOn503(t *testing.T) {
 	llm := NewGatewayLLMExtractor(gateway.URL, nil)
 	scanner := NewObligationScanner(nil, llm, nil, nil)
 
-	doc := "Invoice #777. Payment due: 2026-11-20. Total Due: $500.00"
+	futureDue := time.Now().UTC().AddDate(0, 0, 20).Format("2006-01-02")
+	doc := fmt.Sprintf("Invoice #777. Payment due: %s. Total Due: $500.00", futureDue)
 	// Force LLM extraction, which will fail with 503 and fall back to Tier 1 regex baseline
 	results, err := scanner.ScanDocumentText(context.Background(), "doc-777", "Invoice #777", doc, true)
 	if err != nil {
@@ -597,8 +599,8 @@ func TestObligationScanner_LLMFallbackToRegexOn503(t *testing.T) {
 	if len(results) != 1 {
 		t.Fatalf("expected 1 fallback regex obligation, got %d", len(results))
 	}
-	if results[0].DueDate != "2026-11-20" {
-		t.Errorf("expected due date '2026-11-20', got %q", results[0].DueDate)
+	if results[0].DueDate != futureDue {
+		t.Errorf("expected due date %q, got %q", futureDue, results[0].DueDate)
 	}
 	if results[0].Amount == nil || *results[0].Amount != 500.00 {
 		t.Errorf("expected amount 500.00, got %v", results[0].Amount)

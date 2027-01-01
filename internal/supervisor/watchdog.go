@@ -51,6 +51,17 @@ func NewWatchdogDebouncer(cfg WatchdogConfig) *WatchdogDebouncer {
 	}
 }
 
+// RecordRestartAttempt resets failure counters after issuing a recovery restart while keeping
+// CurrentHealth as Degraded so subsequent healthy probes properly transition back to Running/Healthy.
+func (w *WatchdogDebouncer) RecordRestartAttempt(serviceID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if state, exists := w.states[serviceID]; exists {
+		state.ConsecutiveFailures = 0
+		state.FirstFailureTime = w.cfg.TimeFunc()
+	}
+}
+
 // RecordProbe evaluates a probe result and returns whether health transitioned, new health, new status, and if restart should be triggered.
 func (w *WatchdogDebouncer) RecordProbe(serviceID string, healthy bool) (healthChanged bool, newHealth string, newStatus string, shouldRestart bool) {
 	w.mu.Lock()
@@ -175,20 +186,26 @@ func (m *ServiceManager) probeActiveServices(ctx context.Context) {
 						_ = m.engine.PullImage(ctx, res.ContainerSpec.Image, nil)
 					}
 					if err := m.engine.StartContainer(ctx, res.ContainerSpec); err == nil {
+						transitioned := false
 						m.mu.Lock()
-						st.Health = HealthHealthy
-						st.Status = StatusRunning
-						st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+						if cur, ok := m.statuses[id]; ok && (cur.Status == StatusRunning || cur.Status == StatusDegraded) {
+							cur.Health = HealthHealthy
+							cur.Status = StatusRunning
+							cur.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+							transitioned = true
+						}
 						m.mu.Unlock()
-						m.debouncer.Reset(id)
-						if m.broadcaster != nil {
-							m.broadcaster("service.health_changed", ServiceHealthChanged{
-								ServiceID: id,
-								Status:    StatusRunning,
-								Health:    HealthHealthy,
-								Detail:    "Model detected; AI service started",
-								Timestamp: m.timeNow().UTC().Format(time.RFC3339),
-							})
+						if transitioned {
+							m.debouncer.Reset(id)
+							if m.broadcaster != nil {
+								m.broadcaster("service.health_changed", ServiceHealthChanged{
+									ServiceID: id,
+									Status:    StatusRunning,
+									Health:    HealthHealthy,
+									Detail:    "Model detected; AI service started",
+									Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+								})
+							}
 						}
 					}
 					continue
@@ -224,10 +241,12 @@ func (m *ServiceManager) probeActiveServices(ctx context.Context) {
 		}
 
 		if shouldRestart {
-			m.debouncer.Reset(id)
+			m.debouncer.RecordRestartAttempt(id)
 			m.logger.Warn("sustained health probe failure: attempting recovery restart", "service", id)
 			go func(targetID string) {
-				if err := m.engine.RestartContainer(context.Background(), targetID); err != nil {
+				rCtx, rCancel := context.WithTimeout(context.Background(), 60*time.Second)
+				defer rCancel()
+				if err := m.engine.RestartContainer(rCtx, targetID); err != nil {
 					m.logger.Error("watchdog recovery restart failed", "service", targetID, "error", err)
 				}
 			}(id)

@@ -174,8 +174,12 @@ func (s *MaintenanceScheduler) ExecuteMaintenanceWindow(ctx context.Context, pen
 			s.logger.Warn("pre-maintenance WAL checkpoint failed", "error", err)
 		}
 
-		backupDir := "/data/state/backups"
-		if err := os.MkdirAll(backupDir, 0755); err == nil {
+		dataDir := "/data"
+		if s.mgr != nil && s.mgr.dataDir != "" {
+			dataDir = s.mgr.dataDir
+		}
+		backupDir := filepath.Join(dataDir, "state", "backups")
+		if err := os.MkdirAll(backupDir, 0750); err == nil {
 			snapPath := filepath.Join(backupDir, fmt.Sprintf("pre-maintenance-%d.db", time.Now().Unix()))
 			s.logger.Info("creating pre-maintenance atomic SQLite snapshot", "snapshot_path", snapPath)
 			if err := dbHandle.CreateSnapshot(ctx, snapPath); err != nil {
@@ -227,13 +231,13 @@ func (s *MaintenanceScheduler) ExecuteMaintenanceWindow(ctx context.Context, pen
 			continue
 		}
 
-		targetTag := ""
-		if pendingUpgrades != nil {
-			tag, exists := pendingUpgrades[svc.ID]
-			if !exists {
-				continue
-			}
-			targetTag = tag
+		// When pendingUpgrades is nil or empty, do not needlessly restart running services with the same image tag.
+		if len(pendingUpgrades) == 0 {
+			continue
+		}
+		targetTag, exists := pendingUpgrades[svc.ID]
+		if !exists || targetTag == "" || targetTag == svc.Image {
+			continue
 		}
 
 		s.logger.Info("executing scheduled maintenance upgrade protected by 180s health verification",

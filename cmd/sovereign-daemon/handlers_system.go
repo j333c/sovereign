@@ -308,13 +308,18 @@ func (s *Server) syncIngressRoutes(ctx context.Context) error {
 		}
 
 		for _, svc := range services {
-			if svc.Status == supervisor.StatusRunning {
-				routes = append(routes, ingress.RouteConfig{
-					Service: svc.ID,
-					Port:    svc.Port,
-					Subpath: svc.Subpath,
-				})
+			if svc.Status != supervisor.StatusRunning {
+				continue
 			}
+			// Keep air-gapped llama.cpp off Caddy ingress; /v1 routes through sovereign-daemon.
+			if svc.ID == supervisor.ServiceLlama || svc.Subpath == "" || svc.Subpath == "/v1" {
+				continue
+			}
+			routes = append(routes, ingress.RouteConfig{
+				Service: svc.ID,
+				Port:    svc.Port,
+				Subpath: svc.Subpath,
+			})
 		}
 	}
 

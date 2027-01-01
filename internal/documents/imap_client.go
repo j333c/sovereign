@@ -110,30 +110,29 @@ func (c *Client) Connect(ctx context.Context, addr string, useTLS bool, tlsConfi
 	return nil
 }
 
+const maxIMAPMessageSize = 50 << 20 // 50 MB safety cap against OOM from untrusted literal sizes
+
 func (c *Client) readLine(ctx context.Context) (string, error) {
-	type readResult struct {
-		line string
-		err  error
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
-
-	resCh := make(chan readResult, 1)
-	go func() {
-		line, err := c.reader.ReadString('\n')
-		resCh <- readResult{line: strings.TrimRight(line, "\r\n"), err: err}
-	}()
-
-	select {
-	case <-ctx.Done():
-		if c.conn != nil {
-			_ = c.conn.SetDeadline(time.Now())
+	if c.conn != nil {
+		if deadline, ok := ctx.Deadline(); ok {
+			_ = c.conn.SetReadDeadline(deadline)
+			defer func() {
+				if c.conn != nil {
+					_ = c.conn.SetReadDeadline(time.Time{})
+				}
+			}()
+		} else {
+			_ = c.conn.SetReadDeadline(time.Time{})
 		}
-		return "", ctx.Err()
-	case res := <-resCh:
-		if res.err != nil {
-			return "", res.err
-		}
-		return res.line, nil
 	}
+	line, err := c.reader.ReadString('\n')
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
 }
 
 // quoteString properly formats an IMAP quoted string, sanitizing any CRLF injection attempts.
@@ -297,6 +296,9 @@ func (c *Client) FetchMessage(ctx context.Context, seqNo uint32) ([]byte, error)
 			if start >= 0 && end > start {
 				sizeStr := line[start+1 : end]
 				if size, err := strconv.Atoi(sizeStr); err == nil && size >= 0 {
+					if size > maxIMAPMessageSize {
+						return nil, fmt.Errorf("imap message literal size %d exceeds limit %d", size, maxIMAPMessageSize)
+					}
 					buf := make([]byte, size)
 					if _, err := io.ReadFull(c.reader, buf); err != nil {
 						return nil, fmt.Errorf("failed to read literal bytes: %w", err)

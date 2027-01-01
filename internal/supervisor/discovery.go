@@ -218,11 +218,11 @@ func (e *UpdateDiscoveryEngine) FetchTagChangelog(ctx context.Context, tag strin
 	// Shallow tag fetch
 	_, _ = e.gitRun(ctx, repoDir, "fetch", "--depth=1", remoteName, "tag", tag)
 
-	// Extract annotated tag subject/body
-	subject, err := e.gitRun(ctx, repoDir, "tag", "-l", "--format=%(contents:subject)", tag)
+	// Extract annotated tag subject/body (use '--' to prevent tag glob/flag interpretation)
+	subject, err := e.gitRun(ctx, repoDir, "tag", "-l", "--format=%(contents:subject)", "--", tag)
 	if err != nil || subject == "" {
 		// Try full contents format
-		subject, _ = e.gitRun(ctx, repoDir, "tag", "-l", "--format=%(contents)", tag)
+		subject, _ = e.gitRun(ctx, repoDir, "tag", "-l", "--format=%(contents)", "--", tag)
 	}
 
 	subject = strings.TrimSpace(subject)
@@ -290,14 +290,19 @@ func (e *UpdateDiscoveryEngine) Start(ctx context.Context) {
 	e.mu.Unlock()
 
 	go func() {
-		// Execute initial check after brief startup delay (10s)
+		// Execute initial check after brief startup delay (10s), honoring pollInterval rate limit.
 		select {
 		case <-loopCtx.Done():
 			return
 		case <-time.After(10 * time.Second):
-			checkCtx, checkCancel := context.WithTimeout(loopCtx, 30*time.Second)
-			_, _ = e.CheckForUpdates(checkCtx)
-			checkCancel()
+			e.mu.RLock()
+			lastCheck := e.lastCheckTime
+			e.mu.RUnlock()
+			if lastCheck.IsZero() || time.Since(lastCheck) >= pollInterval {
+				checkCtx, checkCancel := context.WithTimeout(loopCtx, 30*time.Second)
+				_, _ = e.CheckForUpdates(checkCtx)
+				checkCancel()
+			}
 		}
 
 		ticker := time.NewTicker(pollInterval)

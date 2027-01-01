@@ -595,11 +595,12 @@ func TestServer_Deadlines_ManualScanEndpoint(t *testing.T) {
 	srv, _ := setupTestServer(t)
 	defer srv.Close()
 
+	futureDue := time.Now().UTC().AddDate(0, 0, 14).Format("2006-01-02")
 	scanBody := map[string]any{
 		"force":       true,
 		"document_id": "manual-doc-1",
 		"title":       "Invoice #482",
-		"text":        "Invoice #482. Total Due: $150.00 by 2026-10-28",
+		"text":        fmt.Sprintf("Invoice #482. Total Due: $150.00 by %s", futureDue),
 	}
 	bodyBytes, _ := json.Marshal(scanBody)
 
@@ -623,8 +624,8 @@ func TestServer_Deadlines_ManualScanEndpoint(t *testing.T) {
 	if resp.DeadlinesFound != 1 {
 		t.Fatalf("expected 1 deadline found, got %d", resp.DeadlinesFound)
 	}
-	if resp.Deadlines[0].DueDate != "2026-10-28" {
-		t.Errorf("expected due_date '2026-10-28', got %q", resp.Deadlines[0].DueDate)
+	if resp.Deadlines[0].DueDate != futureDue {
+		t.Errorf("expected due_date %q, got %q", futureDue, resp.Deadlines[0].DueDate)
 	}
 	if resp.Deadlines[0].Amount == nil || *resp.Deadlines[0].Amount != 150.00 {
 		t.Errorf("expected amount 150.00, got %v", resp.Deadlines[0].Amount)

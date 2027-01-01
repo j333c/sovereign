@@ -334,10 +334,11 @@ func TestAlerts_Dispatch_Endpoint(t *testing.T) {
 		t.Errorf("expected webhook delivery to mock HA server")
 	}
 
-	if len(*mqttReceived) < 1 {
-		t.Errorf("expected at least 1 MQTT message received, got %d", len(*mqttReceived))
+	mqttMsgs := mqttReceived()
+	if len(mqttMsgs) < 1 {
+		t.Errorf("expected at least 1 MQTT message received, got %d", len(mqttMsgs))
 	} else {
-		msg := (*mqttReceived)[0]
+		msg := mqttMsgs[0]
 		if msg.Topic != "sovereign/alerts/documents" {
 			t.Errorf("expected MQTT topic 'sovereign/alerts/documents', got %q", msg.Topic)
 		}
@@ -384,7 +385,7 @@ type mockBrokerMessage struct {
 }
 
 // Helpers for mock broker and SMTP
-func startMockBroker(t *testing.T) (string, int, func(), *[]mockBrokerMessage) {
+func startMockBroker(t *testing.T) (string, int, func(), func() []mockBrokerMessage) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -463,7 +464,15 @@ func startMockBroker(t *testing.T) (string, int, func(), *[]mockBrokerMessage) {
 		_ = listener.Close()
 	}
 
-	return tcpAddr.IP.String(), tcpAddr.Port, cleanup, &messages
+	getMessages := func() []mockBrokerMessage {
+		mu.Lock()
+		defer mu.Unlock()
+		cp := make([]mockBrokerMessage, len(messages))
+		copy(cp, messages)
+		return cp
+	}
+
+	return tcpAddr.IP.String(), tcpAddr.Port, cleanup, getMessages
 }
 
 func decodeTestLen(r io.Reader) int {

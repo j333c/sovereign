@@ -126,15 +126,45 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		},
 	})
 
-	// 3. Dynamic spoke routes: guard against empty subpaths or duplicates, subpath prefix trimming
+	// 3. Explicit /drop frontend entrypoint
+	caddyRoutes = append(caddyRoutes, map[string]any{
+		"@id": "route-drop",
+		"match": []map[string]any{
+			{"path": []string{"/drop", "/drop/*"}},
+		},
+		"handle": []map[string]any{
+			{
+				"handler": "reverse_proxy",
+				"upstreams": []map[string]any{
+					{"dial": "sovereign-web:3000"},
+				},
+				"headers": map[string]any{
+					"request": map[string]any{
+						"set": map[string][]string{
+							"Host":              {"{http.request.host}"},
+							"X-Real-IP":         {"{http.request.remote.host}"},
+							"X-Forwarded-For":   {"{http.request.remote.host}"},
+							"X-Forwarded-Proto": {"{http.request.scheme}"},
+							"X-Forwarded-Host":  {"{http.request.host}"},
+						},
+					},
+				},
+			},
+		},
+	})
+
+	// 4. Dynamic spoke routes: guard against empty subpaths, duplicates, and air-gapped llama (/v1)
 	seenSubpaths := make(map[string]bool)
 	for _, r := range routes {
 		if r.Service == "" || r.Port == 0 {
 			continue
 		}
+		if r.Service == "llama" || r.Service == "sovereign-llama" {
+			continue
+		}
 
 		trimmed := strings.Trim(r.Subpath, "/")
-		if trimmed == "" {
+		if trimmed == "" || trimmed == "v1" || trimmed == "api" || trimmed == "drop" {
 			continue
 		}
 
@@ -150,10 +180,31 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		}
 		upstreamDial := fmt.Sprintf("%s:%d", upstreamHost, r.Port)
 
+		matchPaths := []string{cleanSubpath, cleanSubpath + "/*"}
+		if cleanSubpath == "/chat" {
+			// Redirect /chat -> /chat/ permanently for relative asset resolution.
+			caddyRoutes = append(caddyRoutes, map[string]any{
+				"@id": "route-chat-redirect",
+				"match": []map[string]any{
+					{"path": []string{"/chat"}},
+				},
+				"handle": []map[string]any{
+					{
+						"handler":     "static_response",
+						"status_code": 301,
+						"headers": map[string][]string{
+							"Location": {"/chat/"},
+						},
+					},
+				},
+			})
+			matchPaths = []string{"/chat/*"}
+		}
+
 		caddyRoutes = append(caddyRoutes, map[string]any{
 			"@id": fmt.Sprintf("route-spoke-%s", trimmed),
 			"match": []map[string]any{
-				{"path": []string{cleanSubpath, cleanSubpath + "/*"}},
+				{"path": matchPaths},
 			},
 			"handle": []map[string]any{
 				{
@@ -182,7 +233,7 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		})
 	}
 
-	// 3. Fallback route: reverse proxy / and all remaining paths to sovereign-web:3000
+	// 5. Fallback route: reverse proxy / and all remaining paths to sovereign-web:3000
 	caddyRoutes = append(caddyRoutes, map[string]any{
 		"@id": "route-web",
 		"handle": []map[string]any{
@@ -206,20 +257,46 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		},
 	})
 
+	tlsRoutes := []map[string]any{
+		{
+			"@id": "route-tls-hosts",
+			"match": []map[string]any{
+				{"host": []string{"sovereign.local", "localhost"}},
+			},
+			"handle": []map[string]any{
+				{
+					"handler": "subroute",
+					"routes":  caddyRoutes,
+				},
+			},
+			"terminal": true,
+		},
+	}
+
 	servers := map[string]any{
 		"srv0": map[string]any{
-			"listen": []string{":80", ":443"},
+			"listen": []string{":80"},
 			"automatic_https": map[string]any{
 				"disable_redirects": true,
 			},
 			"routes": caddyRoutes,
 		},
+		"srv_tls": map[string]any{
+			"listen": []string{":443"},
+			"automatic_https": map[string]any{
+				"disable_redirects": true,
+			},
+			"routes": tlsRoutes,
+		},
 	}
 
-	// Add dedicated port reverse proxy servers for spokes
+	// Add dedicated port reverse proxy servers for spokes (excluding internal/air-gapped ports)
 	seenPorts := make(map[int]bool)
 	for _, r := range routes {
-		if r.Port > 0 && r.Port != 80 && r.Port != 443 && r.Port != 2019 && !seenPorts[r.Port] {
+		if r.Service == "" || r.Service == "llama" || r.Service == "sovereign-llama" {
+			continue
+		}
+		if r.Port > 0 && r.Port != 80 && r.Port != 443 && r.Port != 2019 && r.Port != 8080 && !seenPorts[r.Port] {
 			seenPorts[r.Port] = true
 			serverID := fmt.Sprintf("srv_%d", r.Port)
 			upstreamHost := r.Service
@@ -268,6 +345,18 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		"apps": map[string]any{
 			"http": map[string]any{
 				"servers": servers,
+			},
+			"tls": map[string]any{
+				"automation": map[string]any{
+					"policies": []map[string]any{
+						{
+							"subjects": []string{"sovereign.local", "localhost"},
+							"issuers": []map[string]any{
+								{"module": "internal"},
+							},
+						},
+					},
+				},
 			},
 		},
 	}
