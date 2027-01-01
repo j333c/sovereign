@@ -433,4 +433,12 @@ export const fr: DashboardTranslations = {
     opticalTitle: "Extracteur de disques",
     opticalSubtitle: "Extension optionnelle",
     opticalDesc: "Module isolé pour lire et remultiplexer les disques optiques (sans bibliothèques de déchiffrement intégrées).",
+    opticalDriveReady: "Lecteur prêt",
+    opticalDriveUnavailable: "Extension inactive ou aucun lecteur connecté",
+    opticalEject: "Éjecter le disque",
+    opticalEjecting: "Éjection...",
+    opticalRipping: "Extraction en cours",
+    opticalByoActive: "Bibliothèque CSS locale active",
+    opticalByoMissing: "Aucune bibliothèque CSS locale",
+    opticalDiscInserted: "Disque détecté",
 };

@@ -1,9 +1,11 @@
 package supervisor
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -58,6 +60,16 @@ type RuntimeEngine interface {
 	ProbeHealth(ctx context.Context, name string) (bool, error)
 }
 
+// ImageBuilder is an optional RuntimeEngine capability for building local add-on images (e.g., sovereign-ripper).
+type ImageBuilder interface {
+	BuildImage(ctx context.Context, tag, dockerfilePath string, progressCb func(percent float64, status string)) error
+}
+
+// ContainerExecutor is an optional RuntimeEngine capability for executing commands inside a running spoke container.
+type ContainerExecutor interface {
+	ExecInContainer(ctx context.Context, name string, cmd []string) (stdout, stderr string, err error)
+}
+
 func containerName(name string) string {
 	if strings.HasPrefix(name, "sovereign-") {
 		return name
@@ -95,6 +107,225 @@ func NewDockerEngine(socketPath string, logger *slog.Logger) *DockerEngine {
 		client:     client,
 		logger:     logger,
 	}
+}
+
+// BuildImage builds a local Docker image from a single Dockerfile using the Docker Engine /build API.
+func (d *DockerEngine) BuildImage(ctx context.Context, tag, dockerfilePath string, progressCb func(percent float64, status string)) error {
+	dfBytes, err := os.ReadFile(dockerfilePath)
+	if err != nil {
+		return fmt.Errorf("failed to read Dockerfile %q: %w", dockerfilePath, err)
+	}
+	dfName := filepath.Base(dockerfilePath)
+
+	var tarBuf bytes.Buffer
+	tw := tar.NewWriter(&tarBuf)
+	hdr := &tar.Header{
+		Name: dfName,
+		Mode: 0644,
+		Size: int64(len(dfBytes)),
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		return fmt.Errorf("failed to write tar header: %w", err)
+	}
+	if _, err := tw.Write(dfBytes); err != nil {
+		return fmt.Errorf("failed to write Dockerfile to build context: %w", err)
+	}
+	if err := tw.Close(); err != nil {
+		return fmt.Errorf("failed to finalize build context archive: %w", err)
+	}
+
+	buildURL := fmt.Sprintf("http://docker/build?t=%s&dockerfile=%s&rm=true",
+		url.QueryEscape(tag), url.QueryEscape(dfName))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, buildURL, &tarBuf)
+	if err != nil {
+		return fmt.Errorf("failed to create build request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-tar")
+
+	// Builds can take several minutes on first install (apt packages / image layers).
+	buildClient := &http.Client{
+		Transport: d.client.Transport,
+		Timeout:   15 * time.Minute,
+	}
+	resp, err := buildClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to connect to docker daemon for build: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("docker build failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	if progressCb != nil {
+		progressCb(5, "Building add-on image")
+	}
+
+	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	pct := 10.0
+	for scanner.Scan() {
+		var msg struct {
+			Stream      string `json:"stream"`
+			Error       string `json:"error"`
+			ErrorDetail struct {
+				Message string `json:"message"`
+			} `json:"errorDetail"`
+		}
+		if err := json.Unmarshal(scanner.Bytes(), &msg); err != nil {
+			continue
+		}
+		if msg.Error != "" {
+			return fmt.Errorf("docker build error: %s", msg.Error)
+		}
+		if msg.ErrorDetail.Message != "" {
+			return fmt.Errorf("docker build error: %s", msg.ErrorDetail.Message)
+		}
+		line := strings.TrimSpace(msg.Stream)
+		if line != "" && progressCb != nil {
+			if strings.HasPrefix(line, "Step ") && pct < 90 {
+				pct += 15
+				if pct > 90 {
+					pct = 90
+				}
+			} else if strings.HasPrefix(line, "Successfully tagged") {
+				pct = 100
+			}
+			progressCb(pct, line)
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return fmt.Errorf("error reading build output: %w", err)
+	}
+	if progressCb != nil {
+		progressCb(100, "Build complete")
+	}
+	return nil
+}
+
+// ExecInContainer runs a command inside a running managed container and returns demuxed stdout, stderr, and error.
+func (d *DockerEngine) ExecInContainer(ctx context.Context, name string, cmd []string) (string, string, error) {
+	cName := containerName(name)
+	payload, err := json.Marshal(map[string]any{
+		"AttachStdout": true,
+		"AttachStderr": true,
+		"Tty":          false,
+		"Cmd":          cmd,
+	})
+	if err != nil {
+		return "", "", err
+	}
+
+	createURL := fmt.Sprintf("http://docker/containers/%s/exec", url.PathEscape(cName))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, createURL, bytes.NewReader(payload))
+	if err != nil {
+		return "", "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return "", "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return "", "", fmt.Errorf("docker exec create failed status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var createRes struct {
+		ID string `json:"Id"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&createRes); err != nil || createRes.ID == "" {
+		return "", "", fmt.Errorf("invalid docker exec create response")
+	}
+
+	startPayload, _ := json.Marshal(map[string]bool{"Detach": false, "Tty": false})
+	startURL := fmt.Sprintf("http://docker/exec/%s/start", url.PathEscape(createRes.ID))
+	startReq, err := http.NewRequestWithContext(ctx, http.MethodPost, startURL, bytes.NewReader(startPayload))
+	if err != nil {
+		return "", "", err
+	}
+	startReq.Header.Set("Content-Type", "application/json")
+
+	// Allow long-running disc rips/remuxes to stream until ctx cancels.
+	execClient := &http.Client{
+		Transport: d.client.Transport,
+	}
+	startResp, err := execClient.Do(startReq)
+	if err != nil {
+		return "", "", err
+	}
+	defer startResp.Body.Close()
+	if startResp.StatusCode < 200 || startResp.StatusCode >= 300 {
+		body, _ := io.ReadAll(startResp.Body)
+		return "", "", fmt.Errorf("docker exec start failed status %d: %s", startResp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	stdoutBuf, stderrBuf := demuxDockerStream(startResp.Body)
+
+	inspectURL := fmt.Sprintf("http://docker/exec/%s/json", url.PathEscape(createRes.ID))
+	inspectReq, err := http.NewRequestWithContext(ctx, http.MethodGet, inspectURL, nil)
+	if err != nil {
+		return stdoutBuf, stderrBuf, err
+	}
+	inspectResp, err := d.client.Do(inspectReq)
+	if err != nil {
+		return stdoutBuf, stderrBuf, err
+	}
+	defer inspectResp.Body.Close()
+
+	var inspectRes struct {
+		ExitCode int `json:"ExitCode"`
+	}
+	if err := json.NewDecoder(inspectResp.Body).Decode(&inspectRes); err != nil {
+		return stdoutBuf, stderrBuf, fmt.Errorf("failed to decode docker exec inspect response: %w", err)
+	}
+	if inspectRes.ExitCode != 0 {
+		return stdoutBuf, stderrBuf, fmt.Errorf("command exited with code %d", inspectRes.ExitCode)
+	}
+	return stdoutBuf, stderrBuf, nil
+}
+
+// demuxDockerStream parses Docker's 8-byte multiplexed stdout/stderr frame format (capped to avoid unbounded memory growth).
+func demuxDockerStream(r io.Reader) (string, string) {
+	const maxCapture = 256 * 1024
+	var outBuf, errBuf bytes.Buffer
+	header := make([]byte, 8)
+	for {
+		_, err := io.ReadFull(r, header)
+		if err != nil {
+			break
+		}
+		streamType := header[0]
+		frameLen := binary.BigEndian.Uint32(header[4:8])
+		if frameLen == 0 {
+			continue
+		}
+		frame := make([]byte, frameLen)
+		if _, err := io.ReadFull(r, frame); err != nil {
+			break
+		}
+		if streamType == 2 {
+			if errBuf.Len() < maxCapture {
+				rem := maxCapture - errBuf.Len()
+				if len(frame) > rem {
+					frame = frame[:rem]
+				}
+				errBuf.Write(frame)
+			}
+		} else {
+			if outBuf.Len() < maxCapture {
+				rem := maxCapture - outBuf.Len()
+				if len(frame) > rem {
+					frame = frame[:rem]
+				}
+				outBuf.Write(frame)
+			}
+		}
+	}
+	return outBuf.String(), errBuf.String()
 }
 
 // PullImage pulls the OCI image from upstream registry and parses JSON progress stream.

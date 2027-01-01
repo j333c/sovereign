@@ -433,4 +433,12 @@ export const en: DashboardTranslations = {
     opticalTitle: "Disc Ripper",
     opticalSubtitle: "Optional Add-on",
     opticalDesc: "Isolated optical disc imaging and remuxing worker (no decryption libraries bundled).",
+    opticalDriveReady: "Drive ready",
+    opticalDriveUnavailable: "Add-on not running or no drive attached",
+    opticalEject: "Eject disc",
+    opticalEjecting: "Ejecting...",
+    opticalRipping: "Ripping disc",
+    opticalByoActive: "Local CSS library active",
+    opticalByoMissing: "No local CSS library",
+    opticalDiscInserted: "Disc detected",
 };

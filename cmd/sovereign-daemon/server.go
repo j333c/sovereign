@@ -465,7 +465,20 @@ func NewServer(cfg Config) (*Server, error) {
 
 	if cfg.OpticalRipper == nil {
 		if cfg.OpticalDriver == nil {
-			cfg.OpticalDriver = optical.NewLinuxOpticalDriver("/dev/sr0", cfg.Logger)
+			localDriver := optical.NewLinuxOpticalDriver("/dev/sr0", cfg.Logger)
+			var execFn optical.ContainerExecFunc
+			if s.serviceMgr != nil {
+				if execEngine, ok := s.serviceMgr.Engine().(supervisor.ContainerExecutor); ok {
+					execFn = func(ctx context.Context, cmd []string) (string, string, error) {
+						return execEngine.ExecInContainer(ctx, supervisor.ServiceRipper, cmd)
+					}
+				}
+			}
+			if execFn != nil {
+				cfg.OpticalDriver = optical.NewContainerOpticalDriver("/dev/sr0", cfg.DataDir, execFn, cfg.Logger, localDriver)
+			} else {
+				cfg.OpticalDriver = localDriver
+			}
 		}
 		cfg.OpticalRipper = optical.NewOpticalRipper(optical.RipperConfig{
 			DataDir:          cfg.DataDir,

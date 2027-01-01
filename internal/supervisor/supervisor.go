@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
@@ -72,6 +73,7 @@ const (
 var (
 	ErrServiceNotFound        = errors.New("service not found")
 	ErrPullFailed             = errors.New("image pull failed")
+	ErrBuildFailed            = errors.New("local image build failed")
 	ErrInactiveService        = errors.New("cannot restart inactive service; activate it first")
 	ErrServiceInactive        = errors.New("service is inactive")
 	ErrInvalidOperation       = errors.New("invalid operation")
@@ -875,52 +877,88 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		}
 	}
 
-	// 1. On-Demand Image Pull if not present
+	// 1. On-Demand Image Build (local add-ons like ripper) or Pull if not present
 	present, _ := m.engine.IsImagePresent(ctx, def.Image)
 	if !present {
 		if id == ServiceRipper {
-			m.logger.Warn("optical ripper local image not built yet", "image", def.Image)
-			m.mu.Lock()
-			st.Status = StatusInactive
-			st.Health = HealthUnknown
-			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
-			m.mu.Unlock()
-			if m.broadcaster != nil {
-				m.broadcaster("service.error", ServiceError{
-					ServiceID: id,
-					Message:   "The optional Disc Ripper add-on image is not built yet. Run 'docker compose --profile optical build sovereign-ripper' on the host and try again.",
-					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
-				})
+			builder, canBuild := m.engine.(ImageBuilder)
+			if !canBuild {
+				m.logger.Warn("optical ripper local image not built yet and engine cannot build", "image", def.Image)
+				m.mu.Lock()
+				st.Status = StatusInactive
+				st.Health = HealthUnknown
+				st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+				m.mu.Unlock()
+				if m.broadcaster != nil {
+					m.broadcaster("service.error", ServiceError{
+						ServiceID: id,
+						Message:   "The optional Disc Ripper add-on image is not built yet. Please build it on the host and try again.",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+				}
+				return nil, fmt.Errorf("%w: local image %s not built (run docker compose --profile optical build sovereign-ripper)", ErrBuildFailed, def.Image)
 			}
-			return nil, fmt.Errorf("%w: local image %s not built (run docker compose --profile optical build sovereign-ripper)", ErrPullFailed, def.Image)
-		}
-		m.logger.Info("pulling service image on-demand", "service", id, "image", def.Image)
-		progressCb := func(percent float64, status string) {
-			if m.broadcaster != nil {
-				m.broadcaster("service.pull_progress", ServicePullProgress{
-					ServiceID:       id,
-					ProgressPercent: percent,
-					Status:          status,
-				})
-			}
-		}
 
-		if err := m.engine.PullImage(ctx, def.Image, progressCb); err != nil {
-			m.logger.Error("failed to pull image for service", "service", id, "error", err)
-			m.mu.Lock()
-			st.Status = StatusInactive
-			st.Health = HealthUnknown
-			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
-			m.mu.Unlock()
-
-			if m.broadcaster != nil {
-				m.broadcaster("service.error", ServiceError{
-					ServiceID: id,
-					Message:   "Unable to download the service image right now. Please check your internet connection and try again.",
-					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
-				})
+			repoDir := strings.TrimSpace(os.Getenv("SOVEREIGN_REPO_DIR"))
+			if repoDir == "" {
+				repoDir = "/opt/sovereign"
 			}
-			return nil, fmt.Errorf("%w: %v", ErrPullFailed, err)
+			dockerfilePath := filepath.Join(repoDir, "Dockerfile.ripper")
+			m.logger.Info("building optional disc ripper add-on image locally", "service", id, "image", def.Image, "dockerfile", dockerfilePath)
+			progressCb := func(percent float64, status string) {
+				if m.broadcaster != nil {
+					m.broadcaster("service.pull_progress", ServicePullProgress{
+						ServiceID:       id,
+						ProgressPercent: percent,
+						Status:          status,
+					})
+				}
+			}
+			if err := builder.BuildImage(ctx, def.Image, dockerfilePath, progressCb); err != nil {
+				m.logger.Error("failed to build optical ripper image locally", "service", id, "error", err)
+				m.mu.Lock()
+				st.Status = StatusInactive
+				st.Health = HealthUnknown
+				st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+				m.mu.Unlock()
+				if m.broadcaster != nil {
+					m.broadcaster("service.error", ServiceError{
+						ServiceID: id,
+						Message:   "Unable to build the optional Disc Ripper add-on right now. Please try again in a moment.",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+				}
+				return nil, fmt.Errorf("%w: %v", ErrBuildFailed, err)
+			}
+		} else {
+			m.logger.Info("pulling service image on-demand", "service", id, "image", def.Image)
+			progressCb := func(percent float64, status string) {
+				if m.broadcaster != nil {
+					m.broadcaster("service.pull_progress", ServicePullProgress{
+						ServiceID:       id,
+						ProgressPercent: percent,
+						Status:          status,
+					})
+				}
+			}
+
+			if err := m.engine.PullImage(ctx, def.Image, progressCb); err != nil {
+				m.logger.Error("failed to pull image for service", "service", id, "error", err)
+				m.mu.Lock()
+				st.Status = StatusInactive
+				st.Health = HealthUnknown
+				st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+				m.mu.Unlock()
+
+				if m.broadcaster != nil {
+					m.broadcaster("service.error", ServiceError{
+						ServiceID: id,
+						Message:   "Unable to download the service image right now. Please check your internet connection and try again.",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+				}
+				return nil, fmt.Errorf("%w: %v", ErrPullFailed, err)
+			}
 		}
 	}
 

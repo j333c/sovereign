@@ -105,6 +105,11 @@ func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 			s.writeProblem(w, http.StatusNotFound, "Service Not Found", fmt.Sprintf("Service '%s' is not defined", id), r.URL.Path)
 			return
 		}
+		if errors.Is(err, supervisor.ErrBuildFailed) {
+			s.logger.Error("failed to build local add-on image for service", "service", id, "error", err)
+			s.writeProblem(w, http.StatusBadGateway, "Add-on Build Failed", "Unable to build the optional Disc Ripper add-on right now. Check that Docker can access the host build files and try again.", r.URL.Path)
+			return
+		}
 		if errors.Is(err, supervisor.ErrPullFailed) {
 			s.logger.Error("failed to pull OCI image for service", "service", id, "error", err)
 			s.writeProblem(w, http.StatusBadGateway, "Image Pull Failed", "Unable to download the service image right now. Please check your internet connection and try again.", r.URL.Path)

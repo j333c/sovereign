@@ -54,8 +54,9 @@ type OpticalStatus struct {
 	Progress    float64  `json:"progress"`
 	Error       string   `json:"error,omitempty"`
 	Notice      string   `json:"notice,omitempty"`
-	StagingPath string   `json:"staging_path,omitempty"`
-	KeysActive  bool     `json:"keys_active"`
+	StagingPath  string   `json:"staging_path,omitempty"`
+	KeysActive   bool     `json:"keys_active"`
+	BYOLibActive bool     `json:"byo_lib_active"`
 }
 
 // RipperConfig holds configuration options for OpticalRipper.
@@ -293,6 +294,9 @@ func (r *OpticalRipper) PollOnce(ctx context.Context) {
 	r.status.DriveReady = driveStatus.DriveReady
 	keysActive := r.keyMgr != nil && r.keyMgr.HasKeys()
 	r.status.KeysActive = keysActive
+	if reporter, ok := r.driver.(BYOLibReporter); ok {
+		r.status.BYOLibActive = reporter.HasBYOLib()
+	}
 
 	if !driveStatus.Disc.Inserted || driveStatus.TrayOpen {
 		// Drive is empty or tray is open; reset last processed disc

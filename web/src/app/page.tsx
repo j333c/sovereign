@@ -11,6 +11,7 @@ import {
   ServiceErrorEvent,
   DMSMailboxStatusEvent,
   AIStatusResponse,
+  OpticalStatusResponse,
 } from "@/lib/api";
 import { Language, translations, getInitialLanguage, normalizeLanguageTag, persistLanguage } from "@/lib/i18n";
 import { SERVICE_ID_MAP as serviceIdMap, BACKEND_SERVICE_MAP as backendServiceMap, mapServiceStatus } from "@/lib/service-status";
@@ -18,6 +19,7 @@ import { useTelemetry, ServicePullProgressEvent } from "@/lib/useTelemetry";
 import { AppHeader } from "@/components/AppHeader";
 import { TelemetryBar } from "@/components/TelemetryBar";
 import { ServiceCard } from "@/components/ServiceCard";
+import { OpticalCard } from "@/components/OpticalCard";
 import { AdminLoginModal } from "@/components/AdminLoginModal";
 import { StatusLevel } from "@/components/StatusBadge";
 
@@ -170,6 +172,8 @@ function HomeScreenContent({
     Record<string, ServiceStateOverride>
   >(initialServices);
   const [aiStatus, setAIStatus] = useState<AIStatusResponse | null>(initialAIStatus);
+  const [opticalStatus, setOpticalStatus] = useState<OpticalStatusResponse | null>(null);
+  const [isEjectingOptical, setIsEjectingOptical] = useState(false);
   const [restartError, setRestartError] = useState<{
     title: string;
     detail: string;
@@ -349,8 +353,24 @@ function HomeScreenContent({
       })
       .catch(() => {});
 
+    // Check optical drive / ripper add-on status (non-fatal if unavailable)
+    const loadOptical = () => {
+      if (typeof client.getOpticalStatus !== "function") return;
+      void client
+        .getOpticalStatus()
+        .then((st) => {
+          if (isMounted && st) {
+            setOpticalStatus(st);
+          }
+        })
+        .catch(() => {});
+    };
+    loadOptical();
+    const opticalTimer = setInterval(loadOptical, 10000);
+
     return () => {
       isMounted = false;
+      clearInterval(opticalTimer);
     };
   }, [client, router]);
 
@@ -523,6 +543,32 @@ function HomeScreenContent({
       setPendingAction(null);
     }
   }, [pendingAction, router, executeRestart]);
+
+  const handleOpticalEject = useCallback(async () => {
+    if (!isAuthenticated) {
+      setPendingAction("settings");
+      setIsLoginModalOpen(true);
+      return;
+    }
+    setIsEjectingOptical(true);
+    try {
+      await client.ejectOpticalDrive();
+      const updated = await client.getOpticalStatus().catch(() => null);
+      if (updated) {
+        setOpticalStatus(updated);
+      }
+    } catch (err: unknown) {
+      let title = t.operationFailed;
+      let detail = t.operationFailed;
+      if (err instanceof ProblemDetailsError) {
+        title = err.title || title;
+        detail = err.detail || detail;
+      }
+      setRestartError({ title, detail });
+    } finally {
+      setIsEjectingOptical(false);
+    }
+  }, [client, isAuthenticated, t.operationFailed]);
 
   const handleDismissUpdate = useCallback(async () => {
     try {
@@ -763,6 +809,22 @@ function HomeScreenContent({
               ))}
             </div>
           </section>
+
+          {/* Optional Disc Ripper Add-on Status Card */}
+          <OpticalCard
+            status={opticalStatus}
+            currentLanguage={language}
+            isEjecting={isEjectingOptical}
+            onEject={handleOpticalEject}
+            onOpenSettings={() => {
+              if (isAuthenticated) {
+                router?.replace("/settings?tab=services");
+              } else {
+                setPendingAction("settings");
+                setIsLoginModalOpen(true);
+              }
+            }}
+          />
         </div>
       </main>
 

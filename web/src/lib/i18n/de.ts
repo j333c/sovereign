@@ -433,4 +433,12 @@ export const de: DashboardTranslations = {
     opticalTitle: "Disc-Ripper",
     opticalSubtitle: "Optionales Add-on",
     opticalDesc: "Isolierter Worker zum Einlesen und Remuxen optischer Medien (ohne mitgelieferte Entschlüsselungsbibliotheken).",
+    opticalDriveReady: "Laufwerk bereit",
+    opticalDriveUnavailable: "Add-on nicht gestartet oder kein Laufwerk verbunden",
+    opticalEject: "Disc auswerfen",
+    opticalEjecting: "Auswerfen...",
+    opticalRipping: "Disc wird eingelesen",
+    opticalByoActive: "Lokale CSS-Bibliothek aktiv",
+    opticalByoMissing: "Keine lokale CSS-Bibliothek",
+    opticalDiscInserted: "Disc erkannt",
 };

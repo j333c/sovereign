@@ -34,6 +34,8 @@ export type ServicePullProgressEvent = components["schemas"]["ServicePullProgres
 export type ServiceHealthChangedEvent = components["schemas"]["ServiceHealthChangedEvent"];
 export type ServiceErrorEvent = components["schemas"]["ServiceErrorEvent"];
 export type DropUploadResponse = components["schemas"]["DropUploadResponse"];
+export type OpticalStatusResponse = components["schemas"]["OpticalStatusResponse"];
+export type OpticalEjectResponse = components["schemas"]["OpticalEjectResponse"];
 export type DropHistoryItem = components["schemas"]["DropHistoryItem"];
 export type DropHistoryResponse = components["schemas"]["DropHistoryResponse"];
 export type DocumentUploadResponse = components["schemas"]["DocumentUploadResponse"];
@@ -415,6 +417,22 @@ export class SovereignApiClient {
   async getActiveRevision(): Promise<ComposeRevision> {
     return this.request<ComposeRevision>("/api/v1/system/revisions/active", {
       method: "GET",
+    });
+  }
+
+  /**
+   * Retrieve optical drive and disc ripping status.
+   */
+  async getOpticalStatus(): Promise<OpticalStatusResponse> {
+    return this.request<OpticalStatusResponse>("/api/v1/optical/status");
+  }
+
+  /**
+   * Eject the optical drive tray via the isolated ripper add-on.
+   */
+  async ejectOpticalDrive(): Promise<OpticalEjectResponse> {
+    return this.request<OpticalEjectResponse>("/api/v1/optical/eject", {
+      method: "POST",
     });
   }
 

@@ -4509,6 +4509,10 @@ components:
           type: string
         notice:
           type: string
+        byo_lib_active:
+          type: boolean
+          description: Whether a user-supplied local CSS library was detected in /opt/ripper/lib.
+          example: false
         staging_path:
           type: string
         keys_active:

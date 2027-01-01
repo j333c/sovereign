@@ -433,4 +433,12 @@ export const es: DashboardTranslations = {
     opticalTitle: "Ripeador de discos",
     opticalSubtitle: "Complemento opcional",
     opticalDesc: "Módulo aislado para leer y remultiplexar discos ópticos (sin bibliotecas de descifrado incluidas).",
+    opticalDriveReady: "Unidad lista",
+    opticalDriveUnavailable: "Complemento inactivo o sin unidad conectada",
+    opticalEject: "Expulsar disco",
+    opticalEjecting: "Expulsando...",
+    opticalRipping: "Leyendo disco",
+    opticalByoActive: "Biblioteca CSS local activa",
+    opticalByoMissing: "Sin biblioteca CSS local",
+    opticalDiscInserted: "Disco detectado",
 };

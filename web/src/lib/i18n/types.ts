@@ -447,6 +447,14 @@ export interface DashboardTranslations {
   opticalTitle: string;
   opticalSubtitle: string;
   opticalDesc: string;
+  opticalDriveReady: string;
+  opticalDriveUnavailable: string;
+  opticalEject: string;
+  opticalEjecting: string;
+  opticalRipping: string;
+  opticalByoActive: string;
+  opticalByoMissing: string;
+  opticalDiscInserted: string;
 }
 
 

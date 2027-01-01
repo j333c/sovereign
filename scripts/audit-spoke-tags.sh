@@ -235,8 +235,8 @@ validate_image_pin() {
       fi
       ;;
     *)
-      # Generic spoke or compose service: require SemVer or explicit build tag
-      if [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]] || [[ "$tag" =~ ^(server-)?b[0-9]{4,}$ ]]; then
+      # Generic spoke or compose service: require SemVer, explicit build tag, or pinned Debian point-release (-slim)
+      if [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]] || [[ "$tag" =~ ^(server-)?b[0-9]{4,}$ ]] || { [[ "$image_ref" == debian:* ]] && [[ "$tag" =~ ^[0-9]+\.[0-9]+-slim$ ]]; }; then
         log_ok "[$service_name] Pinned: $image_ref"
         return 0
       else

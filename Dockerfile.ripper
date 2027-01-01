@@ -1,20 +1,23 @@
-# Optional optical disc ripping & media remuxing worker add-on.
+# Optional optical disc ripping & media remuxing worker add-on (Debian/glibc).
 # Intentionally excludes third-party CSS decryption libraries (e.g., libdvdcss).
-# Users in jurisdictions where it is lawful may mount a local library into /opt/ripper/lib:ro.
-FROM alpine:3.20.10
+# Users in jurisdictions where it is lawful may place a Debian/glibc libdvdcss.so.2
+# inside /data/state/services/ripper/lib/ (mounted read-only at /opt/ripper/lib).
+FROM debian:12.12-slim
 
-# hadolint ignore=DL3018
-RUN apk --no-cache add \
+ENV DEBIAN_FRONTEND=noninteractive \
+    LD_LIBRARY_PATH=/opt/ripper/lib
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     tzdata \
     ffmpeg \
     lsdvd \
-    libdvdread \
-    blkid \
+    dvdbackup \
+    libdvdread8 \
+    util-linux \
     eject \
+    && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /opt/ripper/lib /data/media/staging/discs /data/state/ripper /data/state/keys
-
-ENV LD_LIBRARY_PATH=/opt/ripper/lib
 
 VOLUME ["/data/media", "/data/state/ripper", "/data/state/keys", "/opt/ripper/lib"]
 

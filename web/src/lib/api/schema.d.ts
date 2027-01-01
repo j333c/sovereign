@@ -2327,6 +2327,11 @@ export interface components {
             progress: number;
             error?: string;
             notice?: string;
+            /**
+             * @description Whether a user-supplied local CSS library was detected in /opt/ripper/lib.
+             * @example false
+             */
+            byo_lib_active?: boolean;
             staging_path?: string;
             /** @example false */
             keys_active: boolean;
