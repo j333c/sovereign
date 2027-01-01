@@ -21,7 +21,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.daemon
-    image: sovereign-daemon:1.0.0
+    image: sovereign-daemon:1.0.0-rc.3
     container_name: sovereign-daemon
     restart: unless-stopped
     security_opt:
@@ -48,7 +48,7 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile
-    image: sovereign-web:1.0.0
+    image: sovereign-web:1.0.0-rc.3
     container_name: sovereign-web
     restart: unless-stopped
     security_opt:

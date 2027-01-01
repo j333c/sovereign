@@ -10,7 +10,7 @@ This document details third-party components, licenses, copyright holders, sourc
 
 Sovereign operates as a modular home appliance orchestrator. The host daemon and web interface (licensed under Apache License 2.0) run independently of containerized spoke workloads:
 
-- **Isolated Container Workloads**: All bundled spoke applications (Jellyfin, Navidrome, Audiobookshelf, Paperless-ngx, Open WebUI, llama.cpp, ARM) execute inside independent, OCI-compliant Linux containers.
+- **Isolated Container Workloads**: All bundled spoke applications (Jellyfin, Navidrome, Audiobookshelf, Paperless-ngx, Open WebUI, llama.cpp, ARM) and supporting core services (Caddy, Redis) execute inside independent, OCI-compliant Linux containers.
 - **Network-Only Inter-Process Communication**: The host supervisor communicates with containerized services strictly via standard HTTP REST APIs, Unix domain sockets for web traffic reverse proxying, and POSIX filesystem mounts (`/data/`).
 - **No Shared Memory or Static/Dynamic Linking**: Neither the host Go daemon nor the web frontend statically or dynamically links to GPL-licensed libraries or internal spoke binaries.
 - **Container Boundary Integrity**: Under established open-source legal precedents and Free Software Foundation guidance, running unmodified, independently developed GPL-licensed software within container boundaries communicating across standard network interfaces does not create a combined or derivative work, ensuring the host orchestrator remains unencumbered Apache 2.0 while fully respecting and preserving all upstream GPL rights.
@@ -52,14 +52,16 @@ Sovereign operates as a modular home appliance orchestrator. The host daemon and
 - **License**: MIT License
 - **Copyright**: © 2023–2026 Open WebUI Community
 - **Repository**: [https://github.com/open-webui/open-webui](https://github.com/open-webui/open-webui)
-- **License Terms**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software...
+- **License Full Text**: [https://github.com/open-webui/open-webui/blob/main/LICENSE](https://github.com/open-webui/open-webui/blob/main/LICENSE)
+- **License Terms**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 6. llama.cpp
 - **Description**: High-performance, portable LLM inference in C/C++ with GGUF support.
 - **License**: MIT License
 - **Copyright**: © 2023–2026 Georgi Gerganov and llama.cpp Contributors
 - **Repository**: [https://github.com/ggerganov/llama.cpp](https://github.com/ggerganov/llama.cpp)
-- **License Terms**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction...
+- **License Full Text**: [https://github.com/ggml-org/llama.cpp/blob/master/LICENSE](https://github.com/ggml-org/llama.cpp/blob/master/LICENSE)
+- **License Terms**: Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ### 7. Caddy
 - **Description**: Fast, multi-platform web server with automatic TLS reverse proxy capabilities.
@@ -74,6 +76,13 @@ Sovereign operates as a modular home appliance orchestrator. The host daemon and
 - **Copyright**: © 2016–2026 1337-server, automatic-ripping-machine Contributors
 - **Repository**: [https://github.com/automatic-ripping-machine/automatic-ripping-machine](https://github.com/automatic-ripping-machine/automatic-ripping-machine)
 - **License Full Text**: [https://github.com/automatic-ripping-machine/automatic-ripping-machine/blob/master/LICENSE](https://github.com/automatic-ripping-machine/automatic-ripping-machine/blob/master/LICENSE)
+
+### 9. Redis (`redis:7.4.2-alpine`)
+- **Description**: In-memory data structure store and task queue backing Paperless-ngx on the internal `sovereign-control` bridge.
+- **License**: BSD 3-Clause License (Redis 7.4.2 is dual-licensed RSALv2 / SSPLv1 upstream; Alpine packages and prior versions ship BSD-3-Clause notices — verify upstream license terms before redistribution).
+- **Copyright**: © 2006–2026 Salvatore Sanfilippo and Redis Contributors
+- **Repository**: [https://github.com/redis/redis](https://github.com/redis/redis)
+- **License Full Text**: [https://github.com/redis/redis/blob/7.4.2/LICENSE.txt](https://github.com/redis/redis/blob/7.4.2/LICENSE.txt)
 
 ---
 

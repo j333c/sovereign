@@ -90,7 +90,7 @@ func NewUpdateDiscoveryEngine(cfg UpdateDiscoveryConfig) *UpdateDiscoveryEngine 
 
 	currentVersion := cfg.CurrentVersion
 	if currentVersion == "" {
-		currentVersion = "v0.1.0"
+		currentVersion = "v1.0.0-rc.3"
 	}
 
 	channel := cfg.Channel

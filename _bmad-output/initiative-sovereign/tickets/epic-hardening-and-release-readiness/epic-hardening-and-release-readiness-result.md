@@ -1,12 +1,11 @@
 ---
 type: epic-result
 epic: epic-hardening-and-release-readiness
-status: blocked
+status: built
 interactive: false
 review: medium
 baseline_revision: d3ef8197ff7249da7add1ba1226010ffa9e7e89e
 integration_branch: feat/epic-11-hardening
-blocked_reason: "Story 11.5 is marked hitl: true and requires human approval before execution (optional 40-hex-char PGP fingerprint for SECURITY.md, real-machine smoke checklist execution before cutting v1.0.0 stable, and approval to execute Story 11.5 edits). Stories 11.1–11.4 are built, review-fixed, and verified."
 ---
 
 # Epic 11 Result — Hardening & v1.0.0 Release Readiness
@@ -26,7 +25,7 @@ blocked_reason: "Story 11.5 is marked hitl: true and requires human approval bef
 | 11.2 | Release, installer, remote-verify, and tag-audit pipeline hardening | high | false | built | [story-11.2-result.md](./tickets/story-release-installer-remote-verify-and-tag-audit-pipeline-harde-result.md) | `63ba396`, `b3570b2`, merge `c7e37f1`, fix `86fad12` | Extra bare-remote publish/verify test passed; review fixed `extract-changelog.py` caller-repo default & `[ \t]*` regex |
 | 11.3 | OpenAPI 3.1 contract alignment and TypeScript client codegen | medium | false | built | [story-11.3-result.md](./tickets/story-openapi-3-1-contract-alignment-and-typescript-client-codegen-result.md) | `8492809`, `ceff9aa` | 45/45 protected routes, 42/42 `503`s, double-run codegen idempotent |
 | 11.4 | Pinning, fsutil consolidation, opt-in privacy, and runtime security hygiene | high | false | built | [story-11.4-result.md](./tickets/story-pinning-fsutil-consolidation-opt-in-privacy-and-runtime-secu-result.md) | `0951a4b`, `cd2c775`, fix `86fad12` | Removed Story 11.2 temp audit exceptions; review fixed 16 `%v` leaks, `0.0.0.0/8` + `Proxy=nil` + multi-addr SSRF, fail-fast `ErrSSRFBlocked` |
-| 11.5 | Docs, AGENTS.md refresh, CI static analysis, and real-machine smoke checklist | low | true | blocked | [story-11.5-result.md](./tickets/story-docs-agents-md-refresh-ci-static-analysis-and-real-machine-s-result.md) | — | Blocked before dispatch per orchestrated build rules (`hitl: true` requires human approval) |
+| 11.5 | Docs, AGENTS.md refresh, CI static analysis, and real-machine smoke checklist | low | true | built | [story-11.5-result.md](./tickets/story-docs-agents-md-refresh-ci-static-analysis-and-real-machine-s-result.md) | Story 11.5 commit | User approved without PGP key; docs/versions/CI gates/checklist complete (physical hardware smoke run remains a human step before cutting `v1.0.0`) |
 
 ## Review
 
@@ -61,13 +60,13 @@ blocked_reason: "Story 11.5 is marked hitl: true and requires human approval bef
 | `E11-REQ-03` — Release, installer & CI pipeline integrity | PASS | [story-11.2-result.md](./tickets/story-release-installer-remote-verify-and-tag-audit-pipeline-harde-result.md) + fix `86fad12` (`make test-scripts` 64/64 incl. bare-remote publish/verify test, live ldflags `v9.9.9-smoke` verified on `/api/v1/health`) |
 | `E11-REQ-04` — OpenAPI 3.1 contract alignment & codegen | PASS | [story-11.3-result.md](./tickets/story-openapi-3-1-contract-alignment-and-typescript-client-codegen-result.md) (45/45 protected routes, 42/42 `503`s, double-run `codegen` idempotent PASS) |
 | `E11-REQ-05` — Pinning, invariants & runtime security hygiene | PASS | [story-11.4-result.md](./tickets/story-pinning-fsutil-consolidation-opt-in-privacy-and-runtime-secu-result.md) + fix `86fad12` (`go vet ./...`, `go test -race -count=1 ./...` 16/16, `audit-spoke-tags.sh` 13/13 strict, 0 `writeProblem` leaks, SSRF `0.0.0.0/8` + `Proxy=nil` + multi-addr tests) |
-| `E11-REQ-06` — Docs, governance, CI static analysis & real-machine checklist | BLOCKED (NOT VERIFIED) | Story `11.5` is `hitl: true` and awaits human approval before edits/execution |
+| `E11-REQ-06` — Docs, governance, CI static analysis & real-machine checklist | PASS | [story-11.5-result.md](./tickets/story-docs-agents-md-refresh-ci-static-analysis-and-real-machine-s-result.md) (`AGENTS.md`, `deferred-work.md`, `README.md`, `SECURITY.md`, `LICENSES.md`, `CHANGELOG.md`, `v1.0.0-rc.3` alignment, `ci.yml` static-analysis gates, `docs/real-machine-smoke-checklist.md`; hardware run pending human before `v1.0.0`) |
 | `INV-1` — Strict Image Pinning | PASS | `audit-spoke-tags.sh` 13/13 strict (zero temporary exceptions); Dockerfiles, Compose, `tests/installer_test.sh`, and all 17 GitHub Actions `uses:` pinned |
 | `INV-2` — Air-Gapped AI & Zero Socket Spoke Exposure | PASS | `sovereign-ai` remains `internal: true`, only `sovereign-daemon` mounts `docker.sock`, `SecurityOpt: ["no-new-privileges:true"]` verified in unit tests |
 | `INV-3` — Zero External Telemetry & Opt-In External Calls | PASS | Web client zero external telemetry verified by Reviewer B; MusicBrainz/CoverArtArchive/artwork gated behind opt-in; Jellyfin UPnP/RemoteAccess default `false`; SSRF guards verified |
 | `INV-4` — Contract & Localization Parity | PASS | `api/openapi.yaml`, `schema.d.ts`, daemon handlers, and 4 locales (`en`/`de`/`es`/`fr`) aligned with 100% key/placeholder parity and calm copy |
 | Done when: `go vet`, `go test -race`, `web test`, `web build`, `test-scripts`, `audit-spoke-tags.sh`, `docker compose config -q` | PASS | All 7 suites exited `0` at `86fad12` |
-| Done when: All 5 stories reach `done` + `AGENTS.md` refreshed + smoke checklist ready | BLOCKED | `11.1`–`11.4` are `built` (review-verified); `11.5` (`hitl: true`) remains `blocked` pending human approval |
+| Done when: All 5 stories reach `done` + `AGENTS.md` refreshed + smoke checklist ready | PASS | `11.1`–`11.5` are `built` & verified; `AGENTS.md` refreshed for `initiative-sovereign`; `docs/real-machine-smoke-checklist.md` ready for human execution |
 
 ## Integrated Verification Output (`86fad12`)
 

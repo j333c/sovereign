@@ -9,9 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [v1.0.0-rc.3] - 2027-01-01
+
+Epic 11 hardening and release-readiness candidate ahead of `v1.0.0` stable.
+
 ### Added
-- Automated changelog & release notes generation integrated into release pipeline and annotated git tags.
-- Extractor utility `scripts/extract-changelog.py` for parsing release notes directly into GitHub Releases and appliance update discovery summaries.
+- OpenAPI 3.1 `components.securitySchemes` (`SessionCookie` and `BearerAuth`), `GET /api/v1/events`, `"documents"` drop category enum, `AISettings` `preset` field, strict `/api/v1/settings` allowlist schema, and `401`/`403`/`503` coverage across all 45 protected routes (`schema.d.ts` regenerated cleanly).
+- Real-machine smoke verification checklist in `docs/real-machine-smoke-checklist.md` for `v1.0.0-rc.3` validation.
+- Static-analysis CI gates (`go test -race -count=1 ./...`, `govulncheck`, `shellcheck`, `hadolint`, `docker compose config -q`) and strict Dockerfile + Compose base-image tag auditing in `scripts/audit-spoke-tags.sh`.
+- `internal/netutil` dial-time SSRF guards across model downloads, enrichment clients (blocking loopback, link-local, RFC1918, `0.0.0.0/8`, multicast, and cloud metadata including redirects), and webhooks (blocking loopback/link-local/`0.0.0.0/8`/metadata while allowing home-LAN RFC1918 targets).
+
+### Changed
+- Converted `AppVersion` to link-time overridable `var` injected via `-X 'main.AppVersion=${TAG}'` in `.github/workflows/release.yml` and `Dockerfile.daemon`.
+- Pinned `Dockerfile.daemon` (`golang:1.27.2-alpine3.24`, `alpine:3.20.10`), `web/Dockerfile` (`node:24.24.0-alpine3.25`), `tests/installer_test.sh`, and all GitHub Actions `uses:` steps to explicit versions/commit SHAs; aligned Node on `24` and Go on `1.27.2`.
+- Consolidated remaining `syscall.Statfs` and atomic file writes into `internal/fsutil`; added `no-new-privileges:true` to spawned spoke containers.
+- Refreshed `AGENTS.md` for BMad v7 `initiative-sovereign` paths and `-race` verification; reconciled `deferred-work.md`, `README.md` thresholds, `SECURITY.md` reporting/support policy, and `LICENSES.md` / `docs/licenses/README.md` attributions (including Redis and full MIT notices).
+- Aligned default/package/compose/client version metadata to `v1.0.0-rc.3`.
+
+### Fixed
+- Web client UX fixes (Story 11.1): AI rollback service ID (`llama`), AI slider `onKeyUp` guard, `/guides#<topic>` and `/settings?tab=` deep links, `/settings` auth gate and post-login refresh, `DestructiveModal` error clearing / exact token forwarding / `/setup` redirect / preview toast, SSE `healthy -> stopped` transition, SSR hydration consistency, `/drop` unique upload IDs and reason-specific HTTP `422` copy, dynamic HTTP `507` storage byte-count warnings, `generationPreset` persistence, `StorageSettingsTab` NFS selector, and live `ServicesSettingsTab`/`SystemSettingsTab` metadata.
+- Localized `POST /api/v1/system/factory-reset` confirmation validation accepting all 11 localized tokens (`RESET`, `LÖSCHEN`, `ELIMINAR`, `SUPPRIMER`, etc.) with NFC normalization and header/query fallbacks.
+- Release/installer pipeline fixes (Story 11.2): removed `verify-remotes.sh` offline local-ref fallbacks and double-zero `TAG_COUNT`, anchored `extract-changelog.py` heading matching to single-line `[ \t]*` with SemVer `--fallback-git` sorting and caller-repo default lookup, passed `-f "$TARGET_REPO/CHANGELOG.md"` in `publish-release.sh`, passed `-u` in `audit-spoke-tags.yml`, and fixed `install.sh` offline IP fallback, `-s --` usage text, `--upgrade` channel validation, and dynamic systemd paths.
+- Eliminated fabricated hardware/AI telemetry constants, production `NewMockRuntimeEngine()` fallback, hardcoded NAS test triggers, raw `err.Error()` / `fmt.Sprintf("...%v", err)` HTTP JSON error leaks, and remaining hardcoded English UI/error fallback strings across `en`, `de`, `es`, and `fr`.
+
+### Security
+- Hardened `.github/workflows/release.yml` against script injection (binding `${{ ... }}` via `env:`), scoped `contents: write` strictly to `publish-github-release`, added `fetch-depth: 0` and `ref:` across all 3 jobs, and added `go vet` / `npm --prefix web run build` / `verify_remotes_test.sh`.
+- Disabled proxy bypass (`transport.Proxy = nil`) and blocked `0.0.0.0/8` in `internal/netutil/ssrf.go`; failed fast on `ErrSSRFBlocked` in `StartDownload`; gated MusicBrainz/CoverArtArchive/artwork behind explicit opt-in and defaulted Jellyfin UPnP/RemoteAccess to `false`.
+- Removed placeholder PGP fingerprint from `SECURITY.md`.
 
 ---
 
