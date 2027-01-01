@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.19] - 2027-01-01
+
+One-click local build for the optional `sovereign-ripper` add-on, Debian/glibc base for BYO `libdvdcss` compatibility, end-to-end containerized DVD ripping & lossless MKV remuxing, and a live Disc Ripper dashboard card.
+
+### Added
+- **On-demand `sovereign-ripper` local build (`DockerEngine.BuildImage`, `ServiceManager.ActivateService`):** Clicking **Install & Start** on **Disc Ripper** now builds the image directly from `/opt/sovereign/Dockerfile.ripper` via the Docker Engine API with live SSE progress (and surfaces a clear `Add-on Build Failed` message on errors instead of a generic internet/pull error).
+- **Containerized optical ripping pipeline (`internal/optical/container_driver.go`, `DockerEngine.ExecInContainer`):** Delegates `/dev/sr0` probing, BYO `libdvdcss` detection, tray eject, `dvdbackup`, and lossless `ffmpeg` MKV remuxing into `/data/media/movies/<label>.mkv` inside the isolated `sovereign-ripper` container.
+- **Dashboard Disc Ripper card (`web/src/components/OpticalCard.tsx`, `web/src/app/page.tsx`):** Shows drive readiness, optional local CSS library status (`byo_lib_active`), disc detection, live rip progress bar, and an **Eject** / **Manage Services** button (full EN/DE/ES/FR parity).
+
+### Changed
+- **Debian/glibc ripper image (`Dockerfile.ripper`):** Switched from Alpine/musl to pinned `debian:12.12-slim` (glibc) and added `dvdbackup` so a locally supplied Debian `libdvdcss.so.2` in `/data/state/services/ripper/lib/` loads cleanly. Still zero `libdvdcss` bundled in the repository.
+- Allowed pinned Debian point-release `-slim` tags (`debian:<MAJOR>.<MINOR>-slim`) in `scripts/audit-spoke-tags.sh`.
+- Aligned version metadata to `v1.0.0-rc.19`.
+
+---
+
 ## [v1.0.0-rc.18] - 2027-01-01
 
 Navidrome `/music/` subpath routing fix with automatic container env recreation, wider NAS probe timeout, UDF DVD classification/progress fixes, and the optional `sovereign-ripper` add-on spoke (zero `libdvdcss` bundled).
