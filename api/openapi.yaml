@@ -1058,6 +1058,59 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
 
+  /api/v1/services/{id}/autostart:
+    put:
+      summary: Toggle automatic startup on boot for a managed service
+      description: Persists whether the service (or bundle alias such as audio or ai) automatically starts when Sovereign boots or restarts.
+      operationId: setServiceAutoStart
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: Unique service identifier or alias (e.g. jellyfin, video, audio, dms, ai).
+          schema:
+            type: string
+            example: jellyfin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - auto_start
+              properties:
+                auto_start:
+                  type: boolean
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Auto-start preference updated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceStatus'
+        '400':
+          description: Invalid request payload.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Administrative authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: Service not found.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
   /api/v1/services/{id}/restart:
     post:
       summary: Restart managed service container
@@ -4133,6 +4186,10 @@ components:
         image_downloaded:
           type: boolean
           example: false
+        auto_start:
+          type: boolean
+          description: Whether the service starts automatically when the appliance boots or restarts.
+          example: true
         mem_limit_bytes:
           type: integer
           format: int64

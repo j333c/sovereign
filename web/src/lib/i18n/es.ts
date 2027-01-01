@@ -421,4 +421,13 @@ export const es: DashboardTranslations = {
     deleteModelFailed: "No se pudo eliminar el modelo",
     downloadInitFailed: "No se pudo iniciar la descarga.",
     reloadFailed: "Error al recargar",
+    installAndStart: "Instalar e iniciar",
+    startService: "Iniciar",
+    notInstalled: "No instalado",
+    installed: "Instalado",
+    autoStartLabel: "Inicio automático",
+    autoStartUpdateFailed: "No se pudo actualizar el inicio automático.",
+    manageServices: "Gestionar servicios",
+    restartShort: "Reiniciar",
+    activateFailed: "No se pudo iniciar este servicio en este momento.",
 };

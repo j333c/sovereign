@@ -181,6 +181,8 @@ export default function SettingsPage({
 
   // Services live status state
   const [services, setServices] = useState<ServiceStatus[]>(initialServices);
+  const [busyServiceId, setBusyServiceId] = useState<string | null>(null);
+  const [servicesError, setServicesError] = useState<string | null>(null);
 
   // Storage & NAS State
   const [disks, setDisks] = useState<DiskInfo[]>(initialDisks);
@@ -223,6 +225,59 @@ export default function SettingsPage({
       // Ignore
     }
   }, [client]);
+
+  const handleActivateService = useCallback(
+    async (serviceId: string) => {
+      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      setBusyServiceId(serviceId);
+      setServicesError(null);
+      try {
+        await client.activateService(backendId);
+        await loadServicesState();
+      } catch (err: any) {
+        setServicesError(err?.detail || t.activateFailed);
+        await loadServicesState();
+      } finally {
+        setBusyServiceId(null);
+      }
+    },
+    [client, loadServicesState, t.activateFailed]
+  );
+
+  const handleRestartService = useCallback(
+    async (serviceId: string) => {
+      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      setBusyServiceId(serviceId);
+      setServicesError(null);
+      try {
+        await client.restartService(backendId);
+        await loadServicesState();
+      } catch (err: any) {
+        setServicesError(err?.detail || t.restartFailedDetail);
+        await loadServicesState();
+      } finally {
+        setBusyServiceId(null);
+      }
+    },
+    [client, loadServicesState, t.restartFailedDetail]
+  );
+
+  const handleToggleAutoStart = useCallback(
+    async (serviceId: string, enabled: boolean) => {
+      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      setBusyServiceId(serviceId);
+      setServicesError(null);
+      try {
+        await client.setServiceAutoStart(backendId, enabled);
+        await loadServicesState();
+      } catch (err: any) {
+        setServicesError(err?.detail || t.autoStartUpdateFailed);
+      } finally {
+        setBusyServiceId(null);
+      }
+    },
+    [client, loadServicesState, t.autoStartUpdateFailed]
+  );
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -1061,6 +1116,11 @@ export default function SettingsPage({
             <ServicesSettingsTab
               t={t}
               services={services}
+              busyServiceId={busyServiceId}
+              errorMessage={servicesError}
+              onActivateService={handleActivateService}
+              onRestartService={handleRestartService}
+              onToggleAutoStart={handleToggleAutoStart}
               onSelectRollbackTarget={setRollbackServiceTarget}
               onOpenDestructiveModal={openDestructiveModal}
             />

@@ -46,6 +46,7 @@ func (s *Server) routes() {
 	s.router.HandleFunc("POST /api/v1/services/{id}/upgrade", s.requireSetupOrAdmin(s.handleUpgradeService))
 	s.router.HandleFunc("POST /api/v1/services/{id}/rollback", s.requireSetupOrAdmin(s.handleRollbackService))
 	s.router.HandleFunc("POST /api/v1/services/{id}/refresh", s.requireSetupOrAdmin(s.handleRefreshService))
+	s.router.HandleFunc("PUT /api/v1/services/{id}/autostart", s.requireSetupOrAdmin(s.handleSetServiceAutoStart))
 
 	// Media Dropzone ingestion endpoints
 	s.router.HandleFunc("POST /api/v1/drop/upload", s.handleDropUpload)

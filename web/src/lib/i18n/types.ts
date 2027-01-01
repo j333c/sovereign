@@ -435,6 +435,15 @@ export interface DashboardTranslations {
   deleteModelFailed: string;
   downloadInitFailed: string;
   reloadFailed: string;
+  installAndStart: string;
+  startService: string;
+  notInstalled: string;
+  installed: string;
+  autoStartLabel: string;
+  autoStartUpdateFailed: string;
+  manageServices: string;
+  restartShort: string;
+  activateFailed: string;
 }
 
 

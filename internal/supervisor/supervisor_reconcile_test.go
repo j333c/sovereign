@@ -1,0 +1,166 @@
+package supervisor
+
+import (
+	"context"
+	"sync"
+	"testing"
+)
+
+type memStateStore struct {
+	mu   sync.Mutex
+	data map[string]string
+}
+
+func newMemStateStore() *memStateStore {
+	return &memStateStore{data: make(map[string]string)}
+}
+
+func (m *memStateStore) GetSetting(_ context.Context, key string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.data[key], nil
+}
+
+func (m *memStateStore) SetSetting(_ context.Context, key, value string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.data[key] = value
+	return nil
+}
+
+type restartCountingEngine struct {
+	*MockRuntimeEngine
+	mu       sync.Mutex
+	restarts map[string]int
+}
+
+func newRestartCountingEngine() *restartCountingEngine {
+	return &restartCountingEngine{
+		MockRuntimeEngine: NewMockRuntimeEngine(),
+		restarts:          make(map[string]int),
+	}
+}
+
+func (r *restartCountingEngine) RestartContainer(ctx context.Context, name string) error {
+	r.mu.Lock()
+	r.restarts[name]++
+	r.mu.Unlock()
+	return r.MockRuntimeEngine.RestartContainer(ctx, name)
+}
+
+func (r *restartCountingEngine) restartCount(name string) int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.restarts[name]
+}
+
+func TestReconcileServicesAndAutoStart(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	mock := NewMockRuntimeEngine()
+	store := newMemStateStore()
+
+	// Simulate Jellyfin already running on daemon restart (without prior saved autostart pref).
+	if err := mock.StartContainer(ctx, ContainerSpec{Name: ServiceJellyfin, Image: ImageJellyfin}); err != nil {
+		t.Fatalf("seed jellyfin: %v", err)
+	}
+	mock.SetImagePresent(ImageJellyfin, true)
+	// Simulate Paperless stopped but user enabled autostart.
+	_ = store.SetSetting(ctx, autoStartSettingKey(ServicePaperless), "true")
+	mock.SetImagePresent(ImagePaperless, true)
+	// Simulate Navidrome stopped with autostart disabled (must remain inactive).
+	_ = store.SetSetting(ctx, autoStartSettingKey(ServiceNavidrome), "false")
+
+	mgr := NewServiceManager(ServiceManagerConfig{
+		DataDir:    tmpDir,
+		Engine:     mock,
+		StateStore: store,
+	})
+	defer mgr.Close()
+
+	started := mgr.ReconcileServices(ctx)
+	if started != 1 {
+		t.Fatalf("expected 1 auto-started service (paperless), got %d", started)
+	}
+
+	jf, err := mgr.GetService(ctx, ServiceJellyfin)
+	if err != nil {
+		t.Fatalf("GetService(jellyfin): %v", err)
+	}
+	if jf.Status != StatusRunning || jf.Health != HealthHealthy || !jf.ImageDownloaded || !jf.AutoStart {
+		t.Fatalf("expected running jellyfin to be adopted with auto_start=true, got %+v", jf)
+	}
+	if val, _ := store.GetSetting(ctx, autoStartSettingKey(ServiceJellyfin)); val != "true" {
+		t.Fatalf("expected jellyfin auto_start to persist as true, got %q", val)
+	}
+
+	pl, err := mgr.GetService(ctx, ServicePaperless)
+	if err != nil {
+		t.Fatalf("GetService(paperless): %v", err)
+	}
+	if pl.Status != StatusRunning || !pl.AutoStart {
+		t.Fatalf("expected paperless to auto-start, got %+v", pl)
+	}
+
+	nav, err := mgr.GetService(ctx, ServiceNavidrome)
+	if err != nil {
+		t.Fatalf("GetService(navidrome): %v", err)
+	}
+	if nav.Status != StatusInactive || nav.AutoStart {
+		t.Fatalf("expected navidrome to remain inactive with auto_start=false, got %+v", nav)
+	}
+}
+
+func TestSetServiceAutoStartBundleAlias(t *testing.T) {
+	ctx := context.Background()
+	mock := NewMockRuntimeEngine()
+	store := newMemStateStore()
+
+	mgr := NewServiceManager(ServiceManagerConfig{
+		DataDir:    t.TempDir(),
+		Engine:     mock,
+		StateStore: store,
+	})
+	defer mgr.Close()
+
+	if _, err := mgr.SetServiceAutoStart(ctx, "audio", true); err != nil {
+		t.Fatalf("SetServiceAutoStart(audio, true): %v", err)
+	}
+	for _, id := range []string{ServiceNavidrome, ServiceAudiobookshelf} {
+		st, err := mgr.GetService(ctx, id)
+		if err != nil || !st.AutoStart {
+			t.Fatalf("expected %s auto_start=true, got %+v err=%v", id, st, err)
+		}
+		if val, _ := store.GetSetting(ctx, autoStartSettingKey(id)); val != "true" {
+			t.Fatalf("expected persisted %s=true, got %q", id, val)
+		}
+	}
+}
+
+func TestRestartServicesUsingMount(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	eng := newRestartCountingEngine()
+	if err := eng.StartContainer(ctx, ContainerSpec{Name: ServiceJellyfin, Image: ImageJellyfin}); err != nil {
+		t.Fatalf("seed jellyfin: %v", err)
+	}
+	if err := eng.StartContainer(ctx, ContainerSpec{Name: ServicePaperless, Image: ImagePaperless}); err != nil {
+		t.Fatalf("seed paperless: %v", err)
+	}
+
+	mgr := NewServiceManager(ServiceManagerConfig{
+		DataDir: tmpDir,
+		Engine:  eng,
+	})
+	defer mgr.Close()
+
+	// Statuses are intentionally still inactive to simulate startup ordering.
+	mgr.RestartServicesUsingMount(ctx, tmpDir+"/media")
+
+	if got := eng.restartCount(ServiceJellyfin); got != 1 {
+		t.Fatalf("expected jellyfin (mounted under /media) to restart once, got %d", got)
+	}
+	if got := eng.restartCount(ServicePaperless); got != 0 {
+		t.Fatalf("expected paperless (not under /media) not to restart, got %d", got)
+	}
+}

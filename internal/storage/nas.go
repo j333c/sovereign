@@ -654,9 +654,9 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 		return nil
 	}
 
-	// Lazy-unmount any existing/stale network mount at the target before mounting cleanly.
-	if fsutil.IsNetworkMount(cfg.MountPoint) {
-		n.logger.Info("unmounting existing network share before remount", "mount_point", cfg.MountPoint)
+	// Lazy-unmount any existing/stale network mount (including stacked mounts) before mounting cleanly.
+	for i := 0; i < 3 && fsutil.IsNetworkMount(cfg.MountPoint); i++ {
+		n.logger.Info("unmounting existing network share before remount", "mount_point", cfg.MountPoint, "attempt", i+1)
 		_ = exec.CommandContext(ctx, "umount", "-l", cfg.MountPoint).Run()
 	}
 

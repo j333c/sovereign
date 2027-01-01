@@ -101,6 +101,7 @@ type ServiceStatus struct {
 	Health              string   `json:"health"`
 	Image               string   `json:"image"`
 	ImageDownloaded     bool     `json:"image_downloaded"`
+	AutoStart           bool     `json:"auto_start"`
 	MemLimitBytes       int64    `json:"mem_limit_bytes"`
 	MemReservationBytes int64    `json:"mem_reservation_bytes"`
 	Subpath             string   `json:"subpath"`
@@ -155,6 +156,12 @@ type AlertNotifier interface {
 	SendRollbackAlert(ctx context.Context, serviceID, serviceName, failedVersion, restoredVersion, reason string) error
 }
 
+// ServiceStateStore persists per-service preferences such as auto-start on boot.
+type ServiceStateStore interface {
+	GetSetting(ctx context.Context, key string) (string, error)
+	SetSetting(ctx context.Context, key, value string) error
+}
+
 // ServiceManagerConfig holds options for initializing the ServiceManager.
 type ServiceManagerConfig struct {
 	DataDir              string
@@ -170,6 +177,7 @@ type ServiceManagerConfig struct {
 	OpenWebUIProvisioner *OpenWebUIProvisioner
 	RevisionStore        RevisionStore
 	Store                RevisionStore
+	StateStore           ServiceStateStore
 	AlertNotifier        AlertNotifier
 	VerificationEngine   *VerificationEngine
 }
@@ -194,6 +202,7 @@ type ServiceManager struct {
 	llamaProvisioner     *LlamaProvisioner
 	openwebuiProvisioner *OpenWebUIProvisioner
 	revisionStore        RevisionStore
+	stateStore           ServiceStateStore
 	alertNotifier        AlertNotifier
 	verificationEngine   *VerificationEngine
 	rollbackAttempts     map[string]int
@@ -318,6 +327,7 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 		llamaProvisioner:     lp,
 		openwebuiProvisioner: owp,
 		revisionStore:        rs,
+		stateStore:           cfg.StateStore,
 		alertNotifier:        cfg.AlertNotifier,
 		rollbackAttempts:     make(map[string]int),
 	}
@@ -392,6 +402,224 @@ func (m *ServiceManager) SetRevisionStore(rs RevisionStore) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.revisionStore = rs
+}
+
+// StateStore returns the registered ServiceStateStore.
+func (m *ServiceManager) StateStore() ServiceStateStore {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.stateStore
+}
+
+// SetStateStore registers or updates the ServiceStateStore.
+func (m *ServiceManager) SetStateStore(ss ServiceStateStore) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.stateStore = ss
+}
+
+func autoStartSettingKey(serviceID string) string {
+	return "service_autostart:" + serviceID
+}
+
+func (m *ServiceManager) loadAutoStart(ctx context.Context, serviceID string) (enabled bool, found bool) {
+	m.mu.RLock()
+	ss := m.stateStore
+	m.mu.RUnlock()
+	if ss == nil {
+		return false, false
+	}
+	val, err := ss.GetSetting(ctx, autoStartSettingKey(serviceID))
+	if err != nil || strings.TrimSpace(val) == "" {
+		return false, false
+	}
+	return strings.EqualFold(strings.TrimSpace(val), "true"), true
+}
+
+func (m *ServiceManager) persistAutoStart(ctx context.Context, serviceID string, enabled bool) {
+	m.mu.RLock()
+	ss := m.stateStore
+	m.mu.RUnlock()
+	if ss == nil {
+		return
+	}
+	val := "false"
+	if enabled {
+		val = "true"
+	}
+	if err := ss.SetSetting(ctx, autoStartSettingKey(serviceID), val); err != nil {
+		m.logger.Warn("failed to persist service auto-start preference", "service", serviceID, "enabled", enabled, "error", err)
+	}
+}
+
+// SetServiceAutoStart updates whether a service (or bundle alias like "audio"/"ai") starts automatically on boot.
+func (m *ServiceManager) SetServiceAutoStart(ctx context.Context, id string, enabled bool) (*ServiceStatus, error) {
+	if id == "audio" {
+		navSt, err := m.SetServiceAutoStart(ctx, ServiceNavidrome, enabled)
+		if err != nil {
+			return nil, err
+		}
+		_, _ = m.SetServiceAutoStart(ctx, ServiceAudiobookshelf, enabled)
+		return navSt, nil
+	}
+	if id == "ai" {
+		llamaSt, err := m.SetServiceAutoStart(ctx, ServiceLlama, enabled)
+		if err != nil {
+			return nil, err
+		}
+		_, _ = m.SetServiceAutoStart(ctx, ServiceOpenWebUI, enabled)
+		return llamaSt, nil
+	}
+
+	resolved := m.resolveID(id)
+	m.mu.Lock()
+	st, exists := m.statuses[resolved]
+	if !exists {
+		m.mu.Unlock()
+		return nil, ErrServiceNotFound
+	}
+	st.AutoStart = enabled
+	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+	stCopy := *st
+	m.mu.Unlock()
+
+	m.persistAutoStart(ctx, resolved, enabled)
+	return &stCopy, nil
+}
+
+// ReconcileServices inspects Docker on daemon startup so already-running containers are immediately
+// recognized (and routed through Caddy), updates image_downloaded flags, and auto-starts any service
+// whose persisted auto_start preference is enabled.
+func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
+	order := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI}
+	var toAutoStart []string
+
+	for _, id := range order {
+		if ctx.Err() != nil {
+			return 0
+		}
+
+		m.mu.RLock()
+		def, exists := m.definitions[id]
+		m.mu.RUnlock()
+		if !exists {
+			continue
+		}
+
+		autoStart, hasSavedPref := m.loadAutoStart(ctx, id)
+		imgPresent := false
+		if m.engine != nil {
+			if present, err := m.engine.IsImagePresent(ctx, def.Image); err == nil && present {
+				imgPresent = true
+			}
+		}
+
+		var info *ContainerInfo
+		if m.engine != nil {
+			if ci, err := m.engine.InspectContainer(ctx, id); err == nil {
+				info = ci
+			}
+		}
+
+		if info != nil && info.Running {
+			// Adopt already-running container into in-memory state immediately.
+			if !hasSavedPref {
+				autoStart = true
+				m.persistAutoStart(ctx, id, true)
+			}
+			m.mu.Lock()
+			st := m.statuses[id]
+			st.Status = StatusRunning
+			st.Health = HealthHealthy
+			st.ImageDownloaded = true
+			st.AutoStart = autoStart
+			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+			m.mu.Unlock()
+			m.debouncer.Reset(id)
+			if m.broadcaster != nil {
+				m.broadcaster("service.health_changed", ServiceHealthChanged{
+					ServiceID: id,
+					Status:    StatusRunning,
+					Health:    HealthHealthy,
+					Detail:    "Service discovered running on startup",
+					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+				})
+			}
+			m.logger.Info("adopted running service container on startup", "service", id, "auto_start", autoStart)
+			continue
+		}
+
+		m.mu.Lock()
+		st := m.statuses[id]
+		st.ImageDownloaded = imgPresent
+		st.AutoStart = autoStart
+		m.mu.Unlock()
+
+		if autoStart {
+			toAutoStart = append(toAutoStart, id)
+		}
+	}
+
+	started := 0
+	for _, id := range toAutoStart {
+		if ctx.Err() != nil {
+			break
+		}
+		m.logger.Info("auto-starting enabled service on startup", "service", id)
+		if _, err := m.ActivateService(ctx, id); err != nil {
+			m.logger.Warn("failed to auto-start service on startup", "service", id, "error", err)
+			continue
+		}
+		started++
+	}
+	return started
+}
+
+// RestartServicesUsingMount restarts running containers that bind-mount paths under mountPoint
+// so they observe a freshly replaced CIFS/NFS superblock instead of a stale unmounted tree.
+func (m *ServiceManager) RestartServicesUsingMount(ctx context.Context, mountPoint string) {
+	if strings.TrimSpace(mountPoint) == "" || m.engine == nil {
+		return
+	}
+	cleanMount := filepath.Clean(mountPoint)
+	prefix := cleanMount + string(filepath.Separator)
+
+	m.mu.RLock()
+	var candidates []string
+	alreadyRunning := make(map[string]bool)
+	for id, st := range m.statuses {
+		usesMount := false
+		for _, vol := range st.Volumes {
+			hostPath := filepath.Clean(strings.SplitN(vol, ":", 2)[0])
+			if hostPath == cleanMount || strings.HasPrefix(hostPath, prefix) {
+				usesMount = true
+				break
+			}
+		}
+		if !usesMount {
+			continue
+		}
+		candidates = append(candidates, id)
+		if st.Status == StatusRunning || st.Status == StatusDegraded {
+			alreadyRunning[id] = true
+		}
+	}
+	m.mu.RUnlock()
+
+	for _, id := range candidates {
+		if !alreadyRunning[id] {
+			ci, err := m.engine.InspectContainer(ctx, id)
+			if err != nil || ci == nil || !ci.Running {
+				continue
+			}
+		}
+		m.logger.Info("restarting service to refresh remounted network storage", "service", id, "mount_point", cleanMount)
+		if err := m.engine.RestartContainer(ctx, id); err != nil {
+			m.logger.Warn("failed to restart service after storage remount", "service", id, "error", err)
+			continue
+		}
+		m.debouncer.Reset(id)
+	}
 }
 
 // SetEventBroadcaster registers or updates the SSE event broadcast callback.
@@ -734,15 +962,17 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		return nil, fmt.Errorf("failed to start service container: %w", err)
 	}
 
-	// 5. Update Status & Reset Watchdog
+	// 5. Update Status, persist auto-start, & Reset Watchdog
 	m.mu.Lock()
 	st.Status = StatusRunning
 	st.Health = HealthHealthy
 	st.ImageDownloaded = true
+	st.AutoStart = true
 	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 	stCopy := *st
 	m.mu.Unlock()
 
+	m.persistAutoStart(ctx, id, true)
 	m.debouncer.Reset(id)
 
 	if m.broadcaster != nil {
@@ -807,9 +1037,12 @@ func (m *ServiceManager) DeactivateService(ctx context.Context, id string) (*Ser
 	m.mu.Lock()
 	st.Status = StatusInactive
 	st.Health = HealthUnknown
+	st.AutoStart = false
 	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 	stCopy := *st
 	m.mu.Unlock()
+
+	m.persistAutoStart(ctx, id, false)
 
 	if m.broadcaster != nil {
 		m.broadcaster("service.health_changed", ServiceHealthChanged{

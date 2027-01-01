@@ -336,3 +336,41 @@ func (s *Server) handleRollbackService(w http.ResponseWriter, r *http.Request) {
 
 	s.writeJSON(w, http.StatusOK, svc)
 }
+
+func (s *Server) handleSetServiceAutoStart(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	mgr := s.serviceMgr
+	s.mu.RUnlock()
+
+	if mgr == nil {
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Service manager is not initialized", r.URL.Path)
+		return
+	}
+
+	id := extractServiceID(r, "autostart")
+	if id == "" {
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Service ID missing in request path", r.URL.Path)
+		return
+	}
+
+	var req struct {
+		AutoStart bool `json:"auto_start"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Malformed JSON request payload", r.URL.Path)
+		return
+	}
+
+	svc, err := mgr.SetServiceAutoStart(r.Context(), id, req.AutoStart)
+	if err != nil {
+		if errors.Is(err, supervisor.ErrServiceNotFound) {
+			s.writeProblem(w, http.StatusNotFound, "Service Not Found", fmt.Sprintf("Service '%s' is not defined", id), r.URL.Path)
+			return
+		}
+		s.logger.Error("failed to update service auto-start", "service", id, "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to update auto-start for this service right now. Please try again in a moment.", r.URL.Path)
+		return
+	}
+
+	s.writeJSON(w, http.StatusOK, svc)
+}

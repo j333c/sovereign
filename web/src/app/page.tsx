@@ -23,6 +23,7 @@ import { StatusLevel } from "@/components/StatusBadge";
 
 export interface ServiceStateOverride {
   status?: StatusLevel;
+  imageDownloaded?: boolean;
   reassuranceMessage?: string;
   isRestarting?: boolean;
   pullProgress?: { percent: number; status?: string };
@@ -165,7 +166,6 @@ function HomeScreenContent({
       }
     };
   }, []);
-  const [enabledFeatures, setEnabledFeatures] = useState<string[] | null>(null);
   const [serviceStates, setServiceStates] = useState<
     Record<string, ServiceStateOverride>
   >(initialServices);
@@ -299,13 +299,18 @@ function HomeScreenContent({
           stopped: 1,
         };
         const updates: Record<string, ServiceStateOverride> = {};
+        const downloadedByCard: Record<string, boolean> = {};
         for (const s of res.services) {
           const cardId = serviceIdMap[s.id];
           if (!cardId) continue;
           const status = mapServiceStatus(s.status, s.health);
           const existing = updates[cardId]?.status;
+          const prevDownloaded = downloadedByCard[cardId] ?? true;
+          downloadedByCard[cardId] = prevDownloaded && Boolean(s.image_downloaded);
           if (!existing || (rank[status] || 0) > (rank[existing] || 0)) {
-            updates[cardId] = { status };
+            updates[cardId] = { status, imageDownloaded: downloadedByCard[cardId] };
+          } else {
+            updates[cardId] = { ...updates[cardId], imageDownloaded: downloadedByCard[cardId] };
           }
         }
         setServiceStates((prev) => ({ ...prev, ...updates }));
@@ -348,28 +353,6 @@ function HomeScreenContent({
       isMounted = false;
     };
   }, [client, router]);
-
-  // Load configured features if authenticated
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    let isMounted = true;
-    void client
-      .getSettings()
-      .then((settings) => {
-        if (isMounted && settings?.features) {
-          const list = settings.features
-            .split(",")
-            .map((s) => s.trim().toLowerCase());
-          setEnabledFeatures(list);
-        }
-      })
-      .catch(() => {
-        // Unauthenticated or settings error
-      });
-    return () => {
-      isMounted = false;
-    };
-  }, [client, isAuthenticated]);
 
   const executeRestart = useCallback(
     async (serviceId: string) => {
@@ -607,6 +590,7 @@ function HomeScreenContent({
       actionUrl: "/media/web/",
       actionLabel: t.videoAction,
       isRestarting: Boolean(serviceStates.video?.isRestarting),
+      imageDownloaded: serviceStates.video?.imageDownloaded,
       pullProgress: serviceStates.video?.pullProgress,
       reassuranceMessage: serviceStates.video?.reassuranceMessage,
     },
@@ -622,6 +606,7 @@ function HomeScreenContent({
       actionUrl: "/music/",
       actionLabel: t.audioAction,
       isRestarting: Boolean(serviceStates.audio?.isRestarting),
+      imageDownloaded: serviceStates.audio?.imageDownloaded,
       pullProgress: serviceStates.audio?.pullProgress,
       reassuranceMessage: serviceStates.audio?.reassuranceMessage,
     },
@@ -639,6 +624,7 @@ function HomeScreenContent({
       actionUrl: "/docs/",
       actionLabel: t.dmsAction,
       isRestarting: Boolean(serviceStates.dms?.isRestarting),
+      imageDownloaded: serviceStates.dms?.imageDownloaded,
       pullProgress: serviceStates.dms?.pullProgress,
       reassuranceMessage:
         serviceStates.dms?.reassuranceMessage ||
@@ -659,6 +645,7 @@ function HomeScreenContent({
       actionUrl: "/chat/",
       actionLabel: t.aiAction,
       isRestarting: Boolean(serviceStates.ai?.isRestarting),
+      imageDownloaded: serviceStates.ai?.imageDownloaded,
       pullProgress: serviceStates.ai?.pullProgress,
       reassuranceMessage:
         serviceStates.ai?.reassuranceMessage ||
@@ -668,10 +655,8 @@ function HomeScreenContent({
     },
   ];
 
-  const visibleServices = services.filter((svc) => {
-    if (!enabledFeatures || enabledFeatures.length === 0) return true;
-    return enabledFeatures.includes(svc.id);
-  });
+  // Keep all services visible on the dashboard so users can install or start any module later.
+  const visibleServices = services;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8F9FA] text-[#0F172A] lg:h-screen lg:overflow-hidden">
@@ -723,6 +708,24 @@ function HomeScreenContent({
 
           {/* Services Grid (Single-col mobile, 2-col tablet, 4-col desktop) */}
           <section aria-label={t.ariaServicesOverview}>
+            <div className="mb-4 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  if (isAuthenticated) {
+                    router?.replace("/settings?tab=services");
+                  } else {
+                    setPendingAction("settings");
+                    setIsLoginModalOpen(true);
+                  }
+                }}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-medium text-[#334155] hover:bg-[#F1F5F9] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
+                data-testid="manage-services-link"
+              >
+                <span aria-hidden="true">⚙️</span>
+                <span>{t.manageServices}</span>
+              </button>
+            </div>
             <div
               className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-6"
               data-testid="services-grid"
@@ -743,7 +746,9 @@ function HomeScreenContent({
                   onRequireAdmin={handleRequireAdmin}
                   isAuthenticated={isAuthenticated}
                   onRestart={handleRestart}
+                  onStart={handleRestart}
                   onRollback={handleRollback}
+                  imageDownloaded={svc.imageDownloaded}
                   isRollbackOpen={activeRollbackService === svc.id}
                   onRollbackOpen={(id) => setActiveRollbackService(id)}
                   onRollbackClose={() => setActiveRollbackService(null)}

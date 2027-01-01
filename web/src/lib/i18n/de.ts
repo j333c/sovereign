@@ -421,4 +421,13 @@ export const de: DashboardTranslations = {
     deleteModelFailed: "Modell konnte nicht gelöscht werden",
     downloadInitFailed: "Download konnte nicht gestartet werden.",
     reloadFailed: "Neuladen fehlgeschlagen",
+    installAndStart: "Installieren & starten",
+    startService: "Starten",
+    notInstalled: "Nicht installiert",
+    installed: "Installiert",
+    autoStartLabel: "Autostart",
+    autoStartUpdateFailed: "Autostart-Einstellung konnte nicht gespeichert werden.",
+    manageServices: "Dienste verwalten",
+    restartShort: "Neu starten",
+    activateFailed: "Dieser Dienst konnte derzeit nicht gestartet werden.",
 };

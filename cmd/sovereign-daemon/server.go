@@ -295,6 +295,7 @@ func NewServer(cfg Config) (*Server, error) {
 			EventBroadcaster: s.BroadcastEvent,
 			LlamaProvisioner: s.llamaProvisioner,
 			RevisionStore:    s.db,
+			StateStore:       s.db,
 		})
 	} else {
 		s.serviceMgr = cfg.ServiceMgr
@@ -302,6 +303,15 @@ func NewServer(cfg Config) (*Server, error) {
 		if s.serviceMgr.RevisionStore() == nil && s.db != nil {
 			s.serviceMgr.SetRevisionStore(s.db)
 		}
+		if s.serviceMgr.StateStore() == nil && s.db != nil {
+			s.serviceMgr.SetStateStore(s.db)
+		}
+	}
+
+	if s.storageEngine != nil && s.serviceMgr != nil {
+		s.storageEngine.SetOnMountChanged(func(ctx context.Context, mountPoint string) {
+			s.serviceMgr.RestartServicesUsingMount(ctx, mountPoint)
+		})
 	}
 
 	s.llamaURL = cfg.LlamaURL
@@ -763,14 +773,29 @@ func (s *Server) StartBackgroundServices(ctx context.Context) {
 		}()
 	}
 
-	// 4. Restore persisted NAS mount (if any) and start background storage health probe
-	if s.storageEngine != nil {
+	// 4. Restore/heal persisted NAS mount (if any), reconcile running & auto-start services, sync Caddy routes,
+	// and start background storage health probe.
+	if s.storageEngine != nil || s.serviceMgr != nil {
 		s.startBackgroundTask(func(bgCtx context.Context) {
-			restoreCtx, cancel := context.WithTimeout(bgCtx, 15*time.Second)
-			defer cancel()
-			_ = s.storageEngine.RestoreNASMount(restoreCtx)
+			if s.storageEngine != nil {
+				restoreCtx, cancel := context.WithTimeout(bgCtx, 20*time.Second)
+				_ = s.storageEngine.RestoreNASMount(restoreCtx)
+				cancel()
+			}
+			if s.serviceMgr != nil && bgCtx.Err() == nil {
+				recCtx, cancel := context.WithTimeout(bgCtx, 3*time.Minute)
+				s.serviceMgr.ReconcileServices(recCtx)
+				cancel()
+				if s.ingressMgr != nil && bgCtx.Err() == nil {
+					syncCtx, cancel := context.WithTimeout(bgCtx, 5*time.Second)
+					_ = s.syncIngressRoutes(syncCtx)
+					cancel()
+				}
+			}
 		})
-		s.storageEngine.StartProbing(ctx)
+		if s.storageEngine != nil {
+			s.storageEngine.StartProbing(ctx)
+		}
 	}
 
 	// 5. Prune expired auth sessions on startup

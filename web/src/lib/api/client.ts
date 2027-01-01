@@ -368,6 +368,17 @@ export class SovereignApiClient {
   }
 
   /**
+   * Persist whether a service starts automatically when Sovereign boots or restarts.
+   */
+  async setServiceAutoStart(id: string, autoStart: boolean): Promise<ServiceStatus> {
+    return this.request<ServiceStatus>(`/api/v1/services/${encodeURIComponent(id)}/autostart`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto_start: autoStart }),
+    });
+  }
+
+  /**
    * Upgrade a service container image with pre-upgrade snapshots and declarative revision tracking.
    */
   async upgradeService(id: string, req?: ServiceUpgradeRequest): Promise<ComposeRevision> {

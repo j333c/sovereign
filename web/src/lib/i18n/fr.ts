@@ -421,4 +421,13 @@ export const fr: DashboardTranslations = {
     deleteModelFailed: "Impossible de supprimer le modèle",
     downloadInitFailed: "Impossible de démarrer le téléchargement.",
     reloadFailed: "Échec du rechargement",
+    installAndStart: "Installer et démarrer",
+    startService: "Démarrer",
+    notInstalled: "Non installé",
+    installed: "Installé",
+    autoStartLabel: "Démarrage auto",
+    autoStartUpdateFailed: "Impossible de mettre à jour le démarrage automatique.",
+    manageServices: "Gérer les services",
+    restartShort: "Redémarrer",
+    activateFailed: "Impossible de démarrer ce service pour le moment.",
 };

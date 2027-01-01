@@ -19,7 +19,9 @@ export interface ServiceCardProps {
   onRequireAdmin: (actionName: string) => void;
   isAuthenticated: boolean;
   onRestart?: (id: string) => Promise<void> | void;
+  onStart?: (id: string) => Promise<void> | void;
   onRollback?: (id: string) => Promise<void> | void;
+  imageDownloaded?: boolean;
   isRestarting?: boolean;
   pullProgress?: { percent: number; status?: string };
   reassuranceMessage?: string;
@@ -47,7 +49,9 @@ export function ServiceCard({
   onRequireAdmin,
   isAuthenticated,
   onRestart,
+  onStart,
   onRollback,
+  imageDownloaded,
   isRestarting = false,
   pullProgress,
   reassuranceMessage,
@@ -110,7 +114,9 @@ export function ServiceCard({
     }
 
     if (actionName === "restart") {
-      if (onRestart) {
+      if ((status === "stopped" || status === "inactive") && onStart) {
+        await onStart(id);
+      } else if (onRestart) {
         await onRestart(id);
       }
     } else if (actionName === "rollback") {
@@ -267,9 +273,15 @@ export function ServiceCard({
                   data-testid={`overflow-restart-${id}`}
                 >
                   <span className="mr-2" aria-hidden="true">
-                    🔄
+                    {isStoppedOrInactive ? (imageDownloaded === false ? "⬇️" : "▶️") : "🔄"}
                   </span>
-                  <span>{t.restartService}</span>
+                  <span>
+                    {isStoppedOrInactive
+                      ? imageDownloaded === false
+                        ? t.installAndStart
+                        : t.startService
+                      : t.restartService}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -394,6 +406,16 @@ export function ServiceCard({
               aria-hidden="true"
             />
             <span>{isRestarting ? t.restarting : t.starting}</span>
+          </button>
+        ) : (isStoppedOrInactive || effectiveStatus === "error") && (onStart || onRestart) ? (
+          <button
+            type="button"
+            onClick={() => void handlePrivilegedAction("restart")}
+            className="flex h-11 md:h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#0F172A] px-4 text-xs sm:text-sm font-medium text-white hover:bg-[#1E293B] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
+            data-testid={`service-action-${id}`}
+          >
+            <span aria-hidden="true">{imageDownloaded === false ? "⬇️" : "▶️"}</span>
+            <span>{imageDownloaded === false ? t.installAndStart : t.startService}</span>
           </button>
         ) : (
           <button

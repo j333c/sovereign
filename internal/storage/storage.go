@@ -67,13 +67,22 @@ type EngineConfig struct {
 // Engine coordinates local block device detection, ext4 formatting,
 // network NAS mount management, and dynamic health probing.
 type Engine struct {
-	dataDir string
-	db      *store.DB
-	logger  *slog.Logger
-	diskOps DiskOps
-	nasOps  NASOps
-	probe   *StorageProbe
-	mu      sync.RWMutex
+	dataDir        string
+	db             *store.DB
+	logger         *slog.Logger
+	diskOps        DiskOps
+	nasOps         NASOps
+	probe          *StorageProbe
+	onMountChanged func(ctx context.Context, mountPoint string)
+	mu             sync.RWMutex
+}
+
+// SetOnMountChanged registers a callback invoked whenever a network share is freshly mounted or remounted
+// (for example, to restart running containers whose bind mounts reference the replaced mount tree).
+func (e *Engine) SetOnMountChanged(fn func(ctx context.Context, mountPoint string)) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.onMountChanged = fn
 }
 
 // NewEngine creates and initializes a Storage Engine.
@@ -320,6 +329,10 @@ func (e *Engine) MountNAS(ctx context.Context, req NASMountRequest) (*NASMountRe
 	e.probe.SetActiveNASConfig(&cfg)
 	e.probe.ProbeOnce(ctx)
 
+	if e.onMountChanged != nil {
+		e.onMountChanged(ctx, cfg.MountPoint)
+	}
+
 	return &NASMountResponse{
 		Status:     "mounted",
 		Type:       cfg.Type,
@@ -355,9 +368,16 @@ func (e *Engine) RestoreNASMount(ctx context.Context) error {
 	}
 
 	if fsutil.IsNetworkMount(cfg.MountPoint) {
-		e.logger.Info("persisted network storage share already mounted", "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
-		e.probe.SetActiveNASConfig(cfg)
-		return nil
+		checkCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		checkErr := e.nasOps.CheckAccessibility(checkCtx, *cfg)
+		cancel()
+		if checkErr == nil {
+			e.logger.Info("persisted network storage share already mounted and healthy", "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
+			e.probe.SetActiveNASConfig(cfg)
+			return nil
+		}
+		e.logger.Warn("persisted network storage mount is stale or unreachable; attempting clean remount",
+			"host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint, "error", checkErr)
 	}
 
 	e.logger.Info("restoring persisted network storage mount", "type", cfg.Type, "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
@@ -369,6 +389,13 @@ func (e *Engine) RestoreNASMount(ctx context.Context) error {
 
 	e.probe.SetActiveNASConfig(cfg)
 	e.probe.ProbeOnce(ctx)
+
+	e.mu.RLock()
+	onMountChanged := e.onMountChanged
+	e.mu.RUnlock()
+	if onMountChanged != nil {
+		onMountChanged(ctx, cfg.MountPoint)
+	}
 	return nil
 }
 

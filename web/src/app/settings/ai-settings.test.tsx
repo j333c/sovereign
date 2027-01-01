@@ -969,6 +969,34 @@ describe("SettingsPage & AI Administration Interface", () => {
     assert.ok(!html.includes(translations.en.runningHealthy), "must not show hardcoded Running Healthy badges");
   });
 
+  it("renders Install & Start, Start, Restart, and Auto-start switch in ServicesSettingsTab", () => {
+    const liveServices: any[] = [
+      { id: "jellyfin", name: "Jellyfin", status: "running", health: "healthy", image_downloaded: true, auto_start: true },
+      { id: "navidrome", name: "Navidrome", status: "inactive", health: "unknown", image_downloaded: false, auto_start: false },
+      { id: "audiobookshelf", name: "Audiobookshelf", status: "inactive", health: "unknown", image_downloaded: false, auto_start: false },
+      { id: "paperless", name: "Paperless", status: "inactive", health: "unknown", image_downloaded: true, auto_start: false },
+    ];
+    const html = renderToStaticMarkup(
+      <ServicesSettingsTab
+        t={translations.en}
+        services={liveServices}
+        onActivateService={() => {}}
+        onRestartService={() => {}}
+        onToggleAutoStart={() => {}}
+        onSelectRollbackTarget={() => {}}
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(html.includes('data-testid="autostart-toggle-video"'));
+    assert.ok(html.includes('aria-checked="true"'));
+    assert.ok(html.includes('data-testid="restart-btn-video"'));
+    assert.ok(html.includes('data-testid="activate-btn-audio"'));
+    assert.ok(html.includes("Install &amp; Start"));
+    assert.ok(html.includes(translations.en.notInstalled));
+    assert.ok(html.includes('data-testid="activate-btn-dms"'));
+    assert.ok(html.includes(translations.en.startService));
+  });
+
   it("forwards localized factory-reset and preview tokens and redirects to /setup on reset (E11-REQ-01h / 01i / 02a)", async () => {
     let sentFactoryToken = "";
     let sentPreviewPayload: Record<string, string> | null = null;

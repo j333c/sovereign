@@ -421,4 +421,13 @@ export const en: DashboardTranslations = {
     deleteModelFailed: "Failed to delete model",
     downloadInitFailed: "Download failed to initiate.",
     reloadFailed: "Reload failed",
+    installAndStart: "Install & Start",
+    startService: "Start",
+    notInstalled: "Not installed",
+    installed: "Installed",
+    autoStartLabel: "Auto-start",
+    autoStartUpdateFailed: "Could not update auto-start setting.",
+    manageServices: "Manage Services",
+    restartShort: "Restart",
+    activateFailed: "Could not start this service right now.",
 };

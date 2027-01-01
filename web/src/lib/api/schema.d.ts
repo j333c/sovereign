@@ -587,6 +587,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/services/{id}/autostart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Toggle automatic startup on boot for a managed service
+         * @description Persists whether the service (or bundle alias such as audio or ai) automatically starts when Sovereign boots or restarts.
+         */
+        put: operations["setServiceAutoStart"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/services/{id}/restart": {
         parameters: {
             query?: never;
@@ -2080,6 +2100,11 @@ export interface components {
             image: string;
             /** @example false */
             image_downloaded: boolean;
+            /**
+             * @description Whether the service starts automatically when the appliance boots or restarts.
+             * @example true
+             */
+            auto_start?: boolean;
             /**
              * Format: int64
              * @example 1073741824
@@ -4501,6 +4526,62 @@ export interface operations {
             };
             /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    setServiceAutoStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Unique service identifier or alias (e.g. jellyfin, video, audio, dms, ai). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    auto_start: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Auto-start preference updated. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceStatus"];
+                };
+            };
+            /** @description Invalid request payload. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service not found. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
