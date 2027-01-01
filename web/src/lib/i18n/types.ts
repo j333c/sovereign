@@ -78,6 +78,8 @@ export interface DashboardTranslations {
   systemHealthDetails: string;
   starting: string;
   restarting: string;
+  pullingImageNotice: string;
+  startingMayTakeMinutes: string;
   pausedMemoryUse: string;
   videoPausedMemoryUse: string;
   restartSuccess: string;

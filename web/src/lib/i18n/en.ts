@@ -78,6 +78,8 @@ export const en: DashboardTranslations = {
     systemHealthDetails: "System Health Details",
     starting: "Starting...",
     restarting: "Restarting...",
+    pullingImageNotice: "Downloading service image — this may take a few minutes.",
+    startingMayTakeMinutes: "First-time setup or image downloads may take a few minutes.",
     pausedMemoryUse: "Paused due to high memory use. Automatically restarting...",
     videoPausedMemoryUse: "Video Streaming paused due to high memory use. Automatically restarting...",
     restartSuccess: "Service restarted successfully",

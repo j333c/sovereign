@@ -497,6 +497,41 @@ start_services() {
   log_ok "All appliance services launched successfully."
 }
 
+configure_avahi_alias() {
+  local avahi_hosts="/etc/avahi/hosts"
+  local host_ip="$1"
+  if [ -z "$host_ip" ] || [ "$host_ip" = "127.0.0.1" ] || [ ! -f "$avahi_hosts" ]; then
+    return 0
+  fi
+
+  local tmp_file
+  tmp_file="$(mktemp)"
+  grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
+  printf '%s sovereign.local\n' "$host_ip" >> "$tmp_file"
+  mv "$tmp_file" "$avahi_hosts"
+  chmod 0644 "$avahi_hosts"
+
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
+    systemctl reload avahi-daemon 2>/dev/null || true
+  fi
+  log_ok "Registered sovereign.local -> ${host_ip} in /etc/avahi/hosts."
+}
+
+remove_avahi_alias() {
+  local avahi_hosts="/etc/avahi/hosts"
+  if [ ! -f "$avahi_hosts" ]; then
+    return 0
+  fi
+  local tmp_file
+  tmp_file="$(mktemp)"
+  grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
+  mv "$tmp_file" "$avahi_hosts"
+  chmod 0644 "$avahi_hosts"
+  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
+    systemctl reload avahi-daemon 2>/dev/null || true
+  fi
+}
+
 configure_firewall() {
   if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
     log_info "UFW active. Permitting ports 80/tcp, 443/tcp, and 5353/udp..."
@@ -543,6 +578,9 @@ display_completion_banner() {
 }
 
 display_upgrade_banner() {
+  local ip
+  ip="$(get_primary_ip)"
+
   echo ""
   echo -e "${GREEN}${BOLD}════════════════════════════════════════════════════════════════════════${RESET}"
   echo -e "${GREEN}${BOLD}       🎉 Sovereign Home Appliance Upgraded Successfully!              ${RESET}"
@@ -551,6 +589,7 @@ display_upgrade_banner() {
   echo -e "Your private server has been updated to the latest release."
   echo ""
   echo -e "  ${BOLD}► Local mDNS Link:${RESET}  ${CYAN}${BOLD}http://sovereign.local${RESET}"
+  echo -e "  ${BOLD}► Direct IP Link:${RESET}   ${CYAN}${BOLD}http://${ip}${RESET}"
   echo ""
   echo -e "${BLUE}Repository:${RESET} https://github.com/j333c/sovereign"
   echo "------------------------------------------------------------------------"
@@ -581,6 +620,7 @@ uninstall_sovereign() {
   fi
 
   # Stop and disable systemd
+  remove_avahi_alias
   if [ -f "${SYSTEMD_UNIT}" ]; then
     log_info "Stopping and disabling sovereign.service..."
     systemctl stop sovereign.service 2>/dev/null || true
@@ -657,6 +697,7 @@ upgrade_sovereign() {
   app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo "$target_ref")"
   host_ip="$(get_primary_ip)"
   configure_systemd
+  configure_avahi_alias "$host_ip"
   SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_HOST_IP="${host_ip}" SOVEREIGN_VERSION="${app_version}" docker compose -f "${INSTALL_DIR}/docker-compose.yml" up -d --build --force-recreate
   if command -v systemctl >/dev/null 2>&1; then
     systemctl start sovereign.service || true
@@ -703,6 +744,7 @@ main() {
   ensure_docker
   deploy_sovereign
   configure_systemd
+  configure_avahi_alias "$(get_primary_ip)"
   start_services
   configure_firewall
   display_completion_banner

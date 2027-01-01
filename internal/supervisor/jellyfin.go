@@ -290,9 +290,10 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 	moviesPath := filepath.Join(p.dataDir, "media", "movies")
 	tvPath := filepath.Join(p.dataDir, "media", "tv")
 	configPath := filepath.Join(p.dataDir, "state", "services", "jellyfin", "config")
+	xmlConfigPath := filepath.Join(configPath, "config")
 	cachePath := filepath.Join(p.dataDir, "state", "services", "jellyfin", "cache")
 
-	for _, dir := range []string{moviesPath, tvPath, configPath, cachePath} {
+	for _, dir := range []string{moviesPath, tvPath, configPath, xmlConfigPath, cachePath} {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return nil, fmt.Errorf("failed to create directory %s: %w", dir, err)
 		}
@@ -302,8 +303,9 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 	hw := DetectHardwareAcceleration(p.hwOpts)
 	p.logger.Info("detected hardware acceleration for jellyfin", "type", hw.Type, "devices", hw.Devices)
 
-	// 3. Ensure direct-play and system XML configurations exist without overwriting existing files
-	systemXMLPath := filepath.Join(configPath, "system.xml")
+	// 3. Ensure direct-play and system XML configurations exist in Jellyfin's /config/config directory
+	// without overwriting existing files.
+	systemXMLPath := filepath.Join(xmlConfigPath, "system.xml")
 	if _, err := os.Stat(systemXMLPath); os.IsNotExist(err) {
 		if err := writeAtomicXML(systemXMLPath, generateSystemXML()); err != nil {
 			return nil, fmt.Errorf("failed to write system.xml: %w", err)
@@ -313,7 +315,7 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 		p.logger.Debug("existing system.xml found; preserving configuration")
 	}
 
-	encodingXMLPath := filepath.Join(configPath, "encoding.xml")
+	encodingXMLPath := filepath.Join(xmlConfigPath, "encoding.xml")
 	if _, err := os.Stat(encodingXMLPath); os.IsNotExist(err) {
 		encodingContent := generateEncodingXML(hw.Type, hw.VaapiDevice)
 		if err := writeAtomicXML(encodingXMLPath, encodingContent); err != nil {

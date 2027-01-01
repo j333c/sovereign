@@ -486,7 +486,7 @@ func TestServer_Jellyfin_ActivationAndRefresh(t *testing.T) {
 		}
 	}
 
-	encData, err := os.ReadFile(filepath.Join(configDir, "encoding.xml"))
+	encData, err := os.ReadFile(filepath.Join(configDir, "config", "encoding.xml"))
 	if err != nil {
 		t.Fatalf("encoding.xml not generated: %v", err)
 	}
@@ -497,7 +497,7 @@ func TestServer_Jellyfin_ActivationAndRefresh(t *testing.T) {
 		t.Errorf("encoding.xml missing EnableAudioVbr: %s", string(encData))
 	}
 
-	sysData, err := os.ReadFile(filepath.Join(configDir, "system.xml"))
+	sysData, err := os.ReadFile(filepath.Join(configDir, "config", "system.xml"))
 	if err != nil {
 		t.Fatalf("system.xml not generated: %v", err)
 	}

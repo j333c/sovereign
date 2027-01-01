@@ -21,6 +21,7 @@ export interface ServiceCardProps {
   onRestart?: (id: string) => Promise<void> | void;
   onRollback?: (id: string) => Promise<void> | void;
   isRestarting?: boolean;
+  pullProgress?: { percent: number; status?: string };
   reassuranceMessage?: string;
   isRollbackOpen?: boolean;
   onRollbackOpen?: (serviceId: string) => void;
@@ -48,6 +49,7 @@ export function ServiceCard({
   onRestart,
   onRollback,
   isRestarting = false,
+  pullProgress,
   reassuranceMessage,
   isRollbackOpen: controlledRollbackOpen,
   onRollbackOpen,
@@ -314,6 +316,40 @@ export function ServiceCard({
             </div>
             <p className="text-xs text-[#64748B] mt-0.5">{secondaryDescriptor}</p>
           </div>
+
+          {/* Image Pull / Startup Reassurance Banner */}
+          {isStarting && (
+            <div
+              role="status"
+              className="mt-3 rounded-md border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900"
+              data-testid={`pull-progress-banner-${id}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="leading-relaxed font-medium">
+                  {pullProgress ? t.pullingImageNotice : t.startingMayTakeMinutes}
+                </p>
+                {pullProgress && (
+                  <span className="shrink-0 tabular-nums font-semibold">
+                    {Math.round(Math.max(0, Math.min(100, pullProgress.percent)))}%
+                  </span>
+                )}
+              </div>
+              {pullProgress && (
+                <div
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-blue-100"
+                  role="progressbar"
+                  aria-valuenow={Math.round(Math.max(0, Math.min(100, pullProgress.percent)))}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full rounded-full bg-blue-600 transition-all duration-300"
+                    style={{ width: `${Math.max(2, Math.min(100, pullProgress.percent))}%` }}
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Consumer Reassurance Alert Banner during Degradation / Memory Pressure */}
           {showReassurance && (

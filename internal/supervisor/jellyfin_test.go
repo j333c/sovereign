@@ -84,8 +84,9 @@ func TestJellyfin_DirectPlayConfigGeneration_Default(t *testing.T) {
 
 	configDir := filepath.Join(dataDir, "state", "services", "jellyfin", "config")
 
-	// 1. Verify system.xml
-	sysFile := filepath.Join(configDir, "system.xml")
+	// 1. Verify system.xml in Jellyfin's /config/config directory
+	xmlConfigDir := filepath.Join(configDir, "config")
+	sysFile := filepath.Join(xmlConfigDir, "system.xml")
 	sysBytes, err := os.ReadFile(sysFile)
 	if err != nil {
 		t.Fatalf("failed to read system.xml: %v", err)
@@ -112,7 +113,7 @@ func TestJellyfin_DirectPlayConfigGeneration_Default(t *testing.T) {
 	}
 
 	// 2. Verify encoding.xml prioritizes direct-play
-	encFile := filepath.Join(configDir, "encoding.xml")
+	encFile := filepath.Join(xmlConfigDir, "encoding.xml")
 	encBytes, err := os.ReadFile(encFile)
 	if err != nil {
 		t.Fatalf("failed to read encoding.xml: %v", err)
@@ -145,8 +146,12 @@ func TestJellyfin_DirectPlayConfigGeneration_ReusesExisting(t *testing.T) {
 	customSys := "<ServerConfiguration><ServerName>CustomJellyfin</ServerName></ServerConfiguration>"
 	customEnc := "<EncodingOptions><EnableDirectPlay>true</EnableDirectPlay><CustomUserParam>1</CustomUserParam></EncodingOptions>"
 
-	sysFile := filepath.Join(configDir, "system.xml")
-	encFile := filepath.Join(configDir, "encoding.xml")
+	xmlConfigDir := filepath.Join(configDir, "config")
+	if err := os.MkdirAll(xmlConfigDir, 0755); err != nil {
+		t.Fatalf("failed to create config dir: %v", err)
+	}
+	sysFile := filepath.Join(xmlConfigDir, "system.xml")
+	encFile := filepath.Join(xmlConfigDir, "encoding.xml")
 
 	if err := os.WriteFile(sysFile, []byte(customSys), 0644); err != nil {
 		t.Fatalf("failed to write custom system.xml: %v", err)
@@ -214,7 +219,7 @@ func TestJellyfin_HardwareDetection_IntelDRM(t *testing.T) {
 		t.Errorf("expected provision result HWAccel.Type == qsv, got %s", res.HWAccel.Type)
 	}
 
-	encBytes, _ := os.ReadFile(filepath.Join(dataDir, "state", "services", "jellyfin", "config", "encoding.xml"))
+	encBytes, _ := os.ReadFile(filepath.Join(dataDir, "state", "services", "jellyfin", "config", "config", "encoding.xml"))
 	if !strings.Contains(string(encBytes), "<HardwareAccelerationType>qsv</HardwareAccelerationType>") {
 		t.Errorf("expected encoding.xml to contain qsv, got: %s", string(encBytes))
 	}

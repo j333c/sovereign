@@ -78,6 +78,8 @@ export const fr: DashboardTranslations = {
     systemHealthDetails: "Détails de l'état du système",
     starting: "Démarrage en cours...",
     restarting: "Redémarrage en cours...",
+    pullingImageNotice: "Téléchargement de l'image du service — cela peut prendre quelques minutes.",
+    startingMayTakeMinutes: "La première configuration ou le téléchargement d'images peut prendre quelques minutes.",
     pausedMemoryUse: "Interrompu en raison d'une utilisation élevée de la mémoire. Redémarrage automatique...",
     videoPausedMemoryUse: "Streaming vidéo interrompu en raison d'une utilisation élevée de la mémoire. Redémarrage automatique...",
     restartSuccess: "Service redémarré avec succès",

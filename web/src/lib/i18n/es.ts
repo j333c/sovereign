@@ -78,6 +78,8 @@ export const es: DashboardTranslations = {
     systemHealthDetails: "Detalles del estado del sistema",
     starting: "Iniciando...",
     restarting: "Reiniciando...",
+    pullingImageNotice: "Descargando la imagen del servicio — esto puede tardar unos minutos.",
+    startingMayTakeMinutes: "La primera configuración o descarga de imágenes puede tardar unos minutos.",
     pausedMemoryUse: "Pausado debido al alto uso de memoria. Reiniciando automáticamente...",
     videoPausedMemoryUse: "Transmisión de vídeo pausada debido al alto uso de memoria. Reiniciando automáticamente...",
     restartSuccess: "Servicio reiniciado con éxito",

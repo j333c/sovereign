@@ -181,24 +181,25 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		upstreamDial := fmt.Sprintf("%s:%d", upstreamHost, r.Port)
 
 		matchPaths := []string{cleanSubpath, cleanSubpath + "/*"}
-		if cleanSubpath == "/chat" {
-			// Redirect /chat -> /chat/ permanently for relative asset resolution.
+		if cleanSubpath == "/chat" || cleanSubpath == "/media" || cleanSubpath == "/music" || cleanSubpath == "/audiobooks" || cleanSubpath == "/docs" {
+			// Redirect /<subpath> -> /<subpath>/ permanently so relative redirects and assets resolve inside the subpath.
+			redirectID := fmt.Sprintf("route-%s-redirect", trimmed)
 			caddyRoutes = append(caddyRoutes, map[string]any{
-				"@id": "route-chat-redirect",
+				"@id": redirectID,
 				"match": []map[string]any{
-					{"path": []string{"/chat"}},
+					{"path": []string{cleanSubpath}},
 				},
 				"handle": []map[string]any{
 					{
 						"handler":     "static_response",
 						"status_code": 301,
 						"headers": map[string][]string{
-							"Location": {"/chat/"},
+							"Location": {cleanSubpath + "/"},
 						},
 					},
 				},
 			})
-			matchPaths = []string{"/chat/*"}
+			matchPaths = []string{cleanSubpath + "/*"}
 		}
 
 		caddyRoutes = append(caddyRoutes, map[string]any{

@@ -14,7 +14,7 @@ import {
 } from "@/lib/api";
 import { Language, translations, getInitialLanguage, normalizeLanguageTag, persistLanguage } from "@/lib/i18n";
 import { SERVICE_ID_MAP as serviceIdMap, BACKEND_SERVICE_MAP as backendServiceMap, mapServiceStatus } from "@/lib/service-status";
-import { useTelemetry } from "@/lib/useTelemetry";
+import { useTelemetry, ServicePullProgressEvent } from "@/lib/useTelemetry";
 import { AppHeader } from "@/components/AppHeader";
 import { TelemetryBar } from "@/components/TelemetryBar";
 import { ServiceCard } from "@/components/ServiceCard";
@@ -25,6 +25,7 @@ export interface ServiceStateOverride {
   status?: StatusLevel;
   reassuranceMessage?: string;
   isRestarting?: boolean;
+  pullProgress?: { percent: number; status?: string };
 }
 
 export interface HomePageProps {
@@ -103,6 +104,8 @@ export function applyServiceHealthUpdate(
       status: mappedStatus,
       isRestarting:
         mappedStatus === "starting" ? prev[cardId]?.isRestarting : false,
+      pullProgress:
+        mappedStatus === "starting" ? prev[cardId]?.pullProgress : undefined,
       reassuranceMessage: reassuranceMsg,
     },
   };
@@ -185,6 +188,24 @@ function HomeScreenContent({
     []
   );
 
+  const handleServicePullProgress = useCallback((evt: ServicePullProgressEvent) => {
+    if (!evt?.service_id) return;
+    const cardId = serviceIdMap[evt.service_id];
+    if (!cardId) return;
+
+    setServiceStates((prev) => ({
+      ...prev,
+      [cardId]: {
+        ...prev[cardId],
+        status: "starting",
+        pullProgress: {
+          percent: evt.progress_percent ?? 0,
+          status: evt.status,
+        },
+      },
+    }));
+  }, []);
+
   const handleServiceError = useCallback((evt: ServiceErrorEvent) => {
     if (!evt?.service_id) return;
     const cardId = serviceIdMap[evt.service_id];
@@ -197,6 +218,7 @@ function HomeScreenContent({
         status: "error",
         reassuranceMessage: evt.message,
         isRestarting: false,
+        pullProgress: undefined,
       },
     }));
   }, []);
@@ -237,6 +259,7 @@ function HomeScreenContent({
     eventSourceFactory,
     onServiceHealthChanged: handleServiceHealthChanged,
     onServiceStatusChanged: handleServiceHealthChanged,
+    onServicePullProgress: handleServicePullProgress,
     onServiceError: handleServiceError,
     onDMSMailboxStatus: handleDMSMailboxStatus,
   });
@@ -581,9 +604,10 @@ function HomeScreenContent({
         (nasIsDegraded ? "degraded" : "healthy")) as StatusLevel,
       metric: t.videoMetric,
       secondaryDescriptor: t.videoDesc,
-      actionUrl: "/media",
+      actionUrl: "/media/",
       actionLabel: t.videoAction,
       isRestarting: Boolean(serviceStates.video?.isRestarting),
+      pullProgress: serviceStates.video?.pullProgress,
       reassuranceMessage: serviceStates.video?.reassuranceMessage,
     },
     {
@@ -595,9 +619,10 @@ function HomeScreenContent({
         (nasIsDegraded ? "degraded" : "healthy")) as StatusLevel,
       metric: t.audioMetric,
       secondaryDescriptor: t.audioDesc,
-      actionUrl: "/music",
+      actionUrl: "/music/",
       actionLabel: t.audioAction,
       isRestarting: Boolean(serviceStates.audio?.isRestarting),
+      pullProgress: serviceStates.audio?.pullProgress,
       reassuranceMessage: serviceStates.audio?.reassuranceMessage,
     },
     {
@@ -611,9 +636,10 @@ function HomeScreenContent({
         serviceStates.dms?.status === "degraded"
           ? t.dmsDescDisconnected
           : t.dmsDesc,
-      actionUrl: "/docs",
+      actionUrl: "/docs/",
       actionLabel: t.dmsAction,
       isRestarting: Boolean(serviceStates.dms?.isRestarting),
+      pullProgress: serviceStates.dms?.pullProgress,
       reassuranceMessage:
         serviceStates.dms?.reassuranceMessage ||
         (serviceStates.dms?.status === "degraded"
@@ -630,9 +656,10 @@ function HomeScreenContent({
       secondaryDescriptor: aiStatus?.cpu_optimized
         ? t.aiCpuOptimized
         : t.aiDesc,
-      actionUrl: "/chat",
+      actionUrl: "/chat/",
       actionLabel: t.aiAction,
       isRestarting: Boolean(serviceStates.ai?.isRestarting),
+      pullProgress: serviceStates.ai?.pullProgress,
       reassuranceMessage:
         serviceStates.ai?.reassuranceMessage ||
         (aiStatus?.state === "warming_up"
@@ -721,6 +748,7 @@ function HomeScreenContent({
                   onRollbackOpen={(id) => setActiveRollbackService(id)}
                   onRollbackClose={() => setActiveRollbackService(null)}
                   isRestarting={svc.isRestarting}
+                  pullProgress={svc.pullProgress}
                   reassuranceMessage={svc.reassuranceMessage}
                   currentVersion={revisionsMap[svc.id]?.currentVersion}
                   previousVersion={revisionsMap[svc.id]?.previousVersion}

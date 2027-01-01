@@ -11,12 +11,19 @@ import {
   DMSDeadlineDetectedEvent,
 } from "./api";
 
+export interface ServicePullProgressEvent {
+  service_id: string;
+  progress_percent: number;
+  status: string;
+}
+
 export interface UseTelemetryOptions {
   client: SovereignApiClient;
   initialTelemetry?: TelemetryUpdate | null;
   eventSourceFactory?: (url: string) => EventSource;
   onServiceHealthChanged?: (event: ServiceHealthChangedEvent) => void;
   onServiceStatusChanged?: (event: ServiceHealthChangedEvent | any) => void;
+  onServicePullProgress?: (event: ServicePullProgressEvent) => void;
   onServiceError?: (event: ServiceErrorEvent) => void;
   onDMSMailboxStatus?: (event: DMSMailboxStatusEvent) => void;
   onDMSDocumentIngested?: (event: DMSDocumentIngestedEvent) => void;
@@ -27,6 +34,7 @@ export interface TelemetryListenerCallbacks {
   onTelemetryUpdate?: (data: TelemetryUpdate) => void;
   onServiceHealthChanged?: (event: ServiceHealthChangedEvent) => void;
   onServiceStatusChanged?: (event: ServiceHealthChangedEvent) => void;
+  onServicePullProgress?: (event: ServicePullProgressEvent) => void;
   onServiceError?: (event: ServiceErrorEvent) => void;
   onDMSMailboxStatus?: (event: DMSMailboxStatusEvent) => void;
   onDMSDocumentIngested?: (event: DMSDocumentIngestedEvent) => void;
@@ -59,6 +67,15 @@ export function attachTelemetryListeners(
     try {
       const data = JSON.parse(event.data) as ServiceHealthChangedEvent;
       callbacks.onServiceStatusChanged?.(data);
+    } catch {
+      // Ignore malformed payloads
+    }
+  });
+
+  es.addEventListener("service.pull_progress", (event: { data: string }) => {
+    try {
+      const data = JSON.parse(event.data) as ServicePullProgressEvent;
+      callbacks.onServicePullProgress?.(data);
     } catch {
       // Ignore malformed payloads
     }
@@ -107,6 +124,7 @@ export function useTelemetry({
   eventSourceFactory,
   onServiceHealthChanged,
   onServiceStatusChanged,
+  onServicePullProgress,
   onServiceError,
   onDMSMailboxStatus,
   onDMSDocumentIngested,
@@ -121,6 +139,9 @@ export function useTelemetry({
 
   const onStatusChangedRef = useRef(onServiceStatusChanged);
   onStatusChangedRef.current = onServiceStatusChanged;
+
+  const onPullProgressRef = useRef(onServicePullProgress);
+  onPullProgressRef.current = onServicePullProgress;
 
   const onErrorRef = useRef(onServiceError);
   onErrorRef.current = onServiceError;
@@ -169,6 +190,10 @@ export function useTelemetry({
           onServiceStatusChanged: (data) => {
             if (!isMounted) return;
             onStatusChangedRef.current?.(data);
+          },
+          onServicePullProgress: (data) => {
+            if (!isMounted) return;
+            onPullProgressRef.current?.(data);
           },
           onServiceError: (data) => {
             if (!isMounted) return;

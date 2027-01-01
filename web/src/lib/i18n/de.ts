@@ -78,6 +78,8 @@ export const de: DashboardTranslations = {
     systemHealthDetails: "Systemstatus-Details",
     starting: "Wird gestartet...",
     restarting: "Wird neu gestartet...",
+    pullingImageNotice: "Dienst-Image wird heruntergeladen – dies kann einige Minuten dauern.",
+    startingMayTakeMinutes: "Erstmalige Einrichtung oder Image-Downloads können einige Minuten dauern.",
     pausedMemoryUse: "Wegen hoher Speicherauslastung pausiert. Automatischer Neustart...",
     videoPausedMemoryUse: "Video-Streaming wegen hoher Speicherauslastung pausiert. Automatischer Neustart...",
     restartSuccess: "Dienst erfolgreich neu gestartet",
