@@ -298,7 +298,9 @@ rm -rf "$stage/disc"
 		if progressCb != nil && disc.SizeBytes > 0 {
 			go func() {
 				defer close(pollDone)
-				ticker := time.NewTicker(5 * time.Second)
+				const maxConsecutivePollFailures = 2
+				failures := 0
+				ticker := time.NewTicker(15 * time.Second)
 				defer ticker.Stop()
 				for {
 					select {
@@ -307,12 +309,24 @@ rm -rf "$stage/disc"
 					case <-ctx.Done():
 						return
 					case <-ticker.C:
-						pCtx, pCancel := context.WithTimeout(ctx, 4*time.Second)
-						out, _, pErr := d.execFn(pCtx, []string{"sh", "-c", `du -sb "$1/disc" 2>/dev/null | cut -f1 || echo 0`, "sh", destDir})
+						pCtx, pCancel := context.WithTimeout(ctx, 10*time.Second)
+						// Guard against stacked D-state `du` processes on slow/stalled CIFS shares
+						// using a non-blocking lockfile + timeout inside the container.
+						out, _, pErr := d.execFn(pCtx, []string{
+							"sh", "-c",
+							`flock -n /tmp/sovereign-rip-du.lock timeout 8 du -sb "$1/disc" 2>/dev/null | cut -f1 || true`,
+							"sh", destDir,
+						})
 						pCancel()
 						if pErr != nil {
+							failures++
+							if failures >= maxConsecutivePollFailures {
+								d.logger.Warn("stopping DVD rip progress polling after consecutive timeouts (avoiding stalled filesystem probes)", "failures", failures)
+								return
+							}
 							continue
 						}
+						failures = 0
 						written, nErr := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 						if nErr != nil || written <= 0 {
 							continue
@@ -331,7 +345,10 @@ rm -rf "$stage/disc"
 
 		_, stderr, err := d.execFn(ctx, []string{"sh", "-c", ripScript, "sh", d.devicePath, destDir, partMKV, targetMKV})
 		close(stopPoll)
-		<-pollDone
+		select {
+		case <-pollDone:
+		case <-time.After(2 * time.Second):
+		}
 		if err != nil {
 			d.logger.Error("container DVD rip failed", "stderr", strings.TrimSpace(stderr), "error", err)
 			return fmt.Errorf("DVD rip failed: %w", err)

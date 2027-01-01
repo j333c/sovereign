@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.24] - 2027-01-02
+
+Prevents stacked kernel `D`-state `du` processes during DVD rips over slow/stalled CIFS shares and adds `init: true` (`tini`) PID 1 signal forwarding/reaping to `sovereign-daemon` and `sovereign-ripper`.
+
+### Fixed
+- **Non-overlapping DVD rip progress polling (`internal/optical/container_driver.go`):** Polls every 15 s (was 5 s) wrapped with `flock -n` + `timeout 8` inside the container, stops polling after 2 consecutive timeouts (circuit breaker), and avoids blocking rip completion if a probe hangs on CIFS.
+- **Zombie PID 1 prevention (`docker-compose.yml`):** Added `init: true` to `sovereign-daemon` and `sovereign-ripper` so Docker cleanly forwards signals and reaps child processes during upgrades.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.24` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.23] - 2027-01-02
 
 Clean public GitHub repository export, removed promotional `/hardware` and `/landing` routes (moved to GitHub Wiki), calm startup/inactive dashboard statuses, honest media/Paperless descriptors, llama.cpp Safe Stub explanation, mounted-volumes storage table, live GPU inventory with update-proof workload overrides, and richer System & Hardware settings.

@@ -22,9 +22,10 @@ services:
       context: .
       dockerfile: Dockerfile.daemon
       args:
-        APP_VERSION: "${SOVEREIGN_VERSION:-v1.0.0-rc.23}"
-    image: sovereign-daemon:1.0.0-rc.23
+        APP_VERSION: "${SOVEREIGN_VERSION:-v1.0.0-rc.24}"
+    image: sovereign-daemon:1.0.0-rc.24
     container_name: sovereign-daemon
+    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -55,7 +56,7 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile
-    image: sovereign-web:1.0.0-rc.23
+    image: sovereign-web:1.0.0-rc.24
     container_name: sovereign-web
     restart: unless-stopped
     security_opt:
@@ -90,6 +91,7 @@ services:
       dockerfile: Dockerfile.ripper
     image: sovereign-ripper:1.0.0-rc.20
     container_name: sovereign-ripper
+    init: true
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
