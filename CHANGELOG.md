@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.22] - 2027-01-02
+
+Generic sysfs iGPU/dGPU PCI-topology classification, smooth live DVD rip progress, empty-tray CD guard, cleaner appliance navigation (moving promotional Hardware/Showcase links out to GitHub Wiki), and Wiki page drafts.
+
+### Added
+- **GitHub Wiki page drafts (`docs/wiki/`):** Added `Home.md`, `Hardware-Tiers.md`, and `Showcase.md` ready for publication to `https://github.com/j333c/sovereign/wiki`.
+
+### Fixed
+- **Generic dual-GPU detection (`internal/supervisor/jellyfin.go`, `internal/supervisor/llama.go`):** Discovers `/sys/class/drm/renderD*` nodes inside containers and classifies iGPU vs. dGPU generically by PCIe hop depth, VRAM, and `boot_vga` regardless of `renderD128`/`renderD129` numbering order. Pins Jellyfin to the iGPU (`VAAPI`/`QSV`) and Llama/overnight transcoding to the dGPU.
+- **Smooth live DVD rip progress (`internal/optical/container_driver.go`):** Polls staged folder size every 5 s against `disc.SizeBytes` during `dvdbackup` (`5%`–`92%`, then `100%` after `ffmpeg` remux).
+- **Empty-tray `"Audio CD"` false positive (`internal/optical/container_driver.go`):** Verifies actual disc presence via `blockdev --getsize64` before classifying failed `blkid` probes with placeholder USB sysfs size as `cdda_sr0`.
+
+### Changed
+- Removed promotional `/hardware` and `/landing` links from `AppHeader`, `guides`, and `SystemSettingsTab` (now linking hardware sizing docs to the GitHub Wiki).
+- Aligned appliance version metadata to `v1.0.0-rc.22` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.21] - 2027-01-01
 
 Sysfs-based host optical device detection inside `sovereign-daemon` and automatic `sovereign-ripper` container recreation to attach `/dev/sr*` and `/dev/sg*`.
