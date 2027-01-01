@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.10] - 2027-01-01
+
+Subpath trailing-slash redirects, Jellyfin config layout fix, image pull progress UI, and Avahi `sovereign.local` host alias.
+
+### Added
+- **Image pull progress UI (`web/src/lib/useTelemetry.ts`, `web/src/app/page.tsx`, `web/src/components/ServiceCard.tsx`):** Subscribed to `service.pull_progress` SSE events and added a localized `"may take a few minutes"` notice with an accessible progress bar (`role="progressbar"`) across all 4 locales (`en`, `de`, `es`, `fr`).
+- **Avahi host alias (`install.sh`):** Added `configure_avahi_alias` / `remove_avahi_alias` to register `<host_ip> sovereign.local` in `/etc/avahi/hosts` when `avahi-daemon` is installed (cleaned up on `--uninstall`), and added the direct IP fallback link to the upgrade banner.
+
+### Fixed
+- **Subpath spoke trailing-slash redirects (`internal/ingress/caddy.go`, `web/src/app/page.tsx`):** Added permanent 301 redirects from `/media`, `/music`, `/audiobooks`, `/docs`, and `/chat` to their trailing-slash paths and updated dashboard action links so relative redirects like Jellyfin's `Location: web/` resolve inside `/media/web/`.
+- **Jellyfin XML config path (`internal/supervisor/jellyfin.go`):** Aligned generated `system.xml` and `encoding.xml` to `/config/config/` to match the official Jellyfin 12.2 container layout.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.10`.
+
+---
+
 ## [v1.0.0-rc.9] - 2027-01-01
 
 Real-registry spoke image tag fix for Jellyfin and `llama.cpp`, plus sanitized service pull error events.
