@@ -12,6 +12,59 @@ import (
 	"syscall"
 )
 
+// IsNetworkMount reports whether path itself is an active CIFS/SMB/NFS mount point
+// by inspecting /proc/mounts without performing any blocking I/O on the target filesystem.
+func IsNetworkMount(path string) bool {
+	return matchNetworkMount(path, false)
+}
+
+// IsUnderNetworkMount reports whether path is an active CIFS/SMB/NFS mount point
+// or resides beneath one, inspected purely via /proc/mounts without blocking I/O.
+func IsUnderNetworkMount(path string) bool {
+	return matchNetworkMount(path, true)
+}
+
+// MkdirAllSafe creates path (and parents) unless it is or lies beneath an active
+// network mount point in /proc/mounts, preventing hangs/EEXIST crashes against stale shares.
+func MkdirAllSafe(path string, perm os.FileMode) error {
+	if IsUnderNetworkMount(path) {
+		return nil
+	}
+	return os.MkdirAll(path, perm)
+}
+
+func matchNetworkMount(path string, includeParents bool) bool {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	cleanTarget := filepath.Clean(path)
+	sep := string(filepath.Separator)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || !isNetworkFSType(fields[2]) {
+			continue
+		}
+		mp := filepath.Clean(fields[1])
+		if cleanTarget == mp {
+			return true
+		}
+		if includeParents && strings.HasPrefix(cleanTarget, mp+sep) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNetworkFSType(fstype string) bool {
+	switch strings.ToLower(fstype) {
+	case "cifs", "nfs", "nfs4", "smb3":
+		return true
+	default:
+		return false
+	}
+}
+
 // DiskFreeFunc returns available bytes for a filesystem path.
 type DiskFreeFunc func(path string) (int64, error)
 

@@ -142,11 +142,11 @@ func NewEnrichmentEngine(cfg EngineConfig) (*EnrichmentEngine, error) {
 		stability = 0
 	}
 
-	// Ensure directories exist
-	_ = os.MkdirAll(stagingDir, 0755)
-	_ = os.MkdirAll(moviesDir, 0755)
-	_ = os.MkdirAll(tvDir, 0755)
-	_ = os.MkdirAll(musicDir, 0755)
+	// Ensure directories exist without blocking on active/stale network mounts
+	_ = fsutil.MkdirAllSafe(stagingDir, 0755)
+	_ = fsutil.MkdirAllSafe(moviesDir, 0755)
+	_ = fsutil.MkdirAllSafe(tvDir, 0755)
+	_ = fsutil.MkdirAllSafe(musicDir, 0755)
 
 	e := &EnrichmentEngine{
 		stagingDir:           stagingDir,

@@ -14,13 +14,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 
+	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
 )
 
@@ -43,10 +43,7 @@ func EnsureDataLayout(dataRoot string) error {
 
 	for _, sub := range RequiredDataSubdirectories {
 		dir := filepath.Join(dataRoot, sub)
-		if isNetworkMountActive(dir) || isUnderNetworkMount(dir) {
-			continue
-		}
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 			return fmt.Errorf("failed to create data directory %q: %w", dir, err)
 		}
 	}
@@ -357,7 +354,7 @@ func (e *Engine) RestoreNASMount(ctx context.Context) error {
 		cfg.MountPoint = filepath.Join(e.dataDir, "media")
 	}
 
-	if isNetworkMountActive(cfg.MountPoint) {
+	if fsutil.IsNetworkMount(cfg.MountPoint) {
 		e.logger.Info("persisted network storage share already mounted", "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
 		e.probe.SetActiveNASConfig(cfg)
 		return nil
@@ -373,52 +370,6 @@ func (e *Engine) RestoreNASMount(ctx context.Context) error {
 	e.probe.SetActiveNASConfig(cfg)
 	e.probe.ProbeOnce(ctx)
 	return nil
-}
-
-func isNetworkMountActive(mountPoint string) bool {
-	data, err := os.ReadFile("/proc/mounts")
-	if err != nil {
-		return false
-	}
-	cleanTarget := filepath.Clean(mountPoint)
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		if filepath.Clean(fields[1]) == cleanTarget && isNetworkFSType(fields[2]) {
-			return true
-		}
-	}
-	return false
-}
-
-func isUnderNetworkMount(path string) bool {
-	data, err := os.ReadFile("/proc/mounts")
-	if err != nil {
-		return false
-	}
-	cleanPath := filepath.Clean(path)
-	for _, line := range strings.Split(string(data), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 || !isNetworkFSType(fields[2]) {
-			continue
-		}
-		mp := filepath.Clean(fields[1])
-		if cleanPath == mp || strings.HasPrefix(cleanPath, mp+string(filepath.Separator)) {
-			return true
-		}
-	}
-	return false
-}
-
-func isNetworkFSType(fstype string) bool {
-	switch strings.ToLower(fstype) {
-	case "cifs", "nfs", "nfs4", "smb3":
-		return true
-	default:
-		return false
-	}
 }
 
 // StartProbing starts the background health monitoring loop.

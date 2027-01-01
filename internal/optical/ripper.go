@@ -153,8 +153,8 @@ func NewOpticalRipper(cfg RipperConfig) *OpticalRipper {
 		},
 	}
 
-	// Ensure staging directory exists
-	_ = os.MkdirAll(ripper.stagingDir, 0755)
+	// Ensure staging directory exists without blocking on active/stale network mounts
+	_ = fsutil.MkdirAllSafe(ripper.stagingDir, 0755)
 
 	return ripper
 }

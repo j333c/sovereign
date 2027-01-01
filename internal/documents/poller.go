@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
 )
 
@@ -72,7 +73,7 @@ func NewPoller(cfg PollerConfig) (*Poller, error) {
 		}
 	}
 
-	if err := os.MkdirAll(cfg.ConsumeDir, 0755); err != nil {
+	if err := fsutil.MkdirAllSafe(cfg.ConsumeDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create documents consume directory %q: %w", cfg.ConsumeDir, err)
 	}
 

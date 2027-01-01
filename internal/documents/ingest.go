@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"sovereign/internal/fsutil"
 )
 
 var (
@@ -47,7 +49,7 @@ func NewIngestEngine(consumeDir string, broadcaster func(event string, data any)
 	if consumeDir == "" {
 		consumeDir = "/data/documents/consume"
 	}
-	if err := os.MkdirAll(consumeDir, 0755); err != nil {
+	if err := fsutil.MkdirAllSafe(consumeDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create documents consume directory %q: %w", consumeDir, err)
 	}
 	return &IngestEngine{

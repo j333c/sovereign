@@ -91,10 +91,7 @@ func EnsureDropzoneDirectories(dataDir string) error {
 		} else {
 			targetDir = filepath.Join(dataDir, "media", cat)
 		}
-		if isNetworkMountActive(targetDir) || isUnderNetworkMount(targetDir) {
-			continue
-		}
-		if err := os.MkdirAll(targetDir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(targetDir, 0755); err != nil {
 			return fmt.Errorf("failed to create destination directory %q: %w", targetDir, err)
 		}
 	}
