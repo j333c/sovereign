@@ -294,7 +294,7 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 	cachePath := filepath.Join(p.dataDir, "state", "services", "jellyfin", "cache")
 
 	for _, dir := range []string{moviesPath, tvPath, configPath, xmlConfigPath, cachePath} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 			return nil, fmt.Errorf("failed to create directory %s: %w", dir, err)
 		}
 	}

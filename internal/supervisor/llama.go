@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"sovereign/internal/ai"
+	"sovereign/internal/fsutil"
 )
 
 // Official llama.cpp OCI image and canonical service ID.
@@ -245,7 +246,7 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 	p.mu.RUnlock()
 
 	// 1. Ensure models directory exists with 0755 permissions
-	if err := os.MkdirAll(modelsDir, 0755); err != nil {
+	if err := fsutil.MkdirAllSafe(modelsDir, 0755); err != nil {
 		return nil, fmt.Errorf("failed to ensure models directory %q: %w", modelsDir, err)
 	}
 

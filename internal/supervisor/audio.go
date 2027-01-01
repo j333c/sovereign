@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sovereign/internal/fsutil"
 )
 
 // Default base URLs for audio streaming services
@@ -128,7 +130,7 @@ func (p *AudioProvisioner) ProvisionNavidrome(ctx context.Context) (*AudioProvis
 	dataDir := filepath.Join(p.dataDir, "state", "services", "navidrome", "data")
 
 	for _, dir := range []string{musicDir, dataDir} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 			p.logger.Error("failed to create navidrome directory", "dir", dir, "error", err)
 			return nil, fmt.Errorf("failed to create navidrome directory %s: %w", dir, err)
 		}
@@ -159,7 +161,7 @@ func (p *AudioProvisioner) ProvisionAudiobookshelf(ctx context.Context) (*AudioP
 	metadataDir := filepath.Join(p.dataDir, "state", "services", "audiobookshelf", "metadata")
 
 	for _, dir := range []string{audiobooksDir, configDir, metadataDir} {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 			p.logger.Error("failed to create audiobookshelf directory", "dir", dir, "error", err)
 			return nil, fmt.Errorf("failed to create audiobookshelf directory %s: %w", dir, err)
 		}

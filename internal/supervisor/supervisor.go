@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
+	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
 	"strings"
 	"sync"
@@ -653,7 +653,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 	for _, vol := range volumes {
 		parts := strings.Split(vol, ":")
 		hostPath := parts[0]
-		if err := os.MkdirAll(hostPath, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(hostPath, 0755); err != nil {
 			m.logger.Error("failed to ensure volume directory", "path", hostPath, "error", err)
 			emitError(fmt.Sprintf("Failed to prepare volume directory %s: %v", hostPath, err))
 			return nil, fmt.Errorf("failed to prepare volume directory %s: %w", hostPath, err)

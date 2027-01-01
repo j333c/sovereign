@@ -16,6 +16,7 @@ import (
 	"time"
 
 	_ "modernc.org/sqlite"
+	"sovereign/internal/fsutil"
 )
 
 // Default base URLs and networking defaults for Paperless-ngx
@@ -146,7 +147,7 @@ func EnsureSQLiteWAL(dbPath string) error {
 	}
 
 	dir := filepath.Dir(dbPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 		return fmt.Errorf("failed to create directory for sqlite db: %w", err)
 	}
 
@@ -201,7 +202,7 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 	}
 
 	for _, dir := range requiredDirs {
-		if err := os.MkdirAll(dir, 0755); err != nil {
+		if err := fsutil.MkdirAllSafe(dir, 0755); err != nil {
 			p.logger.Error("failed to create paperless storage directory", "dir", dir, "error", err)
 			return nil, fmt.Errorf("failed to create paperless directory %s: %w", dir, err)
 		}
