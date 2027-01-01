@@ -23,7 +23,7 @@ This story hardens the build, release, verification, tag-audit, and host-install
 - **Version injection:** Convert daemon `AppVersion` to a link-time-overridable variable and pass `-X 'main.AppVersion=${TAG}'` in release builds and `Dockerfile.daemon`.
 - **Release workflow security & completeness:** Eliminate shell script injection in `.github/workflows/release.yml`, narrow `contents: write` strictly to the publish job, ensure full git history where tags/changelogs are read, and run `go vet`, `npm --prefix web run build`, and `verify_remotes_test.sh`.
 - **Verification & changelog scripts:** Remove offline local-tag fallbacks and the double-zero `TAG_COUNT` bug in `scripts/verify-remotes.sh`, and fix `scripts/extract-changelog.py` trailing separators, heading regex anchoring, `removeprefix`, and SemVer fallback sorting.
-- **Tag audit & installer reliability:** Expand `scripts/audit-spoke-tags.sh` to audit every `docker-compose.yml` image (including `redis:7.4.2-alpine`) and Dockerfile base images, pass `-u` in `.github/workflows/audit-spoke-tags.yml`, and fix `install.sh` offline IP detection, `-s --` usage text, `--upgrade` channel validation, and dynamic systemd paths.
+- **Tag audit & installer reliability:** Expand `scripts/audit-spoke-tags.sh` to audit every `docker-compose.yml` image (including `redis:7.4.2-alpine`) and Dockerfile base images (temporarily permitting pinned `MAJOR.MINOR` Dockerfile tags until Story `11.4` upgrades them to `MAJOR.MINOR.PATCH` and removes the exception), pass `-u` in `.github/workflows/audit-spoke-tags.yml`, and fix `install.sh` offline IP detection, `-s --` usage text, `--upgrade` channel validation, and dynamic systemd paths.
 
 ## Requirements
 

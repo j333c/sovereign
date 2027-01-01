@@ -74,3 +74,4 @@ Sovereign ships as a verifiable, fully localized, strictly pinned, and contract-
 
 - Decision: Created in BMad v7.3.0 `bmad-agent-po` ticket tree on 2027-01-01 after completing Phase 0 (`670b6fd`) and Phase 1 (`f259f01`).
 - Decision: Target release tag after Epic 11 completion is `v1.0.0-rc.3`.
+- Decision (2027-01-01): Sequencing — Story `11.3` follows `11.1` because it documents `11.1`'s new `preset` field and `factory-reset` confirmation fallbacks in `api/openapi.yaml`; Story `11.4` follows `11.2` (removing `11.2`'s temporary `MAJOR.MINOR` Dockerfile audit allowance) and `11.3` (ensuring OpenAPI/generated client types settle before sanitizing daemon error responses and UI copy); Story `11.5` follows `11.4` so CI static-analysis gates and docs reflect the final pinned, race-clean runtime state.
