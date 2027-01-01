@@ -23,7 +23,7 @@ const (
 
 // Official project OCI image pins
 const (
-	ImageJellyfin       = "jellyfin/jellyfin:12.2.0"
+	ImageJellyfin       = "jellyfin/jellyfin:12.2.20261005-225228"
 	ImageNavidrome      = "deluan/navidrome:0.54.5"
 	ImageAudiobookshelf = "advplyr/audiobookshelf:2.19.5"
 	ImagePaperless      = "paperlessngx/paperless-ngx:3.3.1"
@@ -586,7 +586,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		preLlamaRes, err = m.llamaProvisioner.Provision(ctx)
 		if err != nil {
 			m.logger.Error("failed to provision llama specialized environment", "service", id, "error", err)
-			emitError(fmt.Sprintf("Failed to provision %s: %v", id, err))
+			emitError("Unable to prepare this service right now. Please try again shortly.")
 			return nil, fmt.Errorf("failed to provision %s: %w", id, err)
 		}
 		if preLlamaRes.InSafeStub {
@@ -640,7 +640,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 			if m.broadcaster != nil {
 				m.broadcaster("service.error", ServiceError{
 					ServiceID: id,
-					Message:   fmt.Sprintf("Failed to pull image %s: %v", def.Image, err),
+					Message:   "Unable to download the service image right now. Please check your internet connection and try again.",
 					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 				})
 			}

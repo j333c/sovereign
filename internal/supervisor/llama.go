@@ -18,7 +18,7 @@ import (
 // Official llama.cpp OCI image and canonical service ID.
 const (
 	ServiceLlama = "llama"
-	ImageLlama   = "ghcr.io/ggml-org/llama.cpp:b11647"
+	ImageLlama   = "ghcr.io/ggml-org/llama.cpp:server-b13880"
 
 	MemLimitLlama       int64 = 8192 * 1024 * 1024 // 8192 MB
 	MemReservationLlama int64 = 1024 * 1024 * 1024 // 1024 MB

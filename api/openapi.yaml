@@ -4189,7 +4189,7 @@ components:
         old_image:
           type: string
           description: Previous container image tag
-          example: jellyfin/jellyfin:12.2.0
+          example: jellyfin/jellyfin:12.2.20261005-225228
         new_image:
           type: string
           description: Upgraded container image tag

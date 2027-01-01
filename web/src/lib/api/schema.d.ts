@@ -2125,7 +2125,7 @@ export interface components {
             service_id: string;
             /**
              * @description Previous container image tag
-             * @example jellyfin/jellyfin:12.2.0
+             * @example jellyfin/jellyfin:12.2.20261005-225228
              */
             old_image: string;
             /**
