@@ -253,12 +253,37 @@ func (s *Server) handleSystemReboot(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func isValidFactoryResetConfirmationToken(token string) bool {
+	normalized := normalizeConfirmationToken(token)
+	switch normalized {
+	case "reset", "delete",
+		"löschen", "loeschen", "zurücksetzen", "zuruecksetzen",
+		"eliminar", "restablecer",
+		"supprimer", "réinitialiser", "reinitialiser":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Server) handleFactoryReset(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Confirmation string `json:"confirmation"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Confirmation) != "RESET" {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Confirmation", "You must provide confirmation string 'RESET' to execute a factory reset.", r.URL.Path)
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+
+	confirmation := req.Confirmation
+	if strings.TrimSpace(confirmation) == "" {
+		confirmation = r.Header.Get("X-Confirmation-Token")
+	}
+	if strings.TrimSpace(confirmation) == "" {
+		confirmation = r.URL.Query().Get("confirmation")
+	}
+
+	if !isValidFactoryResetConfirmationToken(confirmation) {
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Confirmation", "You must provide a valid localized confirmation token (e.g. 'RESET') to execute a factory reset.", r.URL.Path)
 		return
 	}
 
@@ -266,7 +291,7 @@ func (s *Server) handleFactoryReset(w http.ResponseWriter, r *http.Request) {
 	if s.db != nil {
 		if err := s.db.SetSetting(r.Context(), "setup_completed", "false"); err != nil {
 			s.logger.Error("failed to reset setup_completed setting", "error", err)
-			s.writeProblem(w, http.StatusInternalServerError, "Reset Failed", "Failed to reset appliance configuration: "+err.Error(), r.URL.Path)
+			s.writeProblem(w, http.StatusInternalServerError, "Reset Failed", "Unable to reset appliance settings right now. Please try again.", r.URL.Path)
 			return
 		}
 	}

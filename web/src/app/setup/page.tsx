@@ -8,7 +8,7 @@ import {
   DiskInfo,
   ProblemDetailsError,
 } from "@/lib/api";
-import { getInitialLanguage, persistLanguage } from "@/lib/i18n";
+import { getInitialLanguage, normalizeLanguageTag, persistLanguage } from "@/lib/i18n";
 import { setupTranslations as translations } from "@/lib/i18n/setup";
 
 export type SupportedLanguage = "en" | "de" | "es" | "fr";
@@ -25,10 +25,18 @@ export function SetupScreen(props: SetupPageProps) {
   const client = props.apiClientOverride ?? defaultApiClient;
 
   const [step, setStep] = useState<number>(props.initialStep ?? 1);
-  const [language, setLanguage] = useState<SupportedLanguage>(() => {
-    return getInitialLanguage(props.initialLanguage);
-  });
+  const explicitLang = normalizeLanguageTag(props.initialLanguage);
+  const [language, setLanguage] = useState<SupportedLanguage>(explicitLang ?? "en");
   const t = translations[language] || translations.en;
+
+  useEffect(() => {
+    if (explicitLang) return;
+    const detected = getInitialLanguage();
+    if (detected !== language) {
+      setLanguage(detected);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explicitLang]);
 
   const handleLanguageChange = (newLang: SupportedLanguage) => {
     setLanguage(newLang);
@@ -184,7 +192,7 @@ export function SetupScreen(props: SetupPageProps) {
       if (err instanceof ProblemDetailsError) {
         setNasTestError(err.detail);
       } else {
-        setNasTestError("Failed to mount network storage.");
+        setNasTestError(t.errNasMountFailed);
       }
     } finally {
       setNasMounting(false);
@@ -290,7 +298,7 @@ export function SetupScreen(props: SetupPageProps) {
         <div className="py-6">
           {/* STEP 1: Language Selection */}
           {step === 1 && (
-            <div className="space-y-3" role="radiogroup" aria-label="Language selection">
+            <div className="space-y-3" role="radiogroup" aria-label={t.step1Title}>
               {(
                 [
                   { code: "en", label: t.langEn, flag: "🇬🇧" },

@@ -1,5 +1,5 @@
 import { useState, useEffect, RefObject } from "react";
-import { Language, translations, getInitialLanguage, persistLanguage, Translations } from "./i18n";
+import { Language, translations, getInitialLanguage, normalizeLanguageTag, persistLanguage, Translations } from "./i18n";
 
 export interface UseLanguageResult {
   lang: Language;
@@ -8,8 +8,23 @@ export interface UseLanguageResult {
 }
 
 export function useLanguage(initialLanguage?: Language): UseLanguageResult {
-  const [lang, setLang] = useState<Language>(() => getInitialLanguage(initialLanguage));
+  // Always initialize deterministically from explicit prop or "en" so SSR HTML
+  // matches the first client render (zero hydration mismatch), then sync with
+  // persisted localStorage/cookie/navigator language after hydration.
+  const explicitLang = normalizeLanguageTag(initialLanguage);
+  const [lang, setLang] = useState<Language>(explicitLang ?? "en");
   const t = translations[lang];
+
+  useEffect(() => {
+    if (explicitLang) {
+      return;
+    }
+    const detected = getInitialLanguage();
+    if (detected !== lang) {
+      setLang(detected);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explicitLang]);
 
   const handleLanguageChange = (newLang: Language) => {
     setLang(newLang);

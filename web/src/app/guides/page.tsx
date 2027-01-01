@@ -14,15 +14,24 @@ import {
 
 export { guidesData, type GuideTopicId, type GuideSection, type GuideTopicContent };
 
+export const GUIDE_TOPIC_IDS: GuideTopicId[] = ["quickstart", "storage", "media", "ai", "resilience"];
+
+export function parseGuideTopicFromHash(hash?: string | null): GuideTopicId | null {
+  if (!hash) return null;
+  const cleaned = hash.replace(/^#/, "").trim().toLowerCase() as GuideTopicId;
+  return GUIDE_TOPIC_IDS.includes(cleaned) ? cleaned : null;
+}
+
 export interface GuidesPageProps {
   initialLanguage?: Language;
   initialTopic?: GuideTopicId;
 }
 
-export default function GuidesPage({ initialLanguage, initialTopic = "quickstart" }: GuidesPageProps = {}) {
+export default function GuidesPage({ initialLanguage, initialTopic }: GuidesPageProps = {}) {
   const { lang, t, handleLanguageChange } = useLanguage(initialLanguage);
 
-  const [activeTopicId, setActiveTopicId] = useState<GuideTopicId>(initialTopic);
+  const hasExplicitInitialTopic = initialTopic !== undefined;
+  const [activeTopicId, setActiveTopicId] = useState<GuideTopicId>(initialTopic ?? "quickstart");
   const topics = guidesData[lang] || guidesData.en;
   const currentTopic = topics.find((top) => top.id === activeTopicId) || topics[0];
   const navRef = useRef<HTMLElement>(null);
@@ -31,20 +40,20 @@ export default function GuidesPage({ initialLanguage, initialTopic = "quickstart
   useEffect(() => {
     if (typeof window !== "undefined") {
       const handleHashChange = () => {
-        const hash = window.location.hash.replace("#", "") as GuideTopicId;
-        if (["quickstart", "storage", "media", "ai", "resilience"].includes(hash)) {
-          setActiveTopicId(hash);
+        const parsed = parseGuideTopicFromHash(window.location.hash);
+        if (parsed) {
+          setActiveTopicId(parsed);
         }
       };
 
-      if (!initialTopic && window.location.hash) {
+      if (!hasExplicitInitialTopic && window.location.hash) {
         handleHashChange();
       }
 
       window.addEventListener("hashchange", handleHashChange);
       return () => window.removeEventListener("hashchange", handleHashChange);
     }
-  }, [initialTopic]);
+  }, [hasExplicitInitialTopic]);
 
   const selectTopic = (id: GuideTopicId) => {
     setActiveTopicId(id);
@@ -111,7 +120,7 @@ export default function GuidesPage({ initialLanguage, initialTopic = "quickstart
             ref={navRef}
             onKeyDown={handleNavKeyDown}
             className="flex flex-col gap-1.5"
-            aria-label="Guide topics"
+            aria-label={t.ariaGuideTopics}
             role="tablist"
           >
             {topics.map((top) => {

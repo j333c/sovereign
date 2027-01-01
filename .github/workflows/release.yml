@@ -12,35 +12,46 @@ on:
         type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate-and-test:
     name: Validate SemVer & Test Suites
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       tag: ${{ steps.resolve-tag.outputs.tag }}
       prerelease: ${{ steps.channel.outputs.prerelease }}
       title: ${{ steps.channel.outputs.title }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Resolve Release Tag
         id: resolve-tag
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
-          TAG="${{ github.event.inputs.tag }}"
+          TAG="$INPUT_TAG"
           if [ -z "$TAG" ]; then
-            TAG="${{ github.ref_name }}"
+            TAG="$REF_NAME"
+          fi
+          if [[ "$TAG" == *$'\n'* ]] || [[ "$TAG" == *$'\r'* ]]; then
+            echo "::error::Tag must not contain newline characters."
+            exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "Processing Release Tag: $TAG"
 
       - name: Validate SemVer Tag Format
+        env:
+          TAG: ${{ steps.resolve-tag.outputs.tag }}
         run: |
-          TAG="${{ steps.resolve-tag.outputs.tag }}"
           STABLE_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+$'
           PREVIEW_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$'
 
@@ -56,8 +67,9 @@ jobs:
 
       - name: Determine Release Channel
         id: channel
+        env:
+          TAG: ${{ steps.resolve-tag.outputs.tag }}
         run: |
-          TAG="${{ steps.resolve-tag.outputs.tag }}"
           if [[ "$TAG" =~ -rc\.[0-9]+$ ]]; then
             echo "prerelease=true" >> "$GITHUB_OUTPUT"
             echo "title=Sovereign $TAG (Preview)" >> "$GITHUB_OUTPUT"
@@ -67,15 +79,15 @@ jobs:
           fi
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
           cache: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
 
@@ -85,14 +97,21 @@ jobs:
       - name: Spoke Dependency Governance Tag Audit
         run: ./scripts/audit-spoke-tags.sh
 
+      - name: Run Backend Static Checks
+        run: go vet ./...
+
       - name: Run Backend Tests
         run: go test -v -count=1 ./...
 
       - name: Run Frontend Tests
         run: npm --prefix web test
 
+      - name: Build Frontend Production Bundle
+        run: npm --prefix web run build
+
       - name: Run Shell & Script Tests
         run: |
+          ./tests/verify_remotes_test.sh
           ./tests/installer_test.sh
           ./tests/audit_spoke_tags_test.sh
           ./tests/publish_release_test.sh
@@ -101,21 +120,27 @@ jobs:
     name: Cross-Compile Daemon Binaries
     needs: validate-and-test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: 'go.mod'
           cache: false
 
       - name: Cross-Compile Sovereign Daemon
+        env:
+          TAG: ${{ needs.validate-and-test.outputs.tag }}
         run: |
           mkdir -p dist
-          TAG="${{ needs.validate-and-test.outputs.tag }}"
-          LDFLAGS="-s -w -X 'main.Version=${TAG}'"
+          LDFLAGS="-s -w -X 'main.AppVersion=${TAG}'"
           
           echo "Building linux/amd64..."
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$LDFLAGS" -o dist/sovereign-daemon-linux-amd64 ./cmd/sovereign-daemon
@@ -129,7 +154,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Upload Build Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-binaries
           path: dist/
@@ -139,20 +164,26 @@ jobs:
     name: Publish Official GitHub Release
     needs: [validate-and-test, build-binaries]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Download Build Artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-binaries
           path: dist/
 
       - name: Extract Release Notes from CHANGELOG.md
         id: notes
+        env:
+          TAG: ${{ needs.validate-and-test.outputs.tag }}
         run: |
-          TAG="${{ needs.validate-and-test.outputs.tag }}"
           if python3 scripts/extract-changelog.py "$TAG" > RELEASE_NOTES.md 2>/dev/null; then
             echo "Successfully extracted release notes from CHANGELOG.md for $TAG"
           else
@@ -162,7 +193,7 @@ jobs:
           cat RELEASE_NOTES.md
 
       - name: Create or Update GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ needs.validate-and-test.outputs.tag }}
           name: ${{ needs.validate-and-test.outputs.title }}

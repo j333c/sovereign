@@ -28,9 +28,7 @@ import (
 	"time"
 )
 
-const (
-	AppVersion = "0.1.0"
-)
+var AppVersion = "0.1.0"
 
 // ProblemDetails implements RFC 7807 error responses.
 type ProblemDetails struct {
@@ -274,8 +272,6 @@ func NewServer(cfg Config) (*Server, error) {
 		var engine supervisor.RuntimeEngine
 		if dockerFound {
 			engine = supervisor.NewDockerEngine(sockPath, cfg.Logger)
-		} else {
-			engine = supervisor.NewMockRuntimeEngine()
 		}
 
 		s.serviceMgr = supervisor.NewServiceManager(supervisor.ServiceManagerConfig{

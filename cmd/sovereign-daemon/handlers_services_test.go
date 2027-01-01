@@ -157,7 +157,7 @@ func TestServer_Services_Activation_PullFailure(t *testing.T) {
 	srv, _ := setupTestServer(t)
 	defer srv.Close()
 
-	mockEngine := srv.ServiceManager().Engine().(*supervisor.MockRuntimeEngine)
+	mockEngine := srv.ServiceManager().Engine().(*mockRuntimeEngine)
 	mockEngine.SetImagePresent(supervisor.ImageNavidrome, false)
 	mockEngine.SetPullFailure(supervisor.ImageNavidrome, errors.New("network unreachable"))
 
@@ -407,7 +407,7 @@ func TestServer_Jellyfin_ActivationAndRefresh(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	mockIngress := &mockIngressManager{
 		status: map[string]any{"connected": true, "status": "ok"},
 	}
@@ -584,7 +584,7 @@ func TestServer_Jellyfin_ActivationAndRefresh(t *testing.T) {
 	var customProblem ProblemDetails
 	if err := json.Unmarshal(wCustomRefresh.Body.Bytes(), &customProblem); err != nil {
 		t.Errorf("failed to parse problem details for custom refresh: %v", err)
-	} else if customProblem.Status != http.StatusBadRequest || !strings.Contains(customProblem.Detail, "does not support library refresh") {
+	} else if customProblem.Status != http.StatusBadRequest || !strings.Contains(customProblem.Detail, "Library refresh is not supported") {
 		t.Errorf("unexpected problem details for unsupported service refresh: %+v", customProblem)
 	}
 
@@ -621,7 +621,7 @@ func TestServer_AudioServices_ActivationAndRefresh(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	mockIngress := &mockIngressManager{
 		status: map[string]any{"connected": true, "status": "ok"},
 	}
@@ -833,7 +833,7 @@ func TestServer_AudioBundle_ActivationAndRefresh(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	mockIngress := &mockIngressManager{
 		status: map[string]any{"connected": true, "status": "ok"},
 	}
@@ -902,7 +902,7 @@ func TestServer_AudioBundle_ActivationAndRefresh(t *testing.T) {
 	_ = os.MkdirAll(stateDir2, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir2, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngineFail := supervisor.NewMockRuntimeEngine()
+	mockEngineFail := newMockRuntimeEngine()
 	mockEngineFail.SetPullFailure(supervisor.ImageNavidrome, errors.New("pull failure for navidrome"))
 
 	srvFail, err := NewServer(Config{
@@ -935,7 +935,7 @@ func TestServer_Paperless_Activation_LifecycleAndIngressRouting(t *testing.T) {
 	tempDir := t.TempDir()
 	dataDir := filepath.Join(tempDir, "data")
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	mockIngress := &mockIngressManager{
 		status: map[string]any{"connected": true, "status": "ok"},
 	}

@@ -130,6 +130,7 @@ func TestAlerts_TestWebhook_Endpoint(t *testing.T) {
 	defer mockHA.Close()
 
 	// 1. Success with explicit webhook URL
+	srv.alertDispatcher.SetWebhookHTTPClient(mockHA.Client())
 	reqBody := TestWebhookRequest{WebhookURL: mockHA.URL}
 	b, _ := json.Marshal(reqBody)
 	req := httptest.NewRequest("POST", "/api/v1/alerts/test/webhook", bytes.NewReader(b))
@@ -315,6 +316,7 @@ func TestAlerts_Dispatch_Endpoint(t *testing.T) {
 	}
 
 	// Trigger dispatch endpoint
+	srv.alertDispatcher.SetWebhookHTTPClient(mockHA.Client())
 	req := httptest.NewRequest("POST", "/api/v1/alerts/dispatch", nil)
 	w := httptest.NewRecorder()
 	srv.router.ServeHTTP(w, req)

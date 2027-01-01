@@ -9,6 +9,28 @@ import {
 } from "@/lib/api";
 import { formatBytes, formatSpeed, formatDuration } from "@/lib/format";
 
+export const SLIDER_VALUE_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+export function isSliderValueKey(key: string): boolean {
+  return SLIDER_VALUE_KEYS.has(key);
+}
+
+export function formatIsoDate(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toISOString().slice(0, 10);
+}
+
 export interface AISettingsTabProps {
   t: DashboardTranslations;
   aiSettings: AISettingsResponse | null;
@@ -19,7 +41,7 @@ export interface AISettingsTabProps {
   actionError: { title: string; detail?: string } | null;
   setActionError: (val: { title: string; detail?: string } | null) => void;
   generationPreset: string;
-  onPresetChange: (preset: string) => void;
+  onPresetChange: (preset: "precise" | "balanced" | "creative") => void;
   onContextLengthChange: (len: number) => Promise<void> | void;
   sliderGpuLayers: number | null;
   setSliderGpuLayers: (val: number | null) => void;
@@ -147,7 +169,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setReloadNotice(null)}
               className="text-[#166534] hover:text-[#065F46] p-1 font-bold"
-              aria-label="Dismiss notice"
+              aria-label={t.ariaDismissNotice}
             >
               ✕
             </button>
@@ -171,7 +193,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setActionError(null)}
               className="text-red-700 hover:text-red-900 p-1 font-bold cursor-pointer"
-              aria-label="Dismiss error"
+              aria-label={t.ariaDismissError}
             >
               ✕
             </button>
@@ -346,8 +368,11 @@ export function AISettingsTab({
                 data-testid="gpu-layers-value"
               >
                 {isCpuOnly
-                  ? "0 layers (CPU)"
-                  : `${sliderGpuLayers ?? aiSettings?.gpu_layers ?? 0} layers`}
+                  ? t.gpuLayersZeroCpu
+                  : t.gpuLayersCount.replace(
+                      "{count}",
+                      String(sliderGpuLayers ?? aiSettings?.gpu_layers ?? 0)
+                    )}
               </span>
             </div>
 
@@ -366,6 +391,7 @@ export function AISettingsTab({
                   void onGpuLayersChange(val);
                 }}
                 onKeyUp={(e) => {
+                  if (!isSliderValueKey(e.key)) return;
                   const val = parseInt((e.target as HTMLInputElement).value, 10);
                   setSliderGpuLayers(null);
                   void onGpuLayersChange(val);
@@ -422,6 +448,7 @@ export function AISettingsTab({
                   void onIdleTimeoutChange(val);
                 }}
                 onKeyUp={(e) => {
+                  if (!isSliderValueKey(e.key)) return;
                   const val = parseInt((e.target as HTMLInputElement).value, 10);
                   setSliderIdleTimeout(null);
                   void onIdleTimeoutChange(val);
@@ -467,7 +494,7 @@ export function AISettingsTab({
             {t.installedModelsTitle}
           </h2>
           <span className="text-xs text-[#64748B]">
-            {models.length} {models.length === 1 ? "model" : "models"}
+            {models.length} {models.length === 1 ? t.modelCountSingular : t.modelCountPlural}
           </span>
         </div>
 
@@ -510,9 +537,7 @@ export function AISettingsTab({
                       {formatBytes(model.size_bytes)}
                     </td>
                     <td className="py-3 px-4 text-[#64748B]">
-                      {model.modified_at
-                        ? new Date(model.modified_at).toLocaleDateString()
-                        : "—"}
+                      {formatIsoDate(model.modified_at)}
                     </td>
                     <td className="py-3 px-4">
                       {model.is_active ? (
@@ -590,7 +615,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setDownloadError(null)}
               className="text-[#B45309] hover:text-[#92400E] p-1 font-bold"
-              aria-label="Dismiss error"
+              aria-label={t.ariaDismissError}
             >
               ✕
             </button>

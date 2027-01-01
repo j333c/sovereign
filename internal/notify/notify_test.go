@@ -122,6 +122,7 @@ func TestWebhookClient_SuccessAndErrors(t *testing.T) {
 	defer ts.Close()
 
 	client := NewWebhookClient()
+	client.SetHTTPClient(ts.Client())
 	amt := 120.50
 	payload := &WebhookDeadlinePayload{
 		ID:            "alert-1",
@@ -568,6 +569,7 @@ func TestAlertDispatcher_FullCycleAndEdgeCases(t *testing.T) {
 		t.Fatalf("SaveConfig failed: %v", err)
 	}
 
+	dispatcher.SetWebhookHTTPClient(webhookServer.Client())
 	// Run dispatch cycle: should deliver to all 3 channels and mark deadline as 'notified'
 	count, err = dispatcher.DispatchCycle(ctx)
 	if err != nil {
@@ -727,6 +729,7 @@ func TestAlertDispatcher_SendRollbackAlert(t *testing.T) {
 	}
 
 	dispatcher := NewAlertDispatcher(db, nil, nil)
+	dispatcher.SetWebhookHTTPClient(webhookServer.Client())
 	err = dispatcher.SendRollbackAlert(ctx, "paperless", "Paperless-ngx", "paperless:2.4.0", "paperless:2.3.0", "Container probe failure")
 	if err != nil {
 		t.Fatalf("SendRollbackAlert failed: %v", err)
@@ -831,6 +834,7 @@ func TestAlertDispatcher_PersistentQueue(t *testing.T) {
 			t.Fatalf("SaveConfig failed: %v", err)
 		}
 
+		dispatcher.SetWebhookHTTPClient(webhookServer.Client())
 		// Initial dispatch: webhook returns 503 -> fails delivery
 		count, err := dispatcher.DispatchCycle(ctx)
 		if err != nil {

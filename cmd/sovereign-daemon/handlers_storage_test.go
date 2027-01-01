@@ -361,8 +361,8 @@ func TestServer_StorageInitialize_DeviceInUse(t *testing.T) {
 	}
 	var prob ProblemDetails
 	_ = json.Unmarshal(w.Body.Bytes(), &prob)
-	if !strings.Contains(prob.Detail, "currently in use or mounted") {
-		t.Errorf("expected detail containing 'currently in use or mounted', got %q", prob.Detail)
+	if !strings.Contains(prob.Detail, "currently in use") {
+		t.Errorf("expected detail containing 'currently in use', got %q", prob.Detail)
 	}
 }
 

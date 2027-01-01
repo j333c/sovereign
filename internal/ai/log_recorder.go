@@ -39,12 +39,6 @@ func NewInferenceLogRecorder(maxSize int) *InferenceLogRecorder {
 		entries: make([]AIInferenceLogEntry, 0, maxSize),
 		maxSize: maxSize,
 	}
-	// Seed initial system startup entries
-	now := time.Now().UTC()
-	r.Add(now.Add(-5*time.Minute), "INFO", "ai-engine", "Managed llama-server inference spoke registered on sovereign-ai network")
-	r.Add(now.Add(-4*time.Minute), "INFO", "ai-engine", "FlashAttention enabled with standardized KV cache buffer")
-	r.Add(now.Add(-3*time.Minute), "INFO", "governor", "Two-Lane Priority Request Governor operational (-np 2)")
-	r.Add(now.Add(-2*time.Minute), "INFO", "arbitrator", "Dynamic GPU Arbitrator active with 300s dynamic idle surrender")
 	return r
 }
 

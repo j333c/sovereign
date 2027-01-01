@@ -141,4 +141,46 @@ describe("SystemSettingsTab Component (Story 10.2)", () => {
     await select.props.onChange({ target: { value: "security-only" } });
     assert.equal(changedTo, "security-only");
   });
+
+  it("displays daemon-reported hostname, update window, and rollback protection status instead of hardcoded defaults (E11-REQ-01r)", () => {
+    const emptyHtml = renderToStaticMarkup(
+      <SystemSettingsTab
+        t={t}
+        currentChannel="stable"
+        currentVersion="v1.0.0"
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(!emptyHtml.includes("03:00 AM"), "must not render hardcoded 03:00 AM update window");
+    assert.ok(!emptyHtml.includes("sovereign.local"), "must not render hardcoded sovereign.local hostname");
+
+    const liveHtml = renderToStaticMarkup(
+      <SystemSettingsTab
+        t={t}
+        currentChannel="stable"
+        currentVersion="v1.0.0"
+        hostname="family-box.local"
+        updateWindow="04:30 UTC"
+        rollbackProtectionActive={false}
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(liveHtml.includes("family-box.local"), "renders daemon-reported hostname");
+    assert.ok(liveHtml.includes("04:30 UTC"), "renders daemon-reported update window");
+    assert.ok(liveHtml.includes(t.inactive), "renders inactive rollback protection state");
+    assert.ok(!liveHtml.includes(t.rollbackProtectionActive), "must not show active rollback badge when false");
+
+    const activeHtml = renderToStaticMarkup(
+      <SystemSettingsTab
+        t={t}
+        currentChannel="stable"
+        currentVersion="v1.0.0"
+        hostname="vault.local"
+        updateWindow="02:00 UTC"
+        rollbackProtectionActive={true}
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(activeHtml.includes(t.rollbackProtectionActive), "renders active rollback protection badge when true");
+  });
 });

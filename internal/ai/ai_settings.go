@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -21,6 +19,7 @@ type AISettings struct {
 	VRAMUsageBytes     int64   `json:"vram_usage_bytes"`
 	RAMUsageBytes      int64   `json:"ram_usage_bytes"`
 	HasGPU             bool    `json:"has_gpu"`
+	Preset             string  `json:"preset"`
 }
 
 // AISettingsUpdate contains mutable AI operational parameters.
@@ -29,6 +28,7 @@ type AISettingsUpdate struct {
 	ContextLength      *int    `json:"context_length,omitempty"`
 	IdleTimeoutSeconds *int    `json:"idle_timeout_seconds,omitempty"`
 	ActiveModel        *string `json:"active_model,omitempty"`
+	Preset             *string `json:"preset,omitempty"`
 }
 
 // GetSettings retrieves the current AI operational parameters and footprints.
@@ -36,7 +36,6 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 	m.mu.RLock()
 	store := m.store
 	arb := m.arbitrator
-	dir := m.modelsDir
 	m.mu.RUnlock()
 
 	active := m.ActiveModel(ctx)
@@ -56,6 +55,7 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 		gpuLayers = 99
 	}
 	ctxLength := 4096
+	presetID := PresetBalanced.ID
 
 	if store != nil {
 		if val, err := store.GetSetting(ctx, "ai_gpu_layers"); err == nil && val != "" {
@@ -71,6 +71,11 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 		if val, err := store.GetSetting(ctx, "ai_idle_timeout_seconds"); err == nil && val != "" {
 			if parsed, pErr := strconv.Atoi(val); pErr == nil {
 				idleTimeout = parsed
+			}
+		}
+		if val, err := store.GetSetting(ctx, "ai_preset"); err == nil && val != "" {
+			if p, ok := GetPreset(val); ok {
+				presetID = p.ID
 			}
 		}
 	} else {
@@ -90,26 +95,17 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 				idleTimeout = parsed
 			}
 		}
+		if val := m.memSettings["ai_preset"]; val != "" {
+			if p, ok := GetPreset(val); ok {
+				presetID = p.ID
+			}
+		}
 		m.mu.RUnlock()
 	}
 
-	var ramBytes int64 = 1288490188
-	var vramBytes int64 = 0
-	var tps float64 = 0.0
-
-	if active != "" {
-		if fi, err := os.Stat(filepath.Join(dir, active)); err == nil {
-			if isGPU {
-				vramBytes = fi.Size()
-				ramBytes = 1288490188
-				tps = 42.5
-			} else {
-				ramBytes = fi.Size() + 1288490188
-				vramBytes = 0
-				tps = 14.8
-			}
-		}
-	}
+	var ramBytes int64
+	var vramBytes int64
+	var tps float64
 
 	return &AISettings{
 		ActiveModel:        active,
@@ -121,6 +117,7 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 		VRAMUsageBytes:     vramBytes,
 		RAMUsageBytes:      ramBytes,
 		HasGPU:             isGPU,
+		Preset:             presetID,
 	}, nil
 }
 
@@ -175,6 +172,20 @@ func (m *ModelManager) UpdateSettings(ctx context.Context, update AISettingsUpda
 		}
 		if arb != nil {
 			arb.SetIdleTimeout(time.Duration(*update.IdleTimeoutSeconds) * time.Second)
+		}
+	}
+
+	if update.Preset != nil {
+		preset, ok := GetPreset(*update.Preset)
+		if !ok {
+			return nil, fmt.Errorf("unknown preset %q: must be one of precise, balanced, creative", *update.Preset)
+		}
+		if store != nil {
+			_ = store.SetSetting(ctx, "ai_preset", preset.ID)
+		} else {
+			m.mu.Lock()
+			m.memSettings["ai_preset"] = preset.ID
+			m.mu.Unlock()
 		}
 	}
 

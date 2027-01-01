@@ -73,7 +73,8 @@ func (s *Server) handleGetAlertConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := notify.LoadConfig(r.Context(), s.db)
 	if err != nil {
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to load alert configuration: "+err.Error(), r.URL.Path)
+		s.logger.Error("failed to load alert configuration", "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to load alert settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, cfg.Redacted())
@@ -87,7 +88,8 @@ func (s *Server) handleUpdateAlertConfig(w http.ResponseWriter, r *http.Request)
 	}
 	var req UpdateAlertConfigRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Failed to decode request body: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid alert config json", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -143,7 +145,8 @@ func (s *Server) handleUpdateAlertConfig(w http.ResponseWriter, r *http.Request)
 	}
 
 	if err := notify.SaveConfig(r.Context(), s.db, current); err != nil {
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to save alert configuration: "+err.Error(), r.URL.Path)
+		s.logger.Error("failed to save alert configuration", "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to save alert settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -153,7 +156,8 @@ func (s *Server) handleUpdateAlertConfig(w http.ResponseWriter, r *http.Request)
 
 	saved, err := notify.LoadConfig(r.Context(), s.db)
 	if err != nil {
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to reload alert configuration: "+err.Error(), r.URL.Path)
+		s.logger.Error("failed to reload alert configuration", "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to reload alert settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 	s.writeJSON(w, http.StatusOK, saved.Redacted())
@@ -184,7 +188,7 @@ func (s *Server) handleTestWebhook(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.alertDispatcher.TestWebhook(r.Context(), targetURL); err != nil {
 		s.logger.Warn("webhook test failed", "url", targetURL, "error", err)
-		s.writeProblem(w, http.StatusBadGateway, "Webhook Delivery Failed", "Unable to deliver webhook notification: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadGateway, "Webhook Delivery Failed", "Unable to reach the webhook endpoint. Please check the URL and network connection.", r.URL.Path)
 		return
 	}
 
@@ -244,7 +248,7 @@ func (s *Server) handleTestMQTT(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.alertDispatcher.TestMQTT(r.Context(), host, port, topic, username, password); err != nil {
 		s.logger.Warn("mqtt test failed", "host", host, "port", port, "error", err)
-		s.writeProblem(w, http.StatusBadGateway, "MQTT Test Failed", "Unable to publish test alert to MQTT broker: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadGateway, "MQTT Test Failed", "Unable to publish a test alert to the MQTT broker. Please check the broker settings.", r.URL.Path)
 		return
 	}
 
@@ -308,7 +312,7 @@ func (s *Server) handleTestEmail(w http.ResponseWriter, r *http.Request) {
 
 	if err := s.alertDispatcher.TestEmail(r.Context(), alertEmail, host, port, username, password, from); err != nil {
 		s.logger.Warn("smtp test failed", "host", host, "to", alertEmail, "error", err)
-		s.writeProblem(w, http.StatusBadGateway, "Email Test Failed", "Unable to deliver test email: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadGateway, "Email Test Failed", "Unable to send the test email. Please check your mail server settings.", r.URL.Path)
 		return
 	}
 
@@ -328,7 +332,7 @@ func (s *Server) handleDispatchAlerts(w http.ResponseWriter, r *http.Request) {
 	count, err := s.alertDispatcher.DispatchCycle(r.Context())
 	if err != nil {
 		s.logger.Error("manual alert dispatch cycle failed", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Dispatch Failed", "Alert dispatch cycle encountered an error: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Dispatch Failed", "Unable to complete the alert check right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 

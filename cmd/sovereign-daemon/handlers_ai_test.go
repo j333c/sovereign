@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sovereign/internal/ai"
 	"sovereign/internal/supervisor"
 	"strings"
@@ -1083,6 +1084,7 @@ func TestServer_AI_Models_DownloadAndCancel(t *testing.T) {
 		close(blockCh)
 		ts.Close()
 	}()
+	srv.ModelManager().SetHTTPClient(ts.Client())
 	srv.ModelManager().SetDiskFree(func(path string) (int64, error) {
 		return 50 * 1024 * 1024 * 1024, nil
 	})
@@ -1151,7 +1153,7 @@ func TestServer_AI_IdleTimeout_RestoredOnBoot(t *testing.T) {
 	}
 	srv.Close()
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
@@ -1191,6 +1193,7 @@ func TestModelDownload_InsufficientStorage(t *testing.T) {
 	// Requires modelSize (4 GB) + SafetyBufferBytes (5 GB) = 9 GB total.
 	// Since 8 GB < 9 GB, pre-flight check must abort with 507 Insufficient Storage.
 	const freeSpace int64 = 8 * 1024 * 1024 * 1024 // 8 GB
+	srv.ModelManager().SetHTTPClient(mockServer.Client())
 	srv.ModelManager().SetDiskFree(func(path string) (int64, error) {
 		return freeSpace, nil
 	})
@@ -1229,6 +1232,11 @@ func TestModelDownload_InsufficientStorage(t *testing.T) {
 	}
 	if prob.Title != "Insufficient Storage" {
 		t.Errorf("expected problem title 'Insufficient Storage', got %q", prob.Title)
+	}
+	for _, pattern := range []string{`available \d+ bytes`, `required \d+ bytes`, `including \d+ bytes`} {
+		if !regexp.MustCompile(pattern).MatchString(prob.Detail) {
+			t.Errorf("expected problem detail %q to match %q", prob.Detail, pattern)
+		}
 	}
 
 	// 6. Assert zero partial files or clutter in models directory

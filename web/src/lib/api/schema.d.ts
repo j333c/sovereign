@@ -135,7 +135,11 @@ export interface paths {
         put?: never;
         /**
          * Resets appliance configuration to factory defaults
-         * @description Validates RESET confirmation string, resets database state, and invalidates sessions.
+         * @description Validates a localized factory-reset confirmation token, resets database state, and invalidates active sessions.
+         *     Checks the JSON body `confirmation` field first, then falls back to the `X-Confirmation-Token` header,
+         *     and finally the `?confirmation=` query parameter.
+         *     Accepted tokens (trimmed, case-insensitive, NFD/NFC normalized):
+         *     RESET, DELETE, LÖSCHEN/LOESCHEN, ZURÜCKSETZEN/ZURUECKSETZEN, ELIMINAR, RESTABLECER, SUPPRIMER, RÉINITIALISER/REINITIALISER.
          */
         post: operations["factoryReset"];
         delete?: never;
@@ -199,6 +203,26 @@ export interface paths {
          * @description Convenience root alias for /api/v1/system/events emitting telemetry, service lifecycle, and dms events (including dms.deadline_detected).
          */
         get: operations["getEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Real-time SSE telemetry event stream alias
+         * @description Alias for /api/v1/system/events emitting continuous hardware telemetry, service lifecycle, and document events.
+         */
+        get: operations["getV1Events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -441,12 +465,20 @@ export interface paths {
         get: operations["getSettings"];
         /**
          * Update administrative settings
-         * @description Updates key-value settings via PUT. Requires administrative privileges.
+         * @description Updates allowlisted configuration settings via PUT. Requires administrative privileges.
+         *     Switching `update_channel` to `preview` requires a localized confirmation token
+         *     (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU) in the JSON body
+         *     `confirmation` field, with fallbacks to the `X-Confirmation-Token` header and
+         *     `?confirmation=` query parameter.
          */
         put: operations["updateSettingsPut"];
         /**
          * Update administrative settings
-         * @description Updates key-value settings. Requires administrative privileges.
+         * @description Updates allowlisted configuration settings. Requires administrative privileges.
+         *     Switching `update_channel` to `preview` requires a localized confirmation token
+         *     (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU) in the JSON body
+         *     `confirmation` field, with fallbacks to the `X-Confirmation-Token` header and
+         *     `?confirmation=` query parameter.
          */
         post: operations["updateSettings"];
         delete?: never;
@@ -506,7 +538,7 @@ export interface paths {
         put?: never;
         /**
          * Activate managed service on-demand
-         * @description Pulls OCI image from official repository on-demand and starts container with bounded memory.
+         * @description Pulls OCI image from official repository on-demand and starts container synchronously with bounded memory.
          */
         post: operations["activateService"];
         delete?: never;
@@ -631,6 +663,8 @@ export interface paths {
          *     Documents: PDF, PNG, JPG, JPEG, TIFF, TIF).
          *     Atomically moves verified media to /data/media/:category (triggering library refresh)
          *     or verified documents to /data/documents/consume/ (0644 permissions, emitting dms.document_ingested).
+         *     Category precedence: multipart `category` field overrides the `?category=` query parameter,
+         *     which overrides the `X-Media-Category` header fallback.
          */
         post: operations["uploadDropMedia"];
         delete?: never;
@@ -1501,7 +1535,11 @@ export interface components {
             message: string;
         };
         FactoryResetRequest: {
-            /** @example RESET */
+            /**
+             * @description Localized confirmation token (trimmed, case-insensitive, NFD/NFC normalized):
+             *     RESET, DELETE, LÖSCHEN/LOESCHEN, ZURÜCKSETZEN/ZURUECKSETZEN, ELIMINAR, RESTABLECER, SUPPRIMER, RÉINITIALISER/REINITIALISER.
+             * @example RESET
+             */
             confirmation: string;
         };
         HealthResponse: {
@@ -1510,7 +1548,7 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "degraded" | "error";
-            /** @example 0.1.0 */
+            /** @example 1.0.0-rc.3 */
             version: string;
             /**
              * @example connected
@@ -1841,6 +1879,26 @@ export interface components {
              */
             update_channel?: "stable" | "security-only" | "preview";
         };
+        SettingsUpdateRequest: {
+            /** @example en */
+            language?: string;
+            /** @example alex@family.net */
+            admin_email?: string;
+            /** @example sovereign.local */
+            hostname?: string;
+            /** @example video,audio,dms,ai */
+            features?: string;
+            /**
+             * @example stable
+             * @enum {string}
+             */
+            update_channel?: "stable" | "security-only" | "preview";
+            /**
+             * @description Localized confirmation token required when switching update_channel to preview (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU).
+             * @example PREVIEW
+             */
+            confirmation?: string;
+        };
         TelemetryUpdate: {
             /**
              * @example stable
@@ -2089,7 +2147,7 @@ export interface components {
              * @example music
              * @enum {string}
              */
-            category: "movies" | "tv" | "music" | "audiobooks";
+            category: "movies" | "tv" | "music" | "audiobooks" | "documents";
             /**
              * Format: int64
              * @example 4194304
@@ -2118,7 +2176,7 @@ export interface components {
              * @example music
              * @enum {string}
              */
-            category: "movies" | "tv" | "music" | "audiobooks";
+            category: "movies" | "tv" | "music" | "audiobooks" | "documents";
             /**
              * Format: int64
              * @example 4194304
@@ -2971,7 +3029,13 @@ export interface components {
              */
             ram_usage_bytes: number;
             /** @example true */
-            has_gpu?: boolean;
+            has_gpu: boolean;
+            /**
+             * @description Active generation intent preset.
+             * @example balanced
+             * @enum {string}
+             */
+            preset?: "precise" | "balanced" | "creative";
         };
         AISettingsUpdateRequest: {
             /** @example 99 */
@@ -2982,6 +3046,12 @@ export interface components {
             idle_timeout_seconds?: number;
             /** @example qwen2.5-7b.gguf */
             active_model?: string;
+            /**
+             * @description Generation intent preset to activate.
+             * @example balanced
+             * @enum {string}
+             */
+            preset?: "precise" | "balanced" | "creative";
         };
         AIInferenceLogEntry: {
             /**
@@ -3207,8 +3277,17 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Internal server error. */
-            500: {
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3220,12 +3299,18 @@ export interface operations {
     };
     factoryReset: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Fallback localized confirmation token if omitted from JSON body and X-Confirmation-Token header. */
+                confirmation?: string;
+            };
+            header?: {
+                /** @description Fallback localized confirmation token if omitted from JSON body. */
+                "X-Confirmation-Token"?: string;
+            };
             path?: never;
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["FactoryResetRequest"];
             };
@@ -3240,7 +3325,7 @@ export interface operations {
                     "application/json": components["schemas"]["SystemActionResponse"];
                 };
             };
-            /** @description Invalid confirmation string. */
+            /** @description Missing or invalid localized confirmation token. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3251,6 +3336,33 @@ export interface operations {
             };
             /** @description Unauthorized admin authentication required. */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Failed to reset appliance configuration. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3278,8 +3390,35 @@ export interface operations {
                     "application/json": components["schemas"]["DismissUpdateStatusResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal server error. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3310,6 +3449,26 @@ export interface operations {
         };
     };
     getEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Continuous Server-Sent Events telemetry stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+        };
+    };
+    getV1Events: {
         parameters: {
             query?: never;
             header?: never;
@@ -3409,8 +3568,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal supervisor error formatting or mounting storage pool. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3451,8 +3637,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal supervisor error testing network storage. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3493,8 +3706,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Mount execution failed. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3742,20 +3982,33 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Database is not initialized or internal error retrieving settings. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     updateSettingsPut: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Fallback localized preview confirmation token if omitted from JSON body and X-Confirmation-Token header. */
+                confirmation?: string;
+            };
+            header?: {
+                /** @description Fallback localized preview confirmation token if omitted from JSON body. */
+                "X-Confirmation-Token"?: string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: string;
-                };
+                "application/json": components["schemas"]["SettingsUpdateRequest"];
             };
         };
         responses: {
@@ -3771,7 +4024,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Malformed payload or missing preview confirmation token. */
+            /** @description Malformed payload, unsupported or protected setting key, invalid update channel, or missing/invalid preview confirmation token. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3791,6 +4044,15 @@ export interface operations {
             };
             /** @description Administrative privileges required. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Database is not initialized or failed to update setting. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3802,16 +4064,20 @@ export interface operations {
     };
     updateSettings: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Fallback localized preview confirmation token if omitted from JSON body and X-Confirmation-Token header. */
+                confirmation?: string;
+            };
+            header?: {
+                /** @description Fallback localized preview confirmation token if omitted from JSON body. */
+                "X-Confirmation-Token"?: string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": {
-                    [key: string]: string;
-                };
+                "application/json": components["schemas"]["SettingsUpdateRequest"];
             };
         };
         responses: {
@@ -3827,7 +4093,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Malformed payload. */
+            /** @description Malformed payload, unsupported or protected setting key, invalid update channel, or missing/invalid preview confirmation token. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -3847,6 +4113,15 @@ export interface operations {
             };
             /** @description Administrative privileges required. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Database is not initialized or failed to update setting. */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3947,13 +4222,31 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceStatus"];
                 };
             };
-            /** @description Service activation initiated. */
-            202: {
+            /** @description Service ID missing in request path. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ServiceStatus"];
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Service not found. */
@@ -3976,6 +4269,15 @@ export interface operations {
             };
             /** @description Image pull failed (network or registry error). */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4006,6 +4308,24 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceStatus"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service not found. */
             404: {
                 headers: {
@@ -4017,6 +4337,15 @@ export interface operations {
             };
             /** @description Internal supervisor error. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4056,6 +4385,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service not found. */
             404: {
                 headers: {
@@ -4067,6 +4405,15 @@ export interface operations {
             };
             /** @description Internal supervisor error. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4112,6 +4459,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service not found. */
             404: {
                 headers: {
@@ -4130,7 +4495,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description Service inactive. */
+            /** @description Service inactive, or authentication/authorization state unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -4184,6 +4549,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service not found. */
             404: {
                 headers: {
@@ -4195,6 +4569,15 @@ export interface operations {
             };
             /** @description Internal supervisor error during upgrade. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4254,6 +4637,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Service not found or no prior revision available. */
             404: {
                 headers: {
@@ -4272,12 +4664,27 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     uploadDropMedia: {
         parameters: {
-            query?: never;
-            header?: never;
+            query?: {
+                /** @description Fallback target library category when omitted from multipart form fields. */
+                category?: "movies" | "tv" | "music" | "audiobooks" | "documents";
+            };
+            header?: {
+                /** @description Fallback target library category when omitted from multipart form fields and ?category= query parameter. */
+                "X-Media-Category"?: "movies" | "tv" | "music" | "audiobooks" | "documents";
+            };
             path?: never;
             cookie?: never;
         };
@@ -4285,10 +4692,10 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /**
-                     * @description Target library category
+                     * @description Target library category (may alternatively be supplied via ?category= or X-Media-Category).
                      * @enum {string}
                      */
-                    category: "movies" | "tv" | "music" | "audiobooks" | "documents";
+                    category?: "movies" | "tv" | "music" | "audiobooks" | "documents";
                     /**
                      * Format: binary
                      * @description Media file payload to ingest
@@ -4318,6 +4725,15 @@ export interface operations {
             };
             /** @description Non-media or invalid magic bytes payload rejected. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Client closed connection or aborted upload stream. */
+            499: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4411,6 +4827,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Unsupported file format or magic byte mismatch. */
             422: {
                 headers: {
@@ -4422,6 +4856,15 @@ export interface operations {
             };
             /** @description Internal supervisor error processing document upload. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4449,8 +4892,35 @@ export interface operations {
                     "application/json": components["schemas"]["IMAPConfigResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal supervisor error retrieving IMAP settings. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4491,8 +4961,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Failed to persist IMAP configuration. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4533,8 +5030,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Mailbox connection or authentication failed. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4567,8 +5091,35 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentDeadline"][];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal server error querying deadlines. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4599,6 +5150,24 @@ export interface operations {
                     "application/json": components["schemas"]["DocumentDeadline"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Deadline ID not found. */
             404: {
                 headers: {
@@ -4610,6 +5179,15 @@ export interface operations {
             };
             /** @description Internal server error dismissing deadline. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4650,8 +5228,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Error executing obligation scan. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4679,8 +5284,35 @@ export interface operations {
                     "application/json": components["schemas"]["AlertConfigResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Error retrieving alert configuration. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4721,8 +5353,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Error saving alert configuration. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4763,8 +5422,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Home Assistant webhook endpoint unreachable or returned an error. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4805,8 +5491,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description MQTT broker connection failed or packet rejected. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4847,8 +5560,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description SMTP server connection failed or authentication rejected. */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4876,8 +5616,35 @@ export interface operations {
                     "application/json": components["schemas"]["AlertDispatchResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Error executing alert dispatch cycle. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4934,8 +5701,35 @@ export interface operations {
                     "application/json": components["schemas"]["OpticalEjectResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Failed to eject optical drive. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5017,6 +5811,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     getEnrichmentStatus: {
@@ -5066,8 +5869,35 @@ export interface operations {
                     "application/json": components["schemas"]["EnrichmentScanResponse"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Internal error executing enrichment scan. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5137,8 +5967,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Failed to enqueue media file. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5313,6 +6170,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     setTranscodeOverride: {
@@ -5366,6 +6232,15 @@ export interface operations {
             };
             /** @description Failed to set manual override. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5630,6 +6505,33 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     getAIPrompts: {
@@ -5686,6 +6588,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Document search error */
             500: {
                 headers: {
@@ -5695,7 +6615,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description RAG engine unavailable */
+            /** @description RAG engine unavailable, or authentication/authorization state unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5737,6 +6657,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description RAG query execution error */
             500: {
                 headers: {
@@ -5746,7 +6684,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
-            /** @description AI Gateway or model unavailable */
+            /** @description AI Gateway or model unavailable, or authentication/authorization state unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5826,8 +6764,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Model file not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5868,8 +6833,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Download for this model is already running */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5934,8 +6926,35 @@ export interface operations {
                     };
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Download job not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5978,6 +6997,24 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Model file not found */
             404: {
                 headers: {
@@ -5989,6 +7026,15 @@ export interface operations {
             };
             /** @description Cannot delete currently active model */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6049,6 +7095,33 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
         };
     };
     reloadAIEngine: {
@@ -6073,8 +7146,35 @@ export interface operations {
                     };
                 };
             };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Reload failed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6100,6 +7200,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AIInferenceLogsResponse"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };

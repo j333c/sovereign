@@ -78,7 +78,7 @@ Sovereign supports three standard hardware profiles designed for different house
 
 | Tier Profile | Target Workload | Minimum Specs | Storage & Idle Power |
 |---|---|---|---|
-| **Light Tier** | DMS Archival + Lossless Music | Dual-core x86 or ARM64 (Intel N100, RPi 5) · 4 GB RAM | 64 GB SSD (OS) + 500 GB · **5W–10W idle** |
+| **Light Tier** | DMS Archival + Lossless Music | Dual-core x86 or ARM64 (Intel N100, RPi 5) · 4 GB RAM | 64 GB SSD (OS) + 250 GB–1 TB · **5W–10W idle** |
 | **Media Tier** | Video Transcode + Audio + DMS + Disc Rip | Quad-core x86 w/ Intel QuickSync · 8 GB RAM | 128 GB NVMe + 2–8 TB Pool · **10W–25W idle** |
 | **AI & Power Tier** | Local 7B/8B LLM RAG + All Media & DMS | 6+ Core CPU · 16–32 GB RAM · RTX 3060/4060 or unified APU | 256 GB NVMe + 4–16 TB Pool · **25W–45W idle** |
 
@@ -99,7 +99,7 @@ curl -fsSL https://raw.githubusercontent.com/j333c/sovereign/main/install.sh | s
 ```
 
 **What the installer does automatically:**
-1. Validates system requirements (architecture, OS, $\ge 4\text{ GB}$ RAM, $\ge 20\text{ GB}$ storage).
+1. Validates system requirements (architecture, OS, RAM — warns below `2 GB` with `4 GB+` recommended; root disk — fails below `10 GB` free and warns between `10–20 GB` with `20 GB+` recommended).
 2. Provisions official Docker Engine & Docker Compose v2 if not already present.
 3. Deploys the Sovereign release from GitHub to `/opt/sovereign`.
 4. Initializes persistent partitioned storage under `/data`.
@@ -189,6 +189,7 @@ All bundled spoke applications are celebrated open-source projects licensed unde
 - **Open WebUI**: MIT License
 - **llama.cpp**: MIT License
 - **Caddy**: Apache License 2.0
+- **Redis (`redis:7.4.2-alpine`)**: BSD 3-Clause License (see [LICENSES.md](LICENSES.md) note)
 - **Automatic Ripping Machine (ARM)**: MIT License / GPLv2
 
 Full upstream copyright notices, attribution disclosures, and container boundary statements are cataloged in [LICENSES.md](LICENSES.md).

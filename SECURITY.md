@@ -6,12 +6,14 @@ Sovereign is engineered for high-security, privacy-critical household environmen
 
 ## Supported Versions
 
-Only the latest release on the `main` branch receives active security updates and vulnerability patches.
+Sovereign follows Semantic Versioning (`v<MAJOR>.<MINOR>.<PATCH>` for stable releases and `v<MAJOR>.<MINOR>.<PATCH>-rc.<N>` for preview releases). Milestone work lives on `release/v<MAJOR>.<MINOR>` branches, and security fixes ship from `hotfix/v<MAJOR>.<MINOR>.<PATCH>` branches.
 
 | Version / Branch | Supported |
 |---|---|
-| `main` (Latest) | :white_check_mark: Yes |
-| Historical Tags | :x: No |
+| `main` (Latest stable release) | :white_check_mark: Yes |
+| Active `release/v*` / `hotfix/v*` branches | :white_check_mark: Yes (security & regression fixes) |
+| Preview pre-releases (`*-rc.*`, latest only) | :white_check_mark: Best effort |
+| Historical tags | :x: No |
 
 ---
 
@@ -31,10 +33,10 @@ Sovereign implements defense-in-depth security invariants:
 
 If you discover a security vulnerability in Sovereign, please **do not** open a public issue.
 
-Instead, report it privately via email:
+Instead, report it privately via one of these channels:
 - **Security Contact**: `security@crins.de`
-- **PGP Encryption**: `keys.openpgp.org` / `keyserver.ubuntu.com` (Fingerprint: `SOVEREIGN-SECURITY-PGP-KEY-4096-CRINS`)
-- **Encrypted Communication**: Inquiries sent to `security@crins.de` will receive an encrypted reply or acknowledgment within 48 hours.
+- **GitHub Private Security Advisories**: Open a private advisory on [j333c/sovereign/security/advisories](https://github.com/j333c/sovereign/security/advisories).
+- **Acknowledgment**: Inquiries sent to `security@crins.de` will receive an acknowledgment within 48 hours.
 
 ### When submitting a report, please include:
 - A description of the vulnerability and its potential impact.

@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"sovereign/internal/netutil"
 )
 
 const (
@@ -37,12 +39,19 @@ type WebhookClient struct {
 	client *http.Client
 }
 
-// NewWebhookClient initializes a WebhookClient with an enforced 5s timeout.
+// NewWebhookClient initializes a WebhookClient with an enforced 5s timeout and
+// dial-time SSRF protection that blocks loopback, link-local, multicast, and cloud metadata
+// addresses (including after HTTP redirects) while allowing home-LAN RFC1918 targets.
 func NewWebhookClient() *WebhookClient {
 	return &WebhookClient{
-		client: &http.Client{
-			Timeout: DefaultHTTPTimeout,
-		},
+		client: netutil.NewSafeHTTPClient(DefaultHTTPTimeout, true),
+	}
+}
+
+// SetHTTPClient overrides the underlying HTTP client (for unit tests using local httptest servers).
+func (c *WebhookClient) SetHTTPClient(client *http.Client) {
+	if client != nil {
+		c.client = client
 	}
 }
 
@@ -108,6 +117,9 @@ func (c *WebhookClient) SendWebhookJSON(ctx context.Context, webhookURL string, 
 func sanitizeNetworkError(err error) string {
 	if err == nil {
 		return ""
+	}
+	if errors.Is(err, netutil.ErrSSRFBlocked) {
+		return "destination address is not permitted"
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "connection refused") {

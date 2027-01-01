@@ -4,13 +4,43 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Language } from "@/lib/i18n";
+import { DashboardTranslations, Language } from "@/lib/i18n";
 import { formatBytes } from "@/lib/format";
 import { useLanguage } from "@/lib/hooks";
 import { apiClient, DropHistoryItem, ProblemDetailsError } from "@/lib/api/client";
 
 export { formatBytes };
 export type MediaCategory = "movies" | "tv" | "music" | "audiobooks";
+
+let uploadSequenceCounter = 0;
+
+export function createUploadId(filename: string): string {
+  uploadSequenceCounter += 1;
+  const uniqueSuffix =
+    typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${uploadSequenceCounter}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${uniqueSuffix}-${uploadSequenceCounter}-${filename}`;
+}
+
+export function resolveDropUploadErrorMessage(err: unknown, t: DashboardTranslations): string {
+  if (err instanceof ProblemDetailsError) {
+    if (err.status === 422) {
+      const combined = `${err.title || ""} ${err.detail || ""}`.toLowerCase();
+      if (combined.includes("category mismatch") || combined.includes("does not match the selected category")) {
+        return t.dropErrorCategoryMismatch;
+      }
+      if (combined.includes("empty file") || combined.includes("file is empty")) {
+        return t.dropErrorEmptyFile;
+      }
+      return t.onlyMediaAccepted;
+    }
+    if (err.detail) {
+      return err.detail;
+    }
+  }
+  return t.onlyMediaAccepted;
+}
 
 interface ActiveUpload {
   id: string;
@@ -76,7 +106,7 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
 
     setAlert(null);
     const newUploads: ActiveUpload[] = Array.from(files).map((f) => ({
-      id: `${Date.now()}-${f.name}`,
+      id: createUploadId(f.name),
       name: f.name,
       size: f.size,
       category,
@@ -110,14 +140,7 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
         // Refresh recent uploads history
         loadHistory();
       } catch (err) {
-        let errorMsg = t.onlyMediaAccepted;
-        if (err instanceof ProblemDetailsError) {
-          if (err.status === 422) {
-            errorMsg = t.onlyMediaAccepted;
-          } else if (err.detail) {
-            errorMsg = err.detail;
-          }
-        }
+        const errorMsg = resolveDropUploadErrorMessage(err, t);
 
         setActiveUploads((prev) =>
           prev.map((u) =>
@@ -373,9 +396,9 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
                   type="button"
                   onClick={() => handleCopyPath("\\\\sovereign\\drop", "win")}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] hover:bg-white border border-transparent hover:border-[#E5E7EB] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
-                  aria-label="Copy Windows drop path \\sovereign\drop"
+                  aria-label={t.ariaCopyWinDropPath}
                 >
-                  {copiedTarget === "win" ? "✓ Copied" : t.copyPath}
+                  {copiedTarget === "win" ? `✓ ${t.copied}` : t.copyPath}
                 </button>
               </div>
 
@@ -393,9 +416,9 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
                   type="button"
                   onClick={() => handleCopyPath("smb://sovereign.local/drop", "smb")}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] hover:bg-white border border-transparent hover:border-[#E5E7EB] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
-                  aria-label="Copy SMB drop path smb://sovereign.local/drop"
+                  aria-label={t.ariaCopySmbDropPath}
                 >
-                  {copiedTarget === "smb" ? "✓ Copied" : t.copyPath}
+                  {copiedTarget === "smb" ? `✓ ${t.copied}` : t.copyPath}
                 </button>
               </div>
             </div>
@@ -412,15 +435,15 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
               type="button"
               onClick={loadHistory}
               className="text-xs text-[#64748B] hover:text-[#0F172A] rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
-              aria-label="Refresh upload history"
+              aria-label={t.ariaRefreshUploadHistory}
             >
-              🔄 Refresh
+              🔄 {t.refreshLabel}
             </button>
           </div>
 
           {historyLoading && history.length === 0 ? (
             <div className="py-6 text-center text-xs text-[#64748B]">
-              Loading history...
+              {t.loadingHistory}
             </div>
           ) : history.length === 0 ? (
             <div className="py-6 text-center text-xs text-[#64748B]">

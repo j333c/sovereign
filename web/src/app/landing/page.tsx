@@ -182,7 +182,7 @@ export default function LandingPage({
           <div
             className="flex flex-wrap items-center justify-center gap-2 border-b border-[#E5E7EB] pb-4"
             role="tablist"
-            aria-label="Core appliance features"
+            aria-label={t.ariaCoreFeatures}
           >
             {[
               { id: "video", label: t.landingFeatureVideoTitle, icon: "🎬" },

@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"sovereign/internal/fsutil"
 )
 
 // Hardware acceleration types for Jellyfin
@@ -378,8 +380,8 @@ func generateSystemXML() []byte {
 	buf.WriteString("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
 	buf.WriteString("<ServerConfiguration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n")
 	buf.WriteString("  <ServerName>Sovereign</ServerName>\n")
-	buf.WriteString("  <EnableUPnP>true</EnableUPnP>\n")
-	buf.WriteString("  <EnableRemoteAccess>true</EnableRemoteAccess>\n")
+	buf.WriteString("  <EnableUPnP>false</EnableUPnP>\n")
+	buf.WriteString("  <EnableRemoteAccess>false</EnableRemoteAccess>\n")
 	buf.WriteString("  <Port>8096</Port>\n")
 	buf.WriteString("  <PublicPort>8096</PublicPort>\n")
 	buf.WriteString("  <IsStartupWizardCompleted>false</IsStartupWizardCompleted>\n")
@@ -412,38 +414,5 @@ func generateEncodingXML(hwType, vaapiDevice string) []byte {
 }
 
 func writeAtomicXML(destPath string, content []byte) error {
-	dir := filepath.Dir(destPath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return err
-	}
-
-	tmpPath := destPath + fmt.Sprintf(".tmp-%d", time.Now().UnixNano())
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return err
-	}
-
-	if _, err := f.Write(content); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return err
-	}
-
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return err
-	}
-
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-
-	if err := os.Rename(tmpPath, destPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-
-	return nil
+	return fsutil.AtomicWriteFile(destPath, content, 0644)
 }

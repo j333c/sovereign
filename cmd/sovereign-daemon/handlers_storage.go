@@ -61,7 +61,14 @@ func (s *Server) handleStorageInitialize(w http.ResponseWriter, r *http.Request)
 		if errors.Is(err, storage.ErrInvalidDevice) ||
 			errors.Is(err, storage.ErrSystemDeviceProtected) ||
 			errors.Is(err, storage.ErrDeviceInUse) {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Device", err.Error(), r.URL.Path)
+			s.logger.Warn("rejected storage device initialization", "device", req.Device, "error", err)
+			msg := "The selected drive cannot be used for storage."
+			if errors.Is(err, storage.ErrSystemDeviceProtected) {
+				msg = "This drive holds system files and cannot be formatted."
+			} else if errors.Is(err, storage.ErrDeviceInUse) {
+				msg = "This drive is currently in use. Unmount it before trying again."
+			}
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Device", msg, r.URL.Path)
 			return
 		}
 		s.logger.Error("storage initialization failed", "device", req.Device, "error", err)
@@ -91,7 +98,15 @@ func (s *Server) handleStorageNASTest(w http.ResponseWriter, r *http.Request) {
 	res, err := storageEng.TestNAS(r.Context(), req)
 	if err != nil {
 		s.logger.Warn("NAS test connection failed", "host", req.Host, "error", err)
-		s.writeProblem(w, http.StatusBadRequest, "NAS Connection Failed", err.Error(), r.URL.Path)
+		msg := "Unable to connect to the network share. Please verify the address and credentials."
+		if errors.Is(err, storage.ErrNASUnreachable) {
+			msg = "Network storage host is unreachable. Please check the address and network connection."
+		} else if errors.Is(err, storage.ErrNASAuthFailed) {
+			msg = "Sign-in to the network share failed. Please verify the username and password."
+		} else if errors.Is(err, storage.ErrInvalidNASConfig) {
+			msg = "Please provide valid network share details and try again."
+		}
+		s.writeProblem(w, http.StatusBadRequest, "NAS Connection Failed", msg, r.URL.Path)
 		return
 	}
 
@@ -119,7 +134,14 @@ func (s *Server) handleStorageNASMount(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, storage.ErrInvalidNASConfig) ||
 			errors.Is(err, storage.ErrNASAuthFailed) ||
 			errors.Is(err, storage.ErrNASUnreachable) {
-			s.writeProblem(w, http.StatusBadRequest, "NAS Configuration Error", err.Error(), r.URL.Path)
+			s.logger.Warn("NAS mount configuration error", "host", req.Host, "error", err)
+			msg := "Please check the network share settings and try again."
+			if errors.Is(err, storage.ErrNASUnreachable) {
+				msg = "Network storage host is unreachable. Please check the address and network connection."
+			} else if errors.Is(err, storage.ErrNASAuthFailed) {
+				msg = "Sign-in to the network share failed. Please verify the username and password."
+			}
+			s.writeProblem(w, http.StatusBadRequest, "NAS Configuration Error", msg, r.URL.Path)
 			return
 		}
 		s.logger.Error("NAS mount failed", "host", req.Host, "error", err)
@@ -172,7 +194,8 @@ func (s *Server) handleDropUpload(w http.ResponseWriter, r *http.Request) {
 
 	mr, err := r.MultipartReader()
 	if err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Failed to parse multipart/form-data upload: "+err.Error(), r.URL.Path)
+		s.logger.Warn("failed to parse multipart drop upload", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Unable to read the uploaded file. Please try selecting it again.", r.URL.Path)
 		return
 	}
 
@@ -195,7 +218,8 @@ func (s *Server) handleDropUpload(w http.ResponseWriter, r *http.Request) {
 				s.writeProblem(w, 499, "Upload Aborted", "Client closed connection during upload stream", r.URL.Path)
 				return
 			}
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Failed reading multipart part: "+err.Error(), r.URL.Path)
+			s.logger.Warn("failed reading multipart upload part", "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Unable to read part of the uploaded file. Please try again.", r.URL.Path)
 			return
 		}
 

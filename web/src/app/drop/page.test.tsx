@@ -2,9 +2,14 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import DropzonePage, { formatBytes, MediaCategory } from "./page";
-import { translations } from "@/lib/i18n";
-import { DropHistoryItem } from "@/lib/api/client";
+import DropzonePage, {
+  formatBytes,
+  createUploadId,
+  resolveDropUploadErrorMessage,
+  MediaCategory,
+} from "./page";
+import { translations, Language } from "@/lib/i18n";
+import { DropHistoryItem, ProblemDetailsError } from "@/lib/api/client";
 
 describe("DropzonePage Component", () => {
   it("renders DropzonePage with header, category tabs, and drop target", () => {
@@ -77,5 +82,58 @@ describe("DropzonePage Component", () => {
     assert.ok(frHtml.includes(translations.fr.storageIngestionReady), "renders French storage ingestion ready badge");
     assert.ok(frHtml.includes(translations.fr.categoryMovies), "renders French category label Films");
     assert.ok(frHtml.includes(translations.fr.destinationLibrary), "renders French destination library header");
+  });
+
+  it("generates distinct upload IDs for identical filenames queued in the same millisecond (E11-REQ-01l)", () => {
+    const origDateNow = Date.now;
+    try {
+      Date.now = () => 1700000000000;
+      const id1 = createUploadId("same-movie.mkv");
+      const id2 = createUploadId("same-movie.mkv");
+      const id3 = createUploadId("same-movie.mkv");
+      assert.notEqual(id1, id2);
+      assert.notEqual(id2, id3);
+      assert.notEqual(id1, id3);
+    } finally {
+      Date.now = origDateNow;
+    }
+  });
+
+  it("maps HTTP 422 errors to localized reason-specific copy across all locales (E11-REQ-01m)", () => {
+    const invalidMedia = new ProblemDetailsError({
+      type: "about:blank",
+      title: "Invalid Media Format",
+      status: 422,
+      detail: "Only media files are accepted. Please upload video or audio files.",
+      instance: "/api/v1/drop/upload",
+    });
+    const categoryMismatch = new ProblemDetailsError({
+      type: "about:blank",
+      title: "Category Mismatch",
+      status: 422,
+      detail: "The uploaded file format does not match the selected category.",
+      instance: "/api/v1/drop/upload",
+    });
+    const emptyFile = new ProblemDetailsError({
+      type: "about:blank",
+      title: "Empty File",
+      status: 422,
+      detail: "The uploaded file is empty.",
+      instance: "/api/v1/drop/upload",
+    });
+
+    for (const lang of ["en", "de", "es", "fr"] as Language[]) {
+      const t = translations[lang];
+      const msgInvalid = resolveDropUploadErrorMessage(invalidMedia, t);
+      const msgMismatch = resolveDropUploadErrorMessage(categoryMismatch, t);
+      const msgEmpty = resolveDropUploadErrorMessage(emptyFile, t);
+
+      assert.equal(msgInvalid, t.onlyMediaAccepted, `${lang}: invalid media message`);
+      assert.equal(msgMismatch, t.dropErrorCategoryMismatch, `${lang}: category mismatch message`);
+      assert.equal(msgEmpty, t.dropErrorEmptyFile, `${lang}: empty file message`);
+      assert.notEqual(msgInvalid, msgMismatch, `${lang}: distinct invalid vs mismatch`);
+      assert.notEqual(msgInvalid, msgEmpty, `${lang}: distinct invalid vs empty`);
+      assert.notEqual(msgMismatch, msgEmpty, `${lang}: distinct mismatch vs empty`);
+    }
   });
 });

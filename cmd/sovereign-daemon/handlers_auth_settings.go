@@ -62,7 +62,14 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, auth.ErrPasswordTooShort) || errors.Is(err, auth.ErrInvalidEmail) {
-			s.writeProblem(w, http.StatusBadRequest, "Validation Error", err.Error(), r.URL.Path)
+			s.logger.Warn("setup validation error", "error", err)
+			msg := "Please check your email address and password and try again."
+			if errors.Is(err, auth.ErrPasswordTooShort) {
+				msg = "Please choose a longer password and try again."
+			} else if errors.Is(err, auth.ErrInvalidEmail) {
+				msg = "Please enter a valid email address."
+			}
+			s.writeProblem(w, http.StatusBadRequest, "Validation Error", msg, r.URL.Path)
 			return
 		}
 		s.logger.Error("setup completion failed", "error", err)
@@ -152,8 +159,21 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var nfdToNFCReplacer = strings.NewReplacer(
+	"a\u0308", "ä",
+	"e\u0301", "é",
+	"o\u0308", "ö",
+	"u\u0308", "ü",
+	"c\u0327", "ç",
+)
+
+func normalizeConfirmationToken(token string) string {
+	lowered := strings.TrimSpace(strings.ToLower(token))
+	return nfdToNFCReplacer.Replace(lowered)
+}
+
 func isValidPreviewConfirmationToken(token string) bool {
-	normalized := strings.TrimSpace(strings.ToLower(token))
+	normalized := normalizeConfirmationToken(token)
 	switch normalized {
 	case "preview", "vorschau", "preliminar", "vista previa", "aperçu", "apercu":
 		return true
@@ -242,10 +262,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 
 		if newChannel == supervisor.ChannelPreview {
 			confirmation := payload["confirmation"]
-			if confirmation == "" {
+			if strings.TrimSpace(confirmation) == "" {
 				confirmation = r.Header.Get("X-Confirmation-Token")
 			}
-			if confirmation == "" {
+			if strings.TrimSpace(confirmation) == "" {
 				confirmation = r.URL.Query().Get("confirmation")
 			}
 			if !isValidPreviewConfirmationToken(confirmation) {

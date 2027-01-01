@@ -9,6 +9,8 @@ export interface StorageSettingsTabProps {
   t: DashboardTranslations;
   disks: DiskInfo[];
   storageStatus: StorageStatusResponse | null;
+  nasProtocol?: "smb" | "nfs";
+  setNasProtocol?: (val: "smb" | "nfs") => void;
   nasHost: string;
   setNasHost: (val: string) => void;
   nasShare: string;
@@ -29,6 +31,8 @@ export function StorageSettingsTab({
   t,
   disks,
   storageStatus,
+  nasProtocol = "smb",
+  setNasProtocol,
   nasHost,
   setNasHost,
   nasShare,
@@ -130,6 +134,21 @@ export function StorageSettingsTab({
         <p className="mt-1 text-xs text-[#64748B]">{t.nasConfigDesc}</p>
 
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div className="sm:col-span-2">
+            <label htmlFor="nas-protocol" className="block font-medium text-[#334155] mb-1">
+              {t.nasProtocolLabel}
+            </label>
+            <select
+              id="nas-protocol"
+              value={nasProtocol}
+              onChange={(e) => setNasProtocol?.(e.target.value === "nfs" ? "nfs" : "smb")}
+              className="w-full sm:w-56 min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              data-testid="nas-protocol-select"
+            >
+              <option value="smb">{t.nasProtocolSMB}</option>
+              <option value="nfs">{t.nasProtocolNFS}</option>
+            </select>
+          </div>
           <div>
             <label htmlFor="nas-host" className="block font-medium text-[#334155] mb-1">
               {t.nasHostLabel}

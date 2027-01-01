@@ -108,7 +108,7 @@ func (s *Server) handleGetIMAPConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to get imap config", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to retrieve IMAP configuration: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to retrieve mailbox settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -152,7 +152,8 @@ func (s *Server) handleSaveIMAPConfig(w http.ResponseWriter, r *http.Request) {
 
 	var req IMAPConfigSaveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Request body must be valid JSON: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid imap config json payload", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -222,7 +223,7 @@ func (s *Server) handleSaveIMAPConfig(w http.ResponseWriter, r *http.Request) {
 
 	if err := imapStore.Save(r.Context(), configToSave); err != nil {
 		s.logger.Error("failed to save imap config", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to save IMAP configuration: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to save mailbox settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -259,7 +260,8 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 
 	var req IMAPTestRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Request body must be valid JSON: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid imap config json payload", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -386,7 +388,8 @@ func (s *Server) handleGetDeadlines(w http.ResponseWriter, r *http.Request) {
 
 	deadlines, err := s.deadlineStore.List(r.Context(), status, withinDays, time.Now())
 	if err != nil {
-		s.writeProblem(w, http.StatusInternalServerError, "Query Failed", fmt.Sprintf("Failed to list deadlines: %v", err), r.URL.Path)
+		s.logger.Error("failed to list document deadlines", "status", status, "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Query Failed", "Unable to load upcoming deadlines right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -416,7 +419,8 @@ func (s *Server) handleDismissDeadline(w http.ResponseWriter, r *http.Request) {
 			s.writeProblem(w, http.StatusNotFound, "Not Found", fmt.Sprintf("Deadline with ID %q was not found", id), r.URL.Path)
 			return
 		}
-		s.writeProblem(w, http.StatusInternalServerError, "Dismissal Failed", fmt.Sprintf("Failed to dismiss deadline: %v", err), r.URL.Path)
+		s.logger.Error("failed to dismiss document deadline", "id", id, "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Dismissal Failed", "Unable to dismiss this deadline right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -451,7 +455,8 @@ func (s *Server) handleScanDeadlines(w http.ResponseWriter, r *http.Request) {
 		bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 		if err == nil && len(strings.TrimSpace(string(bodyBytes))) > 0 {
 			if err := json.Unmarshal(bodyBytes, &req); err != nil {
-				s.writeProblem(w, http.StatusBadRequest, "Invalid Request", fmt.Sprintf("Failed to decode scan request: %v", err), r.URL.Path)
+				s.logger.Warn("failed to decode deadline scan request", "error", err)
+				s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "The scan request could not be parsed as valid JSON.", r.URL.Path)
 				return
 			}
 		}
@@ -471,7 +476,8 @@ func (s *Server) handleScanDeadlines(w http.ResponseWriter, r *http.Request) {
 		}
 		results, err := s.obligationScanner.ScanDocumentText(r.Context(), docID, title, req.Text, req.Force)
 		if err != nil {
-			s.writeProblem(w, http.StatusInternalServerError, "Scan Failed", fmt.Sprintf("Document text scan failed: %v", err), r.URL.Path)
+			s.logger.Error("document text deadline scan failed", "document_id", docID, "error", err)
+			s.writeProblem(w, http.StatusInternalServerError, "Scan Failed", "Unable to scan this document right now. Please try again in a moment.", r.URL.Path)
 			return
 		}
 		found = append(found, results...)

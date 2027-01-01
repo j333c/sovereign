@@ -15,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"sovereign/internal/optical"
 	"sovereign/internal/supervisor"
 )
 
@@ -35,12 +34,12 @@ func TestSSE_Endurance(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
 	})
-	mockOptical := optical.NewMockOpticalDriver()
+	mockOptical := newMockOpticalDriver()
 
 	// High-frequency telemetry interval (50ms) to thoroughly exercise buffer flushing and memory hygiene
 	telemetryInterval := 50 * time.Millisecond

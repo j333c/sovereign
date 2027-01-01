@@ -3,16 +3,15 @@ package optical
 import (
 	"bufio"
 	"bytes"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
+
+	"sovereign/internal/fsutil"
 )
 
 var (
@@ -164,41 +163,7 @@ func (m *KEYDBManager) SaveKeys(content []byte) (int, error) {
 		return 0, err
 	}
 
-	dir := filepath.Dir(m.path)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return 0, fmt.Errorf("failed to create keys directory: %w", err)
-	}
-
-	// Generate random suffix for atomic temp file
-	randBytes := make([]byte, 8)
-	_, _ = rand.Read(randBytes)
-	tempPath := fmt.Sprintf("%s.tmp.%s", m.path, hex.EncodeToString(randBytes))
-
-	tmpFile, err := os.OpenFile(tempPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return 0, fmt.Errorf("failed to create temp key file: %w", err)
-	}
-
-	if _, err := tmpFile.Write(content); err != nil {
-		_ = tmpFile.Close()
-		_ = os.Remove(tempPath)
-		return 0, fmt.Errorf("failed to write temp key file: %w", err)
-	}
-
-	if err := tmpFile.Sync(); err != nil {
-		_ = tmpFile.Close()
-		_ = os.Remove(tempPath)
-		return 0, fmt.Errorf("failed to fsync temp key file: %w", err)
-	}
-
-	if err := tmpFile.Close(); err != nil {
-		_ = os.Remove(tempPath)
-		return 0, fmt.Errorf("failed to close temp key file: %w", err)
-	}
-
-	// Atomic rename to final path
-	if err := os.Rename(tempPath, m.path); err != nil {
-		_ = os.Remove(tempPath)
+	if err := fsutil.AtomicWriteFile(m.path, content, 0644); err != nil {
 		return 0, fmt.Errorf("failed to atomically replace KEYDB.cfg: %w", err)
 	}
 

@@ -20,6 +20,8 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 COMPOSE_FILE="$REPO_ROOT/docker-compose.yml"
 SUPERVISOR_DIR="$REPO_ROOT/internal/supervisor"
+DOCKERFILES=()
+DOCKERFILES_CUSTOM=false
 CHECK_UPSTREAM=false
 CREATE_PR=false
 TARGET_BRANCH=""
@@ -73,6 +75,7 @@ Usage:
 Options:
   -c, --compose <path>        Path to docker-compose.yml (default: docker-compose.yml)
   -s, --supervisor <path>     Path to internal/supervisor directory (default: internal/supervisor)
+  -d, --dockerfile <path>     Path to Dockerfile to audit (repeatable; default: Dockerfile.daemon, web/Dockerfile)
   -u, --check-upstream        Query upstream registries (Docker Hub, GHCR) for newer releases
   -p, --pr                    Prepare update branch/PR for detected upstream releases
   -b, --target-branch <name>  Target release branch for PR (e.g. release/v1.0 or main)
@@ -101,6 +104,16 @@ while [ $# -gt 0 ]; do
     -s|--supervisor)
       if [ -n "${2:-}" ]; then
         SUPERVISOR_DIR="$2"
+        shift 2
+      else
+        log_error "Option '$1' requires an argument."
+        exit 1
+      fi
+      ;;
+    -d|--dockerfile)
+      if [ -n "${2:-}" ]; then
+        DOCKERFILES+=("$2")
+        DOCKERFILES_CUSTOM=true
         shift 2
       else
         log_error "Option '$1' requires an argument."
@@ -144,6 +157,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 
+if [ "$DOCKERFILES_CUSTOM" = false ]; then
+  DOCKERFILES=("$REPO_ROOT/Dockerfile.daemon" "$REPO_ROOT/web/Dockerfile")
+fi
+
 # Audit tracking
 ERRORS=0
 WARNINGS=0
@@ -158,10 +175,17 @@ validate_image_pin() {
 
   TOTAL_CHECKED=$((TOTAL_CHECKED + 1))
 
-  # Extract repository and tag
-  local tag="${image_ref##*:}"
-  if [ "$tag" = "$image_ref" ]; then
+  # Extract tag from the final path segment so registry ports (e.g. localhost:5000/app)
+  # are not mistaken for tags.
+  local last_segment="${image_ref##*/}"
+  if [[ "$last_segment" != *:* ]]; then
     log_error "[$service_name] Image '$image_ref' in $source_file has NO tag specified (implicit :latest prohibited)."
+    ERRORS=$((ERRORS + 1))
+    return 1
+  fi
+  local tag="${last_segment##*:}"
+  if [ -z "$tag" ]; then
+    log_error "[$service_name] Image '$image_ref' in $source_file has an empty tag (implicit :latest prohibited)."
     ERRORS=$((ERRORS + 1))
     return 1
   fi
@@ -216,7 +240,7 @@ validate_image_pin() {
       fi
       ;;
     *)
-      # Generic spoke: require SemVer or explicit build tag
+      # Generic spoke or compose service: require SemVer or explicit build tag
       if [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]] || [[ "$tag" =~ ^(server-)?b[0-9]{4,}$ ]]; then
         log_ok "[$service_name] Pinned: $image_ref"
         return 0
@@ -231,31 +255,121 @@ validate_image_pin() {
 
 log_info "Auditing container image tags for strict version pinning..."
 
-# 1. Audit docker-compose.yml
+# 1. Audit every image: entry in docker-compose.yml
 if [ -f "$COMPOSE_FILE" ]; then
   log_info "Checking compose manifest: $COMPOSE_FILE"
 
-  # Find caddy image
-  CADDY_IMG="$(grep -E '^\s*image:\s*caddy:' "$COMPOSE_FILE" | head -n1 | sed -E 's/^\s*image:\s*//' | tr -d ' "' || true)"
-  if [ -n "$CADDY_IMG" ]; then
-    validate_image_pin "caddy" "$CADDY_IMG" "$COMPOSE_FILE"
-  fi
+  in_services=false
+  svc_indent=""
+  current_service=""
+  while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+    line="${raw_line%%#*}"
+    [[ "$line" =~ ^[[:space:]]*$ ]] && continue
 
-  # Check all image: lines in docker-compose.yml for floating :latest
-  while IFS= read -r line; do
-    if [ -n "$line" ]; then
-      img="$(echo "$line" | sed -E 's/^\s*image:\s*//' | tr -d ' "')"
-      if [[ "$img" =~ :latest$ ]]; then
-        log_error "Found floating :latest tag in compose file ($COMPOSE_FILE): $img"
-        ERRORS=$((ERRORS + 1))
+    if [[ "$line" =~ ^services:[[:space:]]*$ ]]; then
+      in_services=true
+      svc_indent=""
+      current_service=""
+      continue
+    fi
+
+    if [ "$in_services" = true ]; then
+      if [[ "$line" =~ ^[^[:space:]] ]]; then
+        in_services=false
+        current_service=""
+        continue
+      fi
+
+      if [[ "$line" =~ ^([[:space:]]+)([A-Za-z0-9_.-]+):[[:space:]]*$ ]]; then
+        indent="${BASH_REMATCH[1]}"
+        key="${BASH_REMATCH[2]}"
+        if [ -z "$svc_indent" ] || [ "${#indent}" -eq "${#svc_indent}" ]; then
+          svc_indent="$indent"
+          current_service="$key"
+          continue
+        fi
+      fi
+
+      if [[ "$line" =~ ^[[:space:]]+image:[[:space:]]*(.+)$ ]]; then
+        img="${BASH_REMATCH[1]}"
+        img="$(printf '%s' "$img" | sed -E "s/^[[:space:]]+//; s/[[:space:]]+$//; s/^\"//; s/\"$//; s/^'//; s/'$//")"
+        svc_label="${current_service:-compose}"
+        validate_image_pin "$svc_label" "$img" "$COMPOSE_FILE" || true
       fi
     fi
-  done < <(grep -E '^\s*image:\s*' "$COMPOSE_FILE" || true)
+  done < "$COMPOSE_FILE"
 else
   log_warn "Compose file not found at $COMPOSE_FILE (skipping)"
 fi
 
-# 2. Audit Go supervisor source files
+# 2. Audit Dockerfile FROM base images
+for dockerfile in "${DOCKERFILES[@]}"; do
+  if [ ! -f "$dockerfile" ]; then
+    if [ "$DOCKERFILES_CUSTOM" = true ]; then
+      log_error "Dockerfile not found at $dockerfile"
+      ERRORS=$((ERRORS + 1))
+    else
+      log_warn "Dockerfile not found at $dockerfile (skipping)"
+    fi
+    continue
+  fi
+
+  log_info "Checking Dockerfile base images: $dockerfile"
+  known_stages="|"
+  while IFS= read -r raw_line || [ -n "$raw_line" ]; do
+    line="${raw_line%%#*}"
+    [[ "$line" =~ ^[[:space:]]*$ ]] && continue
+    if [[ "$line" =~ ^[[:space:]]*[Ff][Rr][Oo][Mm][[:space:]]+(.+)$ ]]; then
+      rest="${BASH_REMATCH[1]}"
+      # Parse tokens, skipping --flag=value options
+      image_ref=""
+      stage_name=""
+      read -r -a tokens <<< "$rest"
+      idx=0
+      while [ "$idx" -lt "${#tokens[@]}" ]; do
+        tok="${tokens[$idx]}"
+        if [ -z "$image_ref" ] && [[ "$tok" == --* ]]; then
+          idx=$((idx + 1))
+          continue
+        fi
+        if [ -z "$image_ref" ]; then
+          image_ref="$tok"
+        elif [[ "$tok" =~ ^[Aa][Ss]$ ]] && [ $((idx + 1)) -lt "${#tokens[@]}" ]; then
+          stage_name="${tokens[$((idx + 1))]}"
+          break
+        fi
+        idx=$((idx + 1))
+      done
+
+      if [ -z "$image_ref" ]; then
+        continue
+      fi
+
+      # Skip scratch and internal references to prior stages defined in this Dockerfile
+      lower_img="$(printf '%s' "$image_ref" | tr '[:upper:]' '[:lower:]')"
+      if [ "$lower_img" = "scratch" ] || [[ "$known_stages" == *"|${lower_img}|"* ]]; then
+        if [ -n "$stage_name" ]; then
+          lower_stage="$(printf '%s' "$stage_name" | tr '[:upper:]' '[:lower:]')"
+          known_stages="${known_stages}${lower_stage}|"
+        fi
+        continue
+      fi
+
+      df_label="$(basename "$(dirname "$dockerfile")")/$(basename "$dockerfile")"
+      if [ "$(dirname "$dockerfile")" = "$REPO_ROOT" ] || [ "$(dirname "$dockerfile")" = "." ]; then
+        df_label="$(basename "$dockerfile")"
+      fi
+      validate_image_pin "$df_label" "$image_ref" "$dockerfile" || true
+
+      if [ -n "$stage_name" ]; then
+        lower_stage="$(printf '%s' "$stage_name" | tr '[:upper:]' '[:lower:]')"
+        known_stages="${known_stages}${lower_stage}|"
+      fi
+    fi
+  done < "$dockerfile"
+done
+
+# 3. Audit Go supervisor source files
 if [ -d "$SUPERVISOR_DIR" ]; then
   log_info "Checking Go supervisor constants in: $SUPERVISOR_DIR"
 
@@ -267,30 +381,30 @@ if [ -d "$SUPERVISOR_DIR" ]; then
     AUDIO_IMG="$(grep -E 'ImageAudiobookshelf\s*=\s*' "$SUPERVISOR_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
     PAPERLESS_IMG="$(grep -E 'ImagePaperless\s*=\s*' "$SUPERVISOR_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
 
-    [ -n "$JELLYFIN_IMG" ] && validate_image_pin "jellyfin" "$JELLYFIN_IMG" "$SUPERVISOR_GO"
-    [ -n "$NAVIDROME_IMG" ] && validate_image_pin "navidrome" "$NAVIDROME_IMG" "$SUPERVISOR_GO"
-    [ -n "$AUDIO_IMG" ] && validate_image_pin "audiobookshelf" "$AUDIO_IMG" "$SUPERVISOR_GO"
-    [ -n "$PAPERLESS_IMG" ] && validate_image_pin "paperless" "$PAPERLESS_IMG" "$SUPERVISOR_GO"
+    [ -n "$JELLYFIN_IMG" ] && { validate_image_pin "jellyfin" "$JELLYFIN_IMG" "$SUPERVISOR_GO" || true; }
+    [ -n "$NAVIDROME_IMG" ] && { validate_image_pin "navidrome" "$NAVIDROME_IMG" "$SUPERVISOR_GO" || true; }
+    [ -n "$AUDIO_IMG" ] && { validate_image_pin "audiobookshelf" "$AUDIO_IMG" "$SUPERVISOR_GO" || true; }
+    [ -n "$PAPERLESS_IMG" ] && { validate_image_pin "paperless" "$PAPERLESS_IMG" "$SUPERVISOR_GO" || true; }
   fi
 
   # Scan openwebui.go
   OPENWEBUI_GO="$SUPERVISOR_DIR/openwebui.go"
   if [ -f "$OPENWEBUI_GO" ]; then
     OPENWEBUI_IMG="$(grep -E 'ImageOpenWebUI\s*=\s*' "$OPENWEBUI_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
-    [ -n "$OPENWEBUI_IMG" ] && validate_image_pin "openwebui" "$OPENWEBUI_IMG" "$OPENWEBUI_GO"
+    [ -n "$OPENWEBUI_IMG" ] && { validate_image_pin "openwebui" "$OPENWEBUI_IMG" "$OPENWEBUI_GO" || true; }
   fi
 
   # Scan llama.go
   LLAMA_GO="$SUPERVISOR_DIR/llama.go"
   if [ -f "$LLAMA_GO" ]; then
     LLAMA_IMG="$(grep -E 'ImageLlama\s*=\s*' "$LLAMA_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
-    [ -n "$LLAMA_IMG" ] && validate_image_pin "llama" "$LLAMA_IMG" "$LLAMA_GO"
+    [ -n "$LLAMA_IMG" ] && { validate_image_pin "llama" "$LLAMA_IMG" "$LLAMA_GO" || true; }
   fi
 else
   log_warn "Supervisor directory not found at $SUPERVISOR_DIR (skipping)"
 fi
 
-# 3. Optional upstream checking
+# 4. Optional upstream checking
 if [ "$CHECK_UPSTREAM" = true ]; then
   log_info "Checking upstream OCI registries for newer releases..."
 

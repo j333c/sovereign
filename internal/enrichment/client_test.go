@@ -57,6 +57,7 @@ func TestHTTPMetadataClient_FetchMovieMetadata(t *testing.T) {
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "test-key",
 		TMDbBaseURL: tmdbServer.URL,
+		HTTPClient:  tmdbServer.Client(),
 	})
 
 	meta, err := client.FetchMovieMetadata(context.Background(), "Inception", 2010)
@@ -90,6 +91,7 @@ func TestHTTPMetadataClient_FetchMovieMetadata(t *testing.T) {
 	emptyClient := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "test-key",
 		TMDbBaseURL: emptyServer.URL,
+		HTTPClient:  emptyServer.Client(),
 	})
 
 	_, err = emptyClient.FetchMovieMetadata(context.Background(), "Nonexistent Movie", 0)
@@ -127,6 +129,7 @@ func TestHTTPMetadataClient_FetchTVMetadata(t *testing.T) {
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "test-key",
 		TMDbBaseURL: tmdbServer.URL,
+		HTTPClient:  tmdbServer.Client(),
 	})
 
 	tvMeta, err := client.FetchTVMetadata(context.Background(), "Stranger Things", 1)
@@ -189,8 +192,10 @@ func TestHTTPMetadataClient_FetchMusicMetadata(t *testing.T) {
 	defer mbServer.Close()
 
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
-		MusicBrainzBaseURL: mbServer.URL,
-		CoverArtBaseURL:    "http://coverart.test",
+		MusicBrainzBaseURL:           mbServer.URL,
+		CoverArtBaseURL:              "http://coverart.test",
+		HTTPClient:                   mbServer.Client(),
+		ExternalMusicMetadataEnabled: true,
 	})
 
 	meta, err := client.FetchMusicMetadata(context.Background(), "Dark Side of the Moon", "")
@@ -231,7 +236,9 @@ func TestHTTPMetadataClient_MusicBrainzRateLimitContextCancel(t *testing.T) {
 	defer mbServer.Close()
 
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
-		MusicBrainzBaseURL: mbServer.URL,
+		MusicBrainzBaseURL:           mbServer.URL,
+		HTTPClient:                   mbServer.Client(),
+		ExternalMusicMetadataEnabled: true,
 	})
 
 	// First request succeeds and sets lastMBReq
@@ -283,6 +290,7 @@ func TestClient_RateLimit_Backoff(t *testing.T) {
 		client := NewHTTPMetadataClient(HTTPMetadataConfig{
 			TMDbAPIKey:  "test-api-key",
 			TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		})
 
 		// Use short backoff delays for testing
@@ -329,6 +337,7 @@ func TestClient_RateLimit_Backoff(t *testing.T) {
 		client := NewHTTPMetadataClient(HTTPMetadataConfig{
 			TMDbAPIKey:  "test-api-key",
 			TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		})
 
 		client.SetBackoff(BackoffConfig{
@@ -390,6 +399,7 @@ func TestClient_RateLimit_Backoff(t *testing.T) {
 		client := NewHTTPMetadataClient(HTTPMetadataConfig{
 			TMDbAPIKey:  "test-api-key",
 			TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		})
 
 		client.SetBackoff(BackoffConfig{
@@ -511,6 +521,7 @@ func TestHTTPMetadataClient_RetryTelemetry_MetricsAndLogging(t *testing.T) {
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "secret-tmdb-key-12345",
 		TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		Logger:      testLogger,
 		Backoff: &BackoffConfig{
 			BaseDelay:  2 * time.Millisecond,
@@ -619,6 +630,7 @@ func TestHTTPMetadataClient_NetworkRetryTelemetry(t *testing.T) {
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "tmdb-key",
 		TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		Logger:      testLogger,
 		Backoff: &BackoffConfig{
 			BaseDelay:  2 * time.Millisecond,
@@ -669,6 +681,7 @@ func TestHTTPMetadataClient_SensitiveURLRedactionInNetworkErrorLogs(t *testing.T
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "super-secret-tmdb-token-9999",
 		TMDbBaseURL: "http://127.0.0.1:54321", // unreachable port
+		HTTPClient:  &http.Client{Timeout: 2 * time.Second},
 		Logger:      testLogger,
 		Backoff: &BackoffConfig{
 			BaseDelay:  1 * time.Millisecond,
@@ -701,6 +714,7 @@ func TestHTTPMetadataClient_ContextCancellationDuringBackoff(t *testing.T) {
 	client := NewHTTPMetadataClient(HTTPMetadataConfig{
 		TMDbAPIKey:  "test-key",
 		TMDbBaseURL: server.URL,
+		HTTPClient:  server.Client(),
 		Backoff: &BackoffConfig{
 			BaseDelay:  500 * time.Millisecond, // long delay
 			Factor:     2,

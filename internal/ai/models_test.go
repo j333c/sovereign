@@ -126,11 +126,11 @@ func TestModelManager_ListModelsAndActiveModel(t *testing.T) {
 			if !m.IsActive {
 				t.Errorf("expected model-a to be active")
 			}
-			if m.VRAMUsageBytes <= 0 {
-				t.Errorf("expected positive VRAM usage on active GPU model, got %d", m.VRAMUsageBytes)
+			if m.VRAMUsageBytes != 0 {
+				t.Errorf("expected zero-state unmeasured VRAM usage on active GPU model, got %d", m.VRAMUsageBytes)
 			}
-			if m.TokensPerSec <= 0 {
-				t.Errorf("expected positive TokensPerSec benchmark, got %f", m.TokensPerSec)
+			if m.TokensPerSec != 0 {
+				t.Errorf("expected zero-state unmeasured TokensPerSec, got %f", m.TokensPerSec)
 			}
 			if !m.FlashAttention {
 				t.Errorf("expected FlashAttention to be true")
@@ -575,6 +575,35 @@ func TestModelManager_SettingsTuningAndArbitratorSync(t *testing.T) {
 	arbStatus := arb.Status()
 	if arbStatus.IdleTimeoutSeconds != 600 {
 		t.Errorf("expected arbitrator idle timeout 600, got %d", arbStatus.IdleTimeoutSeconds)
+	}
+
+	// Default preset is balanced
+	if settings.Preset != "balanced" {
+		t.Errorf("expected default preset 'balanced', got %q", settings.Preset)
+	}
+
+	// Persist and reload preset selection
+	creative := "creative"
+	updatedPreset, err := mgr.UpdateSettings(ctx, AISettingsUpdate{Preset: &creative})
+	if err != nil {
+		t.Fatalf("UpdateSettings(preset=creative) failed: %v", err)
+	}
+	if updatedPreset.Preset != "creative" {
+		t.Errorf("expected updated preset 'creative', got %q", updatedPreset.Preset)
+	}
+
+	reloaded, err := mgr.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings reload failed: %v", err)
+	}
+	if reloaded.Preset != "creative" {
+		t.Errorf("expected reloaded preset 'creative', got %q", reloaded.Preset)
+	}
+
+	// Unknown preset rejected
+	bogus := "nonexistent"
+	if _, err := mgr.UpdateSettings(ctx, AISettingsUpdate{Preset: &bogus}); err == nil {
+		t.Errorf("expected error for unknown preset")
 	}
 }
 

@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sovereign/internal/netutil"
 )
 
 // AIModelDownloadRequest specifies parameters to initiate a model download.
@@ -93,6 +95,9 @@ func (m *ModelManager) StartDownload(ctx context.Context, req AIModelDownloadReq
 
 	// 1. Pre-flight storage space probe via HTTP HEAD / Range GET
 	contentLength, err := m.probeContentLength(ctx, req.URL)
+	if err != nil && errors.Is(err, netutil.ErrSSRFBlocked) {
+		return nil, err
+	}
 	if err == nil && contentLength > 0 {
 		if err := CheckModelStorageSpaceWithFunc(modelsDir, contentLength, diskFreeFn); err != nil {
 			return nil, err
@@ -128,12 +133,19 @@ func (m *ModelManager) StartDownload(ctx context.Context, req AIModelDownloadReq
 	return &initialProgress, nil
 }
 
+func (m *ModelManager) getHTTPClient() *http.Client {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.httpClient
+}
+
 func (m *ModelManager) probeContentLength(ctx context.Context, rawURL string) (int64, error) {
+	httpClient := m.getHTTPClient()
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
 	if err != nil {
 		return 0, err
 	}
-	resp, err := m.httpClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return 0, err
 	}
@@ -149,7 +161,7 @@ func (m *ModelManager) probeContentLength(ctx context.Context, rawURL string) (i
 		return 0, err
 	}
 	rangeReq.Header.Set("Range", "bytes=0-0")
-	rangeResp, err := m.httpClient.Do(rangeReq)
+	rangeResp, err := httpClient.Do(rangeReq)
 	if err != nil {
 		return 0, err
 	}
@@ -200,7 +212,7 @@ func (m *ModelManager) runDownloadWorker(ctx context.Context, job *downloadJob) 
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", startOffset))
 	}
 
-	resp, err := m.httpClient.Do(req)
+	resp, err := m.getHTTPClient().Do(req)
 	if err != nil {
 		job.mu.Lock()
 		if errors.Is(ctx.Err(), context.Canceled) {

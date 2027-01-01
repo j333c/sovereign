@@ -76,7 +76,7 @@ func (s *Server) handleGetService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to get service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to get service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to retrieve status for this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -106,11 +106,12 @@ func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, supervisor.ErrPullFailed) {
-			s.writeProblem(w, http.StatusBadGateway, "Image Pull Failed", fmt.Sprintf("Failed to pull OCI image for '%s': %v", id, err), r.URL.Path)
+			s.logger.Error("failed to pull OCI image for service", "service", id, "error", err)
+			s.writeProblem(w, http.StatusBadGateway, "Image Pull Failed", "Unable to download the service image right now. Please check your internet connection and try again.", r.URL.Path)
 			return
 		}
 		s.logger.Error("failed to activate service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to activate service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to activate this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -142,7 +143,7 @@ func (s *Server) handleDeactivateService(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		s.logger.Error("failed to deactivate service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to deactivate service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to deactivate this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -174,11 +175,12 @@ func (s *Server) handleRestartService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, supervisor.ErrInactiveService) || strings.Contains(err.Error(), "cannot restart inactive service") {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", err.Error(), r.URL.Path)
+			s.logger.Warn("attempted to restart inactive service", "service", id, "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "This service is not currently running and cannot be restarted.", r.URL.Path)
 			return
 		}
 		s.logger.Error("failed to restart service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to restart service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to restart this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -210,7 +212,8 @@ func (s *Server) handleRefreshService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, supervisor.ErrInvalidOperation) {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Operation", err.Error(), r.URL.Path)
+			s.logger.Warn("invalid service refresh operation", "service", id, "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Operation", "Library refresh is not supported for this service.", r.URL.Path)
 			return
 		}
 		if errors.Is(err, supervisor.ErrServiceInactive) || errors.Is(err, supervisor.ErrInactiveService) {
@@ -218,7 +221,7 @@ func (s *Server) handleRefreshService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to refresh service library", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Refresh Failed", fmt.Sprintf("Failed to refresh service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Refresh Failed", "Unable to refresh this service library right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -271,7 +274,7 @@ func (s *Server) handleUpgradeService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to upgrade service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to upgrade service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to upgrade this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -325,7 +328,7 @@ func (s *Server) handleRollbackService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to rollback service", "service", id, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to rollback service '%s': %v", id, err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to roll back this service right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 

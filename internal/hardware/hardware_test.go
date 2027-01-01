@@ -24,8 +24,8 @@ func TestSystemCollector_CollectSnapshot(t *testing.T) {
 		t.Error("expected non-zero memory total bytes")
 	}
 
-	if snapshot.TemperatureCelsius <= 0 {
-		t.Errorf("expected positive temperature, got %f", snapshot.TemperatureCelsius)
+	if snapshot.TemperatureCelsius < 0 {
+		t.Errorf("expected non-negative temperature, got %f", snapshot.TemperatureCelsius)
 	}
 }
 

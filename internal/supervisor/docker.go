@@ -265,6 +265,7 @@ func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) e
 		"PortBindings":      portBindings,
 		"RestartPolicy":     map[string]string{"Name": "unless-stopped"},
 		"NetworkMode":       primaryNet,
+		"SecurityOpt":       []string{"no-new-privileges:true"},
 	}
 
 	if len(spec.Devices) > 0 {

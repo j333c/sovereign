@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { HomeScreen, checkBootAndSetup, mapServiceStatus } from "./page";
+import { HomeScreen, checkBootAndSetup, mapServiceStatus, applyServiceHealthUpdate } from "./page";
+import { BACKEND_SERVICE_MAP } from "../lib/service-status";
 import { SovereignApiClient, TelemetryUpdate } from "../lib/api/client";
 import { AppHeader } from "../components/AppHeader";
 
@@ -1485,6 +1486,35 @@ describe("Central Admin Dashboard Integration & i18n", () => {
     });
     const successToast = findByTestId(toastTree, "rollback-success-toast");
     assert.ok(successToast, "Rollback success toast must be rendered when rollbackSuccessMessage is present");
+  });
+
+  it("transitions a healthy service card to stopped on SSE health event (E11-REQ-01j)", () => {
+    const initial = {
+      video: { status: "healthy" as const, isRestarting: false },
+      ai: { status: "healthy" as const, isRestarting: false },
+    };
+
+    const next = applyServiceHealthUpdate(initial, {
+      service_id: "jellyfin",
+      status: "stopped",
+      health: "stopped",
+    });
+    assert.equal(next.video?.status, "stopped", "healthy -> stopped transition must not be dropped");
+    assert.equal(next.ai?.status, "healthy", "unrelated service card remains unchanged");
+
+    const nextLlama = applyServiceHealthUpdate(next, {
+      service_id: "llama",
+      status: "inactive",
+      health: "inactive",
+    });
+    assert.equal(nextLlama.ai?.status, "stopped", "llama inactive event transitions ai card to stopped");
+  });
+
+  it("maps AI rollback backend service ID to canonical 'llama' (E11-REQ-01a)", () => {
+    assert.equal(BACKEND_SERVICE_MAP.ai, "llama");
+    assert.equal(BACKEND_SERVICE_MAP.video, "jellyfin");
+    assert.equal(BACKEND_SERVICE_MAP.audio, "navidrome");
+    assert.equal(BACKEND_SERVICE_MAP.dms, "paperless");
   });
 });
 

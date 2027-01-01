@@ -59,7 +59,8 @@ test_file_parity() {
 test_help_flag() {
   local output
   output="$(bash "$INSTALLER" --help 2>&1)"
-  echo "$output" | grep -q "Usage: curl" && echo "$output" | grep -q -- "--dry-run"
+  echo "$output" | grep -q "Usage: curl -fsSL https://raw.githubusercontent.com/j333c/sovereign/main/install.sh | sudo bash -s -- \[OPTIONS\]" && \
+    echo "$output" | grep -q -- "--dry-run"
 }
 
 # Test 4: Unknown command-line option
@@ -237,7 +238,7 @@ test_containerized_matrix() {
     return 0
   fi
 
-  local images=("ubuntu:22.04" "debian:12-slim" "fedora:latest")
+  local images=("ubuntu:22.04" "debian:12.15-slim" "fedora:45")
   for img in "${images[@]}"; do
     local output
     output="$(docker run --rm -v "$INSTALLER:/install.sh:ro" "$img" bash /install.sh -y --dry-run 2>&1)"
@@ -363,6 +364,99 @@ PYEOF
   fi
 }
 
+# Test 17: Offline get_primary_ip falls back cleanly to 127.0.0.1
+test_offline_get_primary_ip() {
+  local mock_bin="$TEST_TMP/offline_bin"
+  mkdir -p "$mock_bin"
+  cat << 'EOF' > "$mock_bin/hostname"
+#!/usr/bin/env bash
+exit 1
+EOF
+  cat << 'EOF' > "$mock_bin/ip"
+#!/usr/bin/env bash
+exit 2
+EOF
+  chmod +x "$mock_bin/hostname" "$mock_bin/ip"
+
+  local lib_script="$TEST_TMP/installer_lib.sh"
+  grep -v '^main "\$@"$' "$INSTALLER" > "$lib_script"
+
+  local ip_out
+  ip_out="$(PATH="$mock_bin:$PATH" bash -c '
+    set -euo pipefail
+    source "$1"
+    get_primary_ip
+  ' _ "$lib_script")"
+  [ "$ip_out" = "127.0.0.1" ]
+}
+
+# Test 18: --upgrade validates persisted update_channel file
+test_upgrade_channel_file_validation() {
+  local data_dir="$TEST_TMP/upgrade_channel_data"
+  mkdir -p "$data_dir/state"
+
+  # Invalid persisted value must fail non-zero
+  echo "canary" > "$data_dir/state/update_channel"
+  set +e
+  local bad_out
+  bad_out="$(DATA_DIR="$data_dir" bash "$INSTALLER" --upgrade --dry-run 2>&1)"
+  local bad_status=$?
+  set -e
+  if [ "$bad_status" -ne 1 ] || ! echo "$bad_out" | grep -q "Invalid release channel"; then
+    echo "Expected invalid persisted channel rejection, got status=$bad_status out=$bad_out" >&2
+    return 1
+  fi
+
+  # Empty persisted value must fail non-zero
+  : > "$data_dir/state/update_channel"
+  set +e
+  local empty_out
+  empty_out="$(DATA_DIR="$data_dir" bash "$INSTALLER" --upgrade --dry-run 2>&1)"
+  local empty_status=$?
+  set -e
+  if [ "$empty_status" -ne 1 ] || ! echo "$empty_out" | grep -q "Invalid release channel"; then
+    echo "Expected empty persisted channel rejection, got status=$empty_status out=$empty_out" >&2
+    return 1
+  fi
+
+  # Valid persisted value succeeds and is honored
+  echo "preview" > "$data_dir/state/update_channel"
+  local ok_out
+  ok_out="$(DATA_DIR="$data_dir" bash "$INSTALLER" --upgrade --dry-run 2>&1)"
+  echo "$ok_out" | grep -q "Would checkout qualifying tag for channel: preview"
+}
+
+# Test 19: Dynamic systemd unit generation honors INSTALL_DIR, SYSTEMD_UNIT, and resolved docker binary
+test_dynamic_systemd_unit_paths() {
+  local custom_install="$TEST_TMP/custom-sovereign"
+  local custom_unit="$TEST_TMP/systemd/sovereign.service"
+  local mock_bin="$TEST_TMP/systemd_mock_bin"
+  mkdir -p "$custom_install" "$mock_bin"
+
+  cat << 'EOF' > "$mock_bin/docker"
+#!/usr/bin/env bash
+exit 0
+EOF
+  cat << 'EOF' > "$mock_bin/systemctl"
+#!/usr/bin/env bash
+exit 0
+EOF
+  chmod +x "$mock_bin/docker" "$mock_bin/systemctl"
+
+  local lib_script="$TEST_TMP/installer_lib_systemd.sh"
+  grep -v '^main "\$@"$' "$INSTALLER" > "$lib_script"
+
+  INSTALL_DIR="$custom_install" SYSTEMD_UNIT="$custom_unit" PATH="$mock_bin:$PATH" bash -c '
+    set -euo pipefail
+    source "$1"
+    configure_systemd
+  ' _ "$lib_script" >/dev/null
+
+  grep -qx "WorkingDirectory=${custom_install}" "$custom_unit"
+  grep -qx "ExecStart=${mock_bin}/docker compose -f ${custom_install}/docker-compose.yml up -d --remove-orphans" "$custom_unit"
+  grep -qx "ExecStop=${mock_bin}/docker compose -f ${custom_install}/docker-compose.yml down" "$custom_unit"
+}
+
 # Execute tests
 run_test "Installer bash syntax" test_syntax
 run_test "Root and scripts installer parity" test_file_parity
@@ -379,6 +473,9 @@ run_test "SELinux detection handling" test_selinux_detection
 run_test "Release channel flag validation" test_channel_flag
 run_test "Upgrade channel selection dry-run" test_upgrade_channel_dry_run
 run_test "Piped stdin (curl | bash) interactive prompt" test_piped_tty_prompt
+run_test "Offline get_primary_ip falls back to 127.0.0.1" test_offline_get_primary_ip
+run_test "Upgrade validates persisted update_channel file" test_upgrade_channel_file_validation
+run_test "Dynamic systemd unit uses custom INSTALL_DIR and docker path" test_dynamic_systemd_unit_paths
 run_test "Containerized live matrix test" test_containerized_matrix
 
 echo "---"

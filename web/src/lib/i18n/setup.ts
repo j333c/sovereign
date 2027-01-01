@@ -64,6 +64,7 @@ export const setupTranslations: Record<
     errPasswordMismatch: string;
     errInvalidEmail: string;
     errSetupFailed: string;
+    errNasMountFailed: string;
   }
 > = {
   en: {
@@ -123,6 +124,7 @@ export const setupTranslations: Record<
     errPasswordMismatch: "Passwords do not match.",
     errInvalidEmail: "Please enter a valid email address.",
     errSetupFailed: "Failed to complete setup. Please verify your settings and try again.",
+    errNasMountFailed: "Failed to mount network storage.",
   },
   de: {
     title: "Willkommen bei Sovereign",
@@ -181,6 +183,7 @@ export const setupTranslations: Record<
     errPasswordMismatch: "Die Passwörter stimmen nicht überein.",
     errInvalidEmail: "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
     errSetupFailed: "Einrichtung fehlgeschlagen. Bitte überprüfen Sie Ihre Eingaben.",
+    errNasMountFailed: "Netzwerkspeicher konnte nicht eingebunden werden.",
   },
   es: {
     title: "Bienvenido a Sovereign",
@@ -239,6 +242,7 @@ export const setupTranslations: Record<
     errPasswordMismatch: "Las contraseñas no coinciden.",
     errInvalidEmail: "Por favor introduzca un correo electrónico válido.",
     errSetupFailed: "Error al completar la configuración. Inténtelo de nuevo.",
+    errNasMountFailed: "No se pudo montar el almacenamiento de red.",
   },
   fr: {
     title: "Bienvenue sur Sovereign",
@@ -297,6 +301,7 @@ export const setupTranslations: Record<
     errPasswordMismatch: "Les mots de passe ne correspondent pas.",
     errInvalidEmail: "Veuillez saisir une adresse e-mail valide.",
     errSetupFailed: "Échec de la configuration. Veuillez vérifier vos saisies.",
+    errNasMountFailed: "Impossible de monter le stockage réseau.",
   },
 };
 

@@ -1,5 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { useLanguage } from "./hooks";
 import {
   detectBrowserLanguage,
   getInitialLanguage,
@@ -181,6 +184,56 @@ describe("i18n Language Detection, Parity & Persistence (Story 6.5)", () => {
       // 4. When browser returns unsupported, fallback to en
       navMock.languages = ["ja-JP"];
       assert.equal(getInitialLanguage(), "en");
+    } finally {
+      if (originalWindow !== undefined) {
+        (globalThis as unknown as { window: unknown }).window = originalWindow;
+      } else {
+        delete (globalThis as unknown as { window?: unknown }).window;
+      }
+      if (originalDocument !== undefined) {
+        (globalThis as unknown as { document: unknown }).document = originalDocument;
+      } else {
+        delete (globalThis as unknown as { document?: unknown }).document;
+      }
+      if (originalLocalStorage !== undefined) {
+        (globalThis as unknown as { localStorage: unknown }).localStorage = originalLocalStorage;
+      } else {
+        delete (globalThis as unknown as { localStorage?: unknown }).localStorage;
+      }
+      if (originalNavigatorDesc) {
+        Object.defineProperty(globalThis, "navigator", originalNavigatorDesc);
+      } else {
+        delete (globalThis as unknown as { navigator?: unknown }).navigator;
+      }
+    }
+  });
+
+  it("useLanguage renders deterministic 'en' on initial SSR/hydration even with non-default browser locale (E11-REQ-01k)", () => {
+    const originalWindow = (globalThis as unknown as { window?: unknown }).window;
+    const originalDocument = (globalThis as unknown as { document?: unknown }).document;
+    const originalLocalStorage = (globalThis as unknown as { localStorage?: unknown }).localStorage;
+    const originalNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+
+    function Probe() {
+      const { lang, t } = useLanguage();
+      return React.createElement("span", { "data-lang": lang }, t.backToDashboard);
+    }
+
+    try {
+      (globalThis as unknown as { window: unknown }).window = {};
+      (globalThis as unknown as { document: unknown }).document = { cookie: "sovereign_lang=fr" };
+      (globalThis as unknown as { localStorage: unknown }).localStorage = {
+        getItem: () => "de",
+      };
+      Object.defineProperty(globalThis, "navigator", {
+        value: { languages: ["es-ES"] },
+        configurable: true,
+        writable: true,
+      });
+
+      const html = renderToStaticMarkup(React.createElement(Probe));
+      assert.ok(html.includes('data-lang="en"'), "initial render must stay 'en' to match SSR HTML");
+      assert.ok(html.includes("Back to Dashboard"), "initial microcopy must match SSR HTML");
     } finally {
       if (originalWindow !== undefined) {
         (globalThis as unknown as { window: unknown }).window = originalWindow;

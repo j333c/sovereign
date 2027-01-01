@@ -202,13 +202,13 @@ func TestServer_Optical_SSE_TelemetryStream(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
 	})
 
-	mockOpticalDriver := optical.NewMockOpticalDriver()
+	mockOpticalDriver := newMockOpticalDriver()
 
 	srv, err := NewServer(Config{
 		DataDir:       dataDir,
@@ -359,13 +359,13 @@ func TestServer_Optical_SSE_ActiveRippingTelemetry(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
 	})
 
-	mockOpticalDriver := optical.NewMockOpticalDriver()
+	mockOpticalDriver := newMockOpticalDriver()
 
 	srv, err := NewServer(Config{
 		DataDir:           dataDir,
@@ -558,7 +558,7 @@ func TestServer_Enrichment_Scan_PromotesMovie_TriggersJellyfinRefresh(t *testing
 	}
 
 	// Mock metadata client
-	mockClient := enrichment.NewMockMetadataClient()
+	mockClient := newMockMetadataClient()
 	mockClient.MockMovie = &enrichment.MovieMetadata{
 		Title:       "The Matrix",
 		Year:        1999,
@@ -652,7 +652,7 @@ func TestServer_Enrichment_Scan_PromotesMusic_TriggersNavidromeRefresh(t *testin
 	}
 
 	// Mock metadata client
-	mockClient := enrichment.NewMockMetadataClient()
+	mockClient := newMockMetadataClient()
 	mockClient.MockMusic = &enrichment.MusicMetadata{
 		Artist:     "Pink Floyd",
 		Album:      "The Dark Side of the Moon",
@@ -736,7 +736,7 @@ func TestServer_Enrichment_TelemetryUpdate_MatchingMetadata(t *testing.T) {
 	fetchStarted := make(chan struct{})
 	continueFetch := make(chan struct{})
 
-	mockClient := enrichment.NewMockMetadataClient()
+	mockClient := newMockMetadataClient()
 	mockClient.MovieFunc = func(ctx context.Context, query string, year int) (*enrichment.MovieMetadata, error) {
 		close(fetchStarted)
 		<-continueFetch
@@ -787,7 +787,7 @@ func TestServer_OpticalRipper_TriggersEnrichmentScanOnComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	mockClient := enrichment.NewMockMetadataClient()
+	mockClient := newMockMetadataClient()
 	mockClient.MockMovie = &enrichment.MovieMetadata{Title: "The Matrix", Year: 1999}
 	srv.EnrichmentEngine().SetClient(mockClient)
 
