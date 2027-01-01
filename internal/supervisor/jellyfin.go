@@ -237,7 +237,8 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 	effectiveVendor := drmVendor
 
 	if nodes := discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot); len(nodes) > 0 {
-		chosen := nodes[0]
+		igpu, _ := splitIGPUAndDGPU(nodes)
+		chosen := igpu
 		driDevices = append(driDevices, fmt.Sprintf("/dev/dri/%s:/dev/dri/%s", chosen.Name, chosen.Name))
 		vaapiDev = "/dev/dri/" + chosen.Name
 		if chosen.Vendor != "" {
@@ -281,12 +282,60 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 }
 
 type drmRenderNode struct {
-	Name   string
-	Vendor string
+	Name      string
+	Vendor    string
+	PCIDepth  int
+	BootVGA   bool
+	VRAMBytes int64
 }
 
-// discoverDRMRenderNodes finds renderD* nodes from /dev/dri and /sys/class/drm (sorted by name)
-// along with their PCI vendor IDs so detection works inside containers without host /dev mounts.
+func countPCISegments(resolvedPath string) int {
+	depth := 0
+	for _, seg := range strings.Split(resolvedPath, string(filepath.Separator)) {
+		// Match PCI BDF domain:bus:slot.func (e.g. 0000:03:00.0)
+		if len(seg) == 12 && seg[4] == ':' && seg[7] == ':' && seg[10] == '.' {
+			depth++
+		}
+	}
+	return depth
+}
+
+// isMoreDiscrete reports whether candidate a is more likely a discrete GPU than b.
+// Works generically regardless of whether the dGPU is assigned renderD128 or renderD129.
+func isMoreDiscrete(a, b drmRenderNode) bool {
+	if a.PCIDepth != b.PCIDepth {
+		return a.PCIDepth > b.PCIDepth
+	}
+	if a.VRAMBytes != b.VRAMBytes {
+		return a.VRAMBytes > b.VRAMBytes
+	}
+	if a.BootVGA != b.BootVGA {
+		return !a.BootVGA && b.BootVGA
+	}
+	return a.Name > b.Name
+}
+
+// splitIGPUAndDGPU separates integrated and discrete DRM render nodes generically on any host.
+func splitIGPUAndDGPU(nodes []drmRenderNode) (igpu, dgpu drmRenderNode) {
+	if len(nodes) == 1 {
+		return nodes[0], nodes[0]
+	}
+	igpu = nodes[0]
+	dgpu = nodes[0]
+	for _, n := range nodes[1:] {
+		if isMoreDiscrete(n, dgpu) {
+			dgpu = n
+		}
+		if isMoreDiscrete(igpu, n) {
+			igpu = n
+		}
+	}
+	return igpu, dgpu
+}
+
+// discoverDRMRenderNodes finds renderD* nodes from /dev/dri and /sys/class/drm along with
+// PCI vendor, topology depth, boot_vga, and VRAM so detection works identically inside containers
+// and regardless of renderD numbering order.
 func discoverDRMRenderNodes(devRoot, sysfsRoot string) []drmRenderNode {
 	seen := make(map[string]bool)
 	if entries, err := os.ReadDir(filepath.Join(devRoot, "dri")); err == nil {
@@ -310,11 +359,24 @@ func discoverDRMRenderNodes(devRoot, sysfsRoot string) []drmRenderNode {
 	sort.Strings(names)
 	nodes := make([]drmRenderNode, 0, len(names))
 	for _, name := range names {
-		vendor := ""
-		if raw, err := os.ReadFile(filepath.Join(sysfsRoot, "class", "drm", name, "device", "vendor")); err == nil {
-			vendor = strings.ToLower(strings.TrimSpace(string(raw)))
+		devDir := filepath.Join(sysfsRoot, "class", "drm", name, "device")
+		node := drmRenderNode{Name: name}
+		if raw, err := os.ReadFile(filepath.Join(devDir, "vendor")); err == nil {
+			node.Vendor = strings.ToLower(strings.TrimSpace(string(raw)))
 		}
-		nodes = append(nodes, drmRenderNode{Name: name, Vendor: vendor})
+		if resolved, err := filepath.EvalSymlinks(devDir); err == nil {
+			node.PCIDepth = countPCISegments(resolved)
+		}
+		if raw, err := os.ReadFile(filepath.Join(devDir, "boot_vga")); err == nil {
+			node.BootVGA = strings.TrimSpace(string(raw)) == "1"
+		}
+		if raw, err := os.ReadFile(filepath.Join(devDir, "mem_info_vram_total")); err == nil {
+			var v int64
+			if _, sErr := fmt.Sscanf(strings.TrimSpace(string(raw)), "%d", &v); sErr == nil && v > 0 {
+				node.VRAMBytes = v
+			}
+		}
+		nodes = append(nodes, node)
 	}
 	return nodes
 }

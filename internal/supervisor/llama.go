@@ -208,23 +208,23 @@ func DetectLlamaHardware(opts HardwareProbeOptions) (HardwareDetectResult, bool)
 	}
 
 	// 2. Probe Vulkan / DRI character device nodes via both /dev/dri and /sys/class/drm.
-	// On dual-DRM hosts (e.g. AMD iGPU + Intel Arc dGPU), prefer the secondary discrete node.
+	// On dual-DRM hosts, select the discrete GPU generically via PCI topology / VRAM / boot_vga.
 	if nodes := discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot); len(nodes) > 0 {
-		chosen := nodes[0]
-		isHybrid := false
-		if len(nodes) > 1 {
-			chosen = nodes[len(nodes)-1]
-			isHybrid = true
-		}
-		devPath := "/dev/dri/" + chosen.Name
+		_, dgpu := splitIGPUAndDGPU(nodes)
+		isHybrid := len(nodes) > 1
+		devPath := "/dev/dri/" + dgpu.Name
 		driDevices := []string{fmt.Sprintf("%s:%s", devPath, devPath)}
 		cardPath := filepath.Join(opts.DevRoot, "dri", "card0")
 		if _, err := os.Stat(cardPath); err == nil {
 			driDevices = append(driDevices, fmt.Sprintf("%s:%s", cardPath, cardPath))
 		}
 		sort.Strings(driDevices)
+		accelType := HWAccelVAAPI
+		if strings.Contains(dgpu.Vendor, "8086") {
+			accelType = HWAccelQSV
+		}
 		return HardwareDetectResult{
-			Type:        HWAccelVAAPI,
+			Type:        accelType,
 			Devices:     driDevices,
 			VaapiDevice: devPath,
 			IsHybrid:    isHybrid,

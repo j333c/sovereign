@@ -118,3 +118,19 @@ func TestDualDRMSysfsDetectionPinsIGPUToJellyfinAndDGPUToLlama(t *testing.T) {
 		t.Fatalf("expected Llama pinned to Intel Arc dGPU renderD129 (hybrid), got %+v isGPU=%v", llamaHW, isGPU)
 	}
 }
+
+func TestSplitIGPUAndDGPU_ReversedRenderOrder(t *testing.T) {
+	// Even when the discrete GPU gets renderD128 and the iGPU gets renderD129,
+	// topology depth & boot_vga must still assign iGPU -> Jellyfin and dGPU -> Llama/transcode.
+	nodes := []drmRenderNode{
+		{Name: "renderD128", Vendor: "0x8086", PCIDepth: 4, BootVGA: false}, // dGPU behind PCIe switch
+		{Name: "renderD129", Vendor: "0x1002", PCIDepth: 2, BootVGA: true},  // APU iGPU
+	}
+	igpu, dgpu := splitIGPUAndDGPU(nodes)
+	if igpu.Name != "renderD129" {
+		t.Fatalf("expected iGPU=renderD129, got %+v", igpu)
+	}
+	if dgpu.Name != "renderD128" {
+		t.Fatalf("expected dGPU=renderD128, got %+v", dgpu)
+	}
+}

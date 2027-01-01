@@ -213,10 +213,10 @@ describe("Public Marketing Landing Website & Feature Showcase (Story 7.2)", () =
     assert.ok(frHtml.includes(escapeHtml(translations.fr.landingPrivacyTitle)), "renders French privacy title");
   });
 
-  it("verifies inbound navigation links to /landing from Guides and Hardware pages", () => {
+  it("verifies Guides points to GitHub Wiki while Hardware page retains link to /landing", () => {
     const guidesHtml = renderToStaticMarkup(<GuidesPage initialLanguage="en" />);
-    assert.ok(guidesHtml.includes('data-testid="guides-showcase-link"'), "renders showcase link on guides page");
-    assert.ok(guidesHtml.includes('href="/landing"'), "guides page link targets /landing");
+    assert.ok(!guidesHtml.includes('data-testid="guides-showcase-link"'), "showcase promo link removed from appliance guides page");
+    assert.ok(guidesHtml.includes("https://github.com/j333c/sovereign/wiki/Hardware-Tiers"), "guides links hardware docs to GitHub Wiki");
 
     const hardwareHtml = renderToStaticMarkup(<HardwarePage initialLanguage="en" />);
     assert.ok(hardwareHtml.includes('data-testid="hardware-showcase-link"'), "renders showcase link on hardware page");

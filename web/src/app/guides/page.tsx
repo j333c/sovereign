@@ -99,15 +99,6 @@ export default function GuidesPage({ initialLanguage, initialTopic }: GuidesPage
               <span aria-hidden="true">←</span>
               <span>{t.backToDashboard}</span>
             </Link>
-            <Link
-              href="/landing"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs sm:text-sm font-medium text-blue-600 shadow-xs hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 transition-colors"
-              aria-label={t.landingNavLanding}
-              data-testid="guides-showcase-link"
-            >
-              <span aria-hidden="true">✨</span>
-              <span>{t.landingNavLanding}</span>
-            </Link>
           </div>
 
           <div className="mb-3 px-1">
@@ -149,15 +140,17 @@ export default function GuidesPage({ initialLanguage, initialTopic }: GuidesPage
           </nav>
 
           <div className="mt-6 border-t border-[#E5E7EB] pt-4 px-1">
-            <Link
-              href="/hardware"
+            <a
+              href="https://github.com/j333c/sovereign/wiki/Hardware-Tiers"
+              target="_blank"
+              rel="noopener noreferrer"
               className="flex min-h-[44px] items-center gap-2.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs sm:text-sm font-medium text-blue-600 hover:text-blue-800 hover:bg-[#F1F5F9] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shadow-xs"
-              data-testid="hardware-guide-link"
+              data-testid="hardware-wiki-link"
             >
               <span aria-hidden="true">💻</span>
               <span>{t.hardwareTitle}</span>
-              <span className="ml-auto text-xs text-[#64748B]">→</span>
-            </Link>
+              <span className="ml-auto text-xs text-[#64748B]">↗</span>
+            </a>
           </div>
         </aside>
 
