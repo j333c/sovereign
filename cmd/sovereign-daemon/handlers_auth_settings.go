@@ -88,17 +88,25 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 		if mgr != nil {
 			selected := mapFeaturesToServices(req.Features)
 			if len(selected) > 0 {
-				go func(services []string) {
-					ctx := context.Background()
-					for _, svcID := range services {
+				s.startBackgroundTask(func(ctx context.Context) {
+					for _, svcID := range selected {
+						if ctx.Err() != nil {
+							return
+						}
 						s.logger.Info("activating feature service selected during setup", "service", svcID)
 						if _, actErr := mgr.ActivateService(ctx, svcID); actErr != nil {
+							if ctx.Err() != nil {
+								return
+							}
 							s.logger.Warn("failed to auto-activate service after setup", "service", svcID, "error", actErr)
 							continue
 						}
-						s.syncIngressRoutes(ctx)
+						if ctx.Err() != nil {
+							return
+						}
+						_ = s.syncIngressRoutes(ctx)
 					}
-				}(selected)
+				})
 			}
 		}
 	}

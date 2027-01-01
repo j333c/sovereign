@@ -118,6 +118,10 @@ type Server struct {
 	updateEngine      *supervisor.UpdateDiscoveryEngine
 	maintScheduler    *supervisor.MaintenanceScheduler
 	stopChan          chan struct{}
+	bgCtx             context.Context
+	bgCancel          context.CancelFunc
+	bgWG              sync.WaitGroup
+	closing           bool
 	closeOnce         sync.Once
 	mu                sync.RWMutex
 
@@ -235,6 +239,8 @@ func NewServer(cfg Config) (*Server, error) {
 		cfg.TelemetryInterval = 5 * time.Second
 	}
 
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+
 	s := &Server{
 		cfg:               cfg,
 		db:                db,
@@ -248,6 +254,8 @@ func NewServer(cfg Config) (*Server, error) {
 		ingressMgr:        cfg.IngressMgr,
 		mdnsService:       cfg.MDNSService,
 		stopChan:          make(chan struct{}),
+		bgCtx:             bgCtx,
+		bgCancel:          bgCancel,
 		eventSubscribers:  make(map[chan sseEvent]struct{}),
 	}
 
@@ -896,13 +904,41 @@ func (s *Server) TranscodeEngine() *transcode.TranscodeEngine {
 	return s.transcodeEngine
 }
 
+// startBackgroundTask schedules fn on a tracked goroutine tied to the server lifecycle context.
+// It returns false without spawning if the server is closing or already closed.
+func (s *Server) startBackgroundTask(fn func(ctx context.Context)) bool {
+	s.mu.Lock()
+	if s.closing || s.bgCtx == nil || s.bgCtx.Err() != nil {
+		s.mu.Unlock()
+		return false
+	}
+	ctx := s.bgCtx
+	s.bgWG.Add(1)
+	s.mu.Unlock()
+
+	go func() {
+		defer s.bgWG.Done()
+		fn(ctx)
+	}()
+	return true
+}
+
 // Close closes database handles and frees ingress/mDNS/storage/supervisor resources.
 func (s *Server) Close() error {
+	s.mu.Lock()
+	s.closing = true
 	s.closeOnce.Do(func() {
 		if s.stopChan != nil {
 			close(s.stopChan)
 		}
+		if s.bgCancel != nil {
+			s.bgCancel()
+		}
 	})
+	s.mu.Unlock()
+
+	// Wait for tracked background tasks (e.g., setup auto-activation) before closing subsystems.
+	s.bgWG.Wait()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

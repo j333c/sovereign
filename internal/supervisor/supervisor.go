@@ -483,6 +483,10 @@ func (m *ServiceManager) GetService(ctx context.Context, id string) (*ServiceSta
 
 // ActivateService pulls the image on-demand, streams SSE progress, synthesizes Compose spec, and starts the container.
 func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*ServiceStatus, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	m.mu.Lock()
 	if m.audioProvisioner == nil {
 		m.audioProvisioner = NewAudioProvisioner(m.dataDir, m.logger)
