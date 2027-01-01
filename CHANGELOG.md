@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.21] - 2027-01-01
+
+Sysfs-based host optical device detection inside `sovereign-daemon` and automatic `sovereign-ripper` container recreation to attach `/dev/sr*` and `/dev/sg*`.
+
+### Fixed
+- **Optical device discovery inside container (`internal/supervisor/ripper.go`):** `detectOpticalDevices` now scans `/sys/class/block/sr*` and `/sys/class/scsi_generic/sg*` (in addition to `/dev`) because Docker exposes `/sys` inside `sovereign-daemon` even when host `/dev` is not mounted.
+- **Auto-attach missing devices on boot (`internal/supervisor/docker.go`, `internal/supervisor/supervisor.go`):** Decodes `HostConfig.Devices` during container inspection and automatically recreates running `sovereign-ripper` if detected host optical devices are not yet attached (keeps `sovereign-ripper:1.0.0-rc.20` so no image rebuild is needed).
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.21`.
+
+---
+
 ## [v1.0.0-rc.20] - 2027-01-01
 
 Detached background local image builds for `sovereign-ripper`, automatic 3-second polling while services start, and inline progress bar in Settings.
