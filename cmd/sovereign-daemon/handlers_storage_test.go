@@ -430,7 +430,15 @@ func TestServer_StoragePersistenceRestorationOnRestart(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
 	// Server 1
-	srv1, err := NewServer(Config{DataDir: dataDir})
+	svcMgr1 := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
+		DataDir: dataDir,
+		Engine:  newMockRuntimeEngine(),
+	})
+	srv1, err := NewServer(Config{
+		DataDir:       dataDir,
+		ServiceMgr:    svcMgr1,
+		OpticalDriver: newMockOpticalDriver(),
+	})
 	if err != nil {
 		t.Fatalf("failed to create srv1: %v", err)
 	}
@@ -467,7 +475,15 @@ func TestServer_StoragePersistenceRestorationOnRestart(t *testing.T) {
 	_ = srv1.Close()
 
 	// Server 2 (restart with same data directory)
-	srv2, err := NewServer(Config{DataDir: dataDir})
+	svcMgr2 := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
+		DataDir: dataDir,
+		Engine:  newMockRuntimeEngine(),
+	})
+	srv2, err := NewServer(Config{
+		DataDir:       dataDir,
+		ServiceMgr:    svcMgr2,
+		OpticalDriver: newMockOpticalDriver(),
+	})
 	if err != nil {
 		t.Fatalf("failed to create srv2: %v", err)
 	}
