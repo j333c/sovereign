@@ -172,7 +172,6 @@ validate_image_pin() {
   local service_name="$1"
   local image_ref="$2"
   local source_file="$3"
-  local allow_dockerfile_minor="${4:-false}"
 
   TOTAL_CHECKED=$((TOTAL_CHECKED + 1))
 
@@ -194,29 +193,6 @@ validate_image_pin() {
   # Prohibit explicit floating tags
   if [[ "$tag" =~ ^(latest|main|master|dev|edge|nightly)$ ]]; then
     log_error "[$service_name] Image '$image_ref' in $source_file uses prohibited floating tag ':$tag'."
-    ERRORS=$((ERRORS + 1))
-    return 1
-  fi
-
-  # Temporary Story 11.2 exception for Dockerfile base images until Story 11.4 pins them to MAJOR.MINOR.PATCH.
-  if [ "$allow_dockerfile_minor" = true ]; then
-    if [[ "$tag" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
-      log_ok "[$service_name] Pinned SemVer base image: $image_ref"
-      return 0
-    fi
-    if [[ "$tag" =~ ^[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?$ ]]; then
-      log_ok "[$service_name] Pinned MAJOR.MINOR base image (Story 11.4 pending patch pin): $image_ref"
-      return 0
-    fi
-    if [ "$image_ref" = "node:24-alpine" ]; then
-      log_ok "[$service_name] Temporary base image exception (Story 11.4 pending patch pin): $image_ref"
-      return 0
-    fi
-    if [[ "$tag" =~ ^([0-9]+-alpine|alpine)$ ]]; then
-      log_error "[$service_name] Image '$image_ref' in $source_file uses prohibited floating tag ':$tag'."
-    else
-      log_error "[$service_name] Image tag '$tag' does not meet pinned Dockerfile base image requirement in $source_file."
-    fi
     ERRORS=$((ERRORS + 1))
     return 1
   fi
@@ -318,7 +294,7 @@ if [ -f "$COMPOSE_FILE" ]; then
         img="${BASH_REMATCH[1]}"
         img="$(printf '%s' "$img" | sed -E "s/^[[:space:]]+//; s/[[:space:]]+$//; s/^\"//; s/\"$//; s/^'//; s/'$//")"
         svc_label="${current_service:-compose}"
-        validate_image_pin "$svc_label" "$img" "$COMPOSE_FILE" false || true
+        validate_image_pin "$svc_label" "$img" "$COMPOSE_FILE" || true
       fi
     fi
   done < "$COMPOSE_FILE"
@@ -383,7 +359,7 @@ for dockerfile in "${DOCKERFILES[@]}"; do
       if [ "$(dirname "$dockerfile")" = "$REPO_ROOT" ] || [ "$(dirname "$dockerfile")" = "." ]; then
         df_label="$(basename "$dockerfile")"
       fi
-      validate_image_pin "$df_label" "$image_ref" "$dockerfile" true || true
+      validate_image_pin "$df_label" "$image_ref" "$dockerfile" || true
 
       if [ -n "$stage_name" ]; then
         lower_stage="$(printf '%s' "$stage_name" | tr '[:upper:]' '[:lower:]')"

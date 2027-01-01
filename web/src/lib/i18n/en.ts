@@ -367,4 +367,23 @@ export const en: DashboardTranslations = {
     serviceStatusStopped: "Stopped",
     serviceStatusError: "Error",
     previewChannelToastSuccess: "Switched to the preview release channel.",
+
+    // Accessibility & UI string localization (Story 11.4)
+    ariaHome: "Sovereign Home",
+    ariaCloseStatusPopover: "Close status popover",
+    ariaSystemStatusTemplate: "System status: {status}. Click to view details",
+    ariaServicesOverview: "Services Overview",
+    ariaSettingsCategories: "Settings categories",
+    ariaGuideTopics: "Guide topics",
+    ariaCoreFeatures: "Core appliance features",
+    ariaFeatureSelection: "Feature selection",
+    ariaCheckingSystemSafety: "Checking system safety",
+    ariaCopyWinDropPath: "Copy Windows drop path \\\\sovereign\\drop",
+    ariaCopySmbDropPath: "Copy SMB drop path smb://sovereign.local/drop",
+    ariaRefreshUploadHistory: "Refresh upload history",
+    ariaDismissNotice: "Dismiss notice",
+    ariaDismissError: "Dismiss error",
+    refreshLabel: "Refresh",
+    loadingHistory: "Loading history...",
+    idlePowerLabel: "Idle Power",
 };

@@ -64,7 +64,7 @@ export function AppHeader({
         <Link
           href="/"
           className="flex items-center gap-3 rounded-md focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
-          aria-label="Sovereign Home"
+          aria-label={t.ariaHome}
         >
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0F172A] text-white font-bold text-sm tracking-wide shadow-xs">
             S
@@ -85,7 +85,7 @@ export function AppHeader({
             type="button"
             onClick={() => setShowAlertPopover(!showAlertPopover)}
             className="flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
-            aria-label={`System status: ${healthLabel}. Click to view details`}
+            aria-label={t.ariaSystemStatusTemplate.replace("{status}", healthLabel)}
             aria-expanded={showAlertPopover}
           >
             <StatusBadge status={aggregateStatus} label={healthLabel} />
@@ -103,7 +103,7 @@ export function AppHeader({
                   type="button"
                   onClick={() => setShowAlertPopover(false)}
                   className="text-[#64748B] hover:text-[#0F172A] p-1 rounded-sm focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
-                  aria-label="Close status popover"
+                  aria-label={t.ariaCloseStatusPopover}
                 >
                   ✕
                 </button>

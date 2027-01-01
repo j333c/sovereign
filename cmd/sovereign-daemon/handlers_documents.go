@@ -108,7 +108,7 @@ func (s *Server) handleGetIMAPConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("failed to get imap config", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to retrieve IMAP configuration: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to retrieve mailbox settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -152,7 +152,8 @@ func (s *Server) handleSaveIMAPConfig(w http.ResponseWriter, r *http.Request) {
 
 	var req IMAPConfigSaveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Request body must be valid JSON: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid imap config json payload", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -222,7 +223,7 @@ func (s *Server) handleSaveIMAPConfig(w http.ResponseWriter, r *http.Request) {
 
 	if err := imapStore.Save(r.Context(), configToSave); err != nil {
 		s.logger.Error("failed to save imap config", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to save IMAP configuration: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to save mailbox settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -259,7 +260,8 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 
 	var req IMAPTestRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Request body must be valid JSON: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid imap config json payload", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 

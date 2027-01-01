@@ -146,7 +146,7 @@ function BootScreenContent({
               fill="none"
               xmlns="http://www.w3.org/2000/svg"
               role="progressbar"
-              aria-label="Checking system safety"
+              aria-label={translations[lang].ariaCheckingSystemSafety}
             >
               <circle
                 cx="28"

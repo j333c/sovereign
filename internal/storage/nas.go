@@ -187,11 +187,10 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 	mockAuth := n.mockAuthSuccess
 	n.mu.RUnlock()
 
-	// Handle test-specific synthetic hostnames or values
-	if strings.Contains(req.Host, "unreachable") || !mockReach {
+	if !mockReach {
 		return ErrNASUnreachable
 	}
-	if req.Username == "baduser" || req.Password == "badpass" || !mockAuth {
+	if !mockAuth {
 		return ErrNASAuthFailed
 	}
 

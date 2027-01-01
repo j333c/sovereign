@@ -11,7 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
+
+	"sovereign/internal/fsutil"
 )
 
 // Disk types
@@ -374,15 +375,7 @@ func (d *DefaultDiskOps) MountDevice(ctx context.Context, device, target string)
 	return nil
 }
 
-// GetDiskUsage retrieves filesystem usage for the specified path using statfs.
+// GetDiskUsage retrieves filesystem usage for the specified path via fsutil.
 func (d *DefaultDiskOps) GetDiskUsage(path string) (total uint64, available uint64, used uint64, err error) {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(path, &stat); err != nil {
-		return 0, 0, 0, fmt.Errorf("statfs failed for %q: %w", path, err)
-	}
-
-	total = stat.Blocks * uint64(stat.Bsize)
-	available = stat.Bavail * uint64(stat.Bsize)
-	used = total - available
-	return total, available, used, nil
+	return fsutil.DiskUsage(path)
 }

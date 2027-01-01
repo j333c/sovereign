@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +85,13 @@ func (d *AlertDispatcher) SetAlertQueue(q *store.AlertQueueStore) {
 // AlertQueue returns the configured AlertQueueStore.
 func (d *AlertDispatcher) AlertQueue() *store.AlertQueueStore {
 	return d.alertQueue
+}
+
+// SetWebhookHTTPClient overrides the webhook HTTP client (for unit tests using local httptest servers).
+func (d *AlertDispatcher) SetWebhookHTTPClient(client *http.Client) {
+	if d.webhookClient != nil && client != nil {
+		d.webhookClient.SetHTTPClient(client)
+	}
 }
 
 // QueuedEmailPayload wraps queued email notifications for retries.

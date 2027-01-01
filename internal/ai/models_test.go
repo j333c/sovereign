@@ -126,11 +126,11 @@ func TestModelManager_ListModelsAndActiveModel(t *testing.T) {
 			if !m.IsActive {
 				t.Errorf("expected model-a to be active")
 			}
-			if m.VRAMUsageBytes <= 0 {
-				t.Errorf("expected positive VRAM usage on active GPU model, got %d", m.VRAMUsageBytes)
+			if m.VRAMUsageBytes != 0 {
+				t.Errorf("expected zero-state unmeasured VRAM usage on active GPU model, got %d", m.VRAMUsageBytes)
 			}
-			if m.TokensPerSec <= 0 {
-				t.Errorf("expected positive TokensPerSec benchmark, got %f", m.TokensPerSec)
+			if m.TokensPerSec != 0 {
+				t.Errorf("expected zero-state unmeasured TokensPerSec, got %f", m.TokensPerSec)
 			}
 			if !m.FlashAttention {
 				t.Errorf("expected FlashAttention to be true")

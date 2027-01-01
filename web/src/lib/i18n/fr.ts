@@ -367,4 +367,23 @@ export const fr: DashboardTranslations = {
     serviceStatusStopped: "Arrêté",
     serviceStatusError: "Erreur",
     previewChannelToastSuccess: "Basculement vers le canal de mise à jour d'aperçu effectué.",
+
+    // Accessibility & UI string localization (Story 11.4)
+    ariaHome: "Accueil Sovereign",
+    ariaCloseStatusPopover: "Fermer le panneau d'état",
+    ariaSystemStatusTemplate: "État du système : {status}. Cliquez pour voir les détails",
+    ariaServicesOverview: "Aperçu des services",
+    ariaSettingsCategories: "Catégories de paramètres",
+    ariaGuideTopics: "Sujets des guides",
+    ariaCoreFeatures: "Fonctions principales de l'appareil",
+    ariaFeatureSelection: "Sélection des fonctionnalités",
+    ariaCheckingSystemSafety: "Vérification de la sécurité du système",
+    ariaCopyWinDropPath: "Copier le chemin Windows \\\\sovereign\\drop",
+    ariaCopySmbDropPath: "Copier le chemin SMB smb://sovereign.local/drop",
+    ariaRefreshUploadHistory: "Actualiser l'historique des téléversements",
+    ariaDismissNotice: "Fermer l'avis",
+    ariaDismissError: "Fermer l'erreur",
+    refreshLabel: "Actualiser",
+    loadingHistory: "Chargement de l'historique...",
+    idlePowerLabel: "Consommation au repos",
 };

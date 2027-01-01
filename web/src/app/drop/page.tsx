@@ -396,9 +396,9 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
                   type="button"
                   onClick={() => handleCopyPath("\\\\sovereign\\drop", "win")}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] hover:bg-white border border-transparent hover:border-[#E5E7EB] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
-                  aria-label="Copy Windows drop path \\sovereign\drop"
+                  aria-label={t.ariaCopyWinDropPath}
                 >
-                  {copiedTarget === "win" ? "✓ Copied" : t.copyPath}
+                  {copiedTarget === "win" ? `✓ ${t.copied}` : t.copyPath}
                 </button>
               </div>
 
@@ -416,9 +416,9 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
                   type="button"
                   onClick={() => handleCopyPath("smb://sovereign.local/drop", "smb")}
                   className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] hover:bg-white border border-transparent hover:border-[#E5E7EB] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
-                  aria-label="Copy SMB drop path smb://sovereign.local/drop"
+                  aria-label={t.ariaCopySmbDropPath}
                 >
-                  {copiedTarget === "smb" ? "✓ Copied" : t.copyPath}
+                  {copiedTarget === "smb" ? `✓ ${t.copied}` : t.copyPath}
                 </button>
               </div>
             </div>
@@ -435,15 +435,15 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
               type="button"
               onClick={loadHistory}
               className="text-xs text-[#64748B] hover:text-[#0F172A] rounded px-2 py-1 focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none"
-              aria-label="Refresh upload history"
+              aria-label={t.ariaRefreshUploadHistory}
             >
-              🔄 Refresh
+              🔄 {t.refreshLabel}
             </button>
           </div>
 
           {historyLoading && history.length === 0 ? (
             <div className="py-6 text-center text-xs text-[#64748B]">
-              Loading history...
+              {t.loadingHistory}
             </div>
           ) : history.length === 0 ? (
             <div className="py-6 text-center text-xs text-[#64748B]">

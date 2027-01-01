@@ -381,6 +381,25 @@ export interface DashboardTranslations {
   serviceStatusStopped: string;
   serviceStatusError: string;
   previewChannelToastSuccess: string;
+
+  // Accessibility & UI string localization (Story 11.4)
+  ariaHome: string;
+  ariaCloseStatusPopover: string;
+  ariaSystemStatusTemplate: string;
+  ariaServicesOverview: string;
+  ariaSettingsCategories: string;
+  ariaGuideTopics: string;
+  ariaCoreFeatures: string;
+  ariaFeatureSelection: string;
+  ariaCheckingSystemSafety: string;
+  ariaCopyWinDropPath: string;
+  ariaCopySmbDropPath: string;
+  ariaRefreshUploadHistory: string;
+  ariaDismissNotice: string;
+  ariaDismissError: string;
+  refreshLabel: string;
+  loadingHistory: string;
+  idlePowerLabel: string;
 }
 
 

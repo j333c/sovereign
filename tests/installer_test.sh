@@ -238,7 +238,7 @@ test_containerized_matrix() {
     return 0
   fi
 
-  local images=("ubuntu:22.04" "debian:12-slim" "fedora:latest")
+  local images=("ubuntu:22.04" "debian:12.15-slim" "fedora:45")
   for img in "${images[@]}"; do
     local output
     output="$(docker run --rm -v "$INSTALLER:/install.sh:ro" "$img" bash /install.sh -y --dry-run 2>&1)"

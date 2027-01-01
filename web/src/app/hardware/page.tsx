@@ -167,11 +167,11 @@ export default function HardwarePage({
                     <span className="font-semibold text-[#0F172A]">{t.tierLightRam}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Storage</span>
+                    <span className="text-[#64748B]">{t.storage}</span>
                     <span className="font-semibold text-[#0F172A]">{t.tierLightStorage}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Idle Power</span>
+                    <span className="text-[#64748B]">{t.idlePowerLabel}</span>
                     <span className="font-semibold text-emerald-600">{t.tierLightPower}</span>
                   </div>
                 </div>
@@ -210,11 +210,11 @@ export default function HardwarePage({
                     <span className="font-semibold text-[#0F172A]">{t.tierMediaRam}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Storage</span>
+                    <span className="text-[#64748B]">{t.storage}</span>
                     <span className="font-semibold text-[#0F172A]">{t.tierMediaStorage}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Idle Power</span>
+                    <span className="text-[#64748B]">{t.idlePowerLabel}</span>
                     <span className="font-semibold text-emerald-600">{t.tierMediaPower}</span>
                   </div>
                 </div>
@@ -253,11 +253,11 @@ export default function HardwarePage({
                     <span className="font-semibold text-[#0F172A]">{t.tierAIRam}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Storage</span>
+                    <span className="text-[#64748B]">{t.storage}</span>
                     <span className="font-semibold text-[#0F172A]">{t.tierAIStorage}</span>
                   </div>
                   <div className="flex justify-between py-1">
-                    <span className="text-[#64748B]">Idle Power</span>
+                    <span className="text-[#64748B]">{t.idlePowerLabel}</span>
                     <span className="font-semibold text-emerald-600">{t.tierAIPower}</span>
                   </div>
                 </div>
@@ -281,7 +281,7 @@ export default function HardwarePage({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" role="group" aria-label="Feature selection">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" role="group" aria-label={t.ariaFeatureSelection}>
             {/* Feature 1: DMS */}
             <label
               className={`flex items-center gap-3 p-4 rounded-xl border cursor-pointer min-h-[44px] transition-all focus-within:ring-2 focus-within:ring-blue-600 focus-within:outline-hidden ${
@@ -418,7 +418,7 @@ export default function HardwarePage({
                   {recommendedTier === "light" ? t.tierLightRam : recommendedTier === "media" ? t.tierMediaRam : t.tierAIRam}
                 </span>
                 <span className="rounded-md bg-white border border-blue-200 px-2.5 py-1 text-[#334155]" data-testid="calc-target-storage">
-                  <strong className="text-[#0F172A]">Storage:</strong>{" "}
+                  <strong className="text-[#0F172A]">{t.storage}:</strong>{" "}
                   {recommendedTier === "light" ? t.tierLightStorage : recommendedTier === "media" ? t.tierMediaStorage : t.tierAIStorage}
                 </span>
               </div>

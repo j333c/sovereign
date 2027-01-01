@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sovereign/internal/netutil"
 )
 
 var (
@@ -94,7 +96,7 @@ func NewModelManager(cfg ModelManagerConfig) *ModelManager {
 		cfg.Logger = slog.Default()
 	}
 	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Minute}
+		cfg.HTTPClient = netutil.NewSafeHTTPClient(30*time.Minute, false)
 	}
 	if cfg.DiskFree == nil {
 		cfg.DiskFree = defaultDiskFree
@@ -145,6 +147,16 @@ func (m *ModelManager) SetDiskFree(fn DiskFreeFunc) {
 	if fn != nil {
 		m.diskFree = fn
 	}
+}
+
+// SetHTTPClient overrides the HTTP client (for unit tests using local httptest servers).
+func (m *ModelManager) SetHTTPClient(client *http.Client) {
+	if client == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.httpClient = client
 }
 
 // ActiveModel returns the filename of the currently active model.
@@ -211,30 +223,15 @@ func (m *ModelManager) ListModels(ctx context.Context) (*AIModelsResponse, error
 		isGPU = arb.Status().IsGPU
 	}
 
+	_ = isGPU
 	result := make([]AIModelInfo, 0, len(models))
 	for _, mod := range models {
 		isActive := (mod.Filename == active)
 
-		// Calculate realistic RAM and VRAM footprints based on model size and active status
+		// Report zero-state runtime metrics until real llama-server measurements are available.
 		var ramBytes int64
 		var vramBytes int64
 		var tps float64
-
-		if isActive {
-			// Base process and KV-cache overhead ~1.2 GB
-			baseRAM := int64(1288490188) // ~1.2 GB
-			if isGPU {
-				// Model weights offloaded to VRAM
-				vramBytes = mod.SizeBytes
-				ramBytes = baseRAM
-				tps = 42.5 // GPU inference benchmark
-			} else {
-				// Model weights in host RAM
-				ramBytes = mod.SizeBytes + baseRAM
-				vramBytes = 0
-				tps = 14.8 // CPU inference benchmark
-			}
-		}
 
 		result = append(result, AIModelInfo{
 			Filename:       mod.Filename,

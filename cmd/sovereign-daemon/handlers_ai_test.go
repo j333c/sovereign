@@ -1083,6 +1083,7 @@ func TestServer_AI_Models_DownloadAndCancel(t *testing.T) {
 		close(blockCh)
 		ts.Close()
 	}()
+	srv.ModelManager().SetHTTPClient(ts.Client())
 	srv.ModelManager().SetDiskFree(func(path string) (int64, error) {
 		return 50 * 1024 * 1024 * 1024, nil
 	})
@@ -1151,7 +1152,7 @@ func TestServer_AI_IdleTimeout_RestoredOnBoot(t *testing.T) {
 	}
 	srv.Close()
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
@@ -1191,6 +1192,7 @@ func TestModelDownload_InsufficientStorage(t *testing.T) {
 	// Requires modelSize (4 GB) + SafetyBufferBytes (5 GB) = 9 GB total.
 	// Since 8 GB < 9 GB, pre-flight check must abort with 507 Insufficient Storage.
 	const freeSpace int64 = 8 * 1024 * 1024 * 1024 // 8 GB
+	srv.ModelManager().SetHTTPClient(mockServer.Client())
 	srv.ModelManager().SetDiskFree(func(path string) (int64, error) {
 		return freeSpace, nil
 	})

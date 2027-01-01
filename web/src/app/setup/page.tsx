@@ -298,7 +298,7 @@ export function SetupScreen(props: SetupPageProps) {
         <div className="py-6">
           {/* STEP 1: Language Selection */}
           {step === 1 && (
-            <div className="space-y-3" role="radiogroup" aria-label="Language selection">
+            <div className="space-y-3" role="radiogroup" aria-label={t.step1Title}>
               {(
                 [
                   { code: "en", label: t.langEn, flag: "🇬🇧" },

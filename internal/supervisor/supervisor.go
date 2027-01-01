@@ -199,6 +199,33 @@ type ServiceManager struct {
 	rollbackAttempts     map[string]int
 }
 
+// ErrDockerUnavailable is returned when container lifecycle operations are requested without an active Docker engine.
+var ErrDockerUnavailable = errors.New("container runtime unavailable: docker socket is not connected")
+
+type unavailableRuntimeEngine struct{}
+
+func (unavailableRuntimeEngine) PullImage(context.Context, string, func(float64, string)) error {
+	return ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) IsImagePresent(context.Context, string) (bool, error) {
+	return false, ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) StartContainer(context.Context, ContainerSpec) error {
+	return ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) StopContainer(context.Context, string) error {
+	return ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) RestartContainer(context.Context, string) error {
+	return ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) InspectContainer(context.Context, string) (*ContainerInfo, error) {
+	return nil, ErrDockerUnavailable
+}
+func (unavailableRuntimeEngine) ProbeHealth(context.Context, string) (bool, error) {
+	return false, ErrDockerUnavailable
+}
+
 // NewServiceManager constructs and initializes the appliance service lifecycle manager.
 func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 	if cfg.DataDir == "" {
@@ -208,7 +235,7 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 		cfg.Logger = slog.Default()
 	}
 	if cfg.Engine == nil {
-		cfg.Engine = NewMockRuntimeEngine()
+		cfg.Engine = unavailableRuntimeEngine{}
 	}
 
 	jp := cfg.JellyfinProvisioner

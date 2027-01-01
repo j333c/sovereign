@@ -73,6 +73,18 @@ func DiskFreePercent(path string) (float64, error) {
 	return (float64(stat.Bavail) / float64(stat.Blocks)) * 100.0, nil
 }
 
+// DiskUsage returns total, available, and used bytes for the filesystem containing path.
+func DiskUsage(path string) (total uint64, available uint64, used uint64, err error) {
+	var stat syscall.Statfs_t
+	if err := syscall.Statfs(path, &stat); err != nil {
+		return 0, 0, 0, fmt.Errorf("statfs failed for %q: %w", path, err)
+	}
+	total = stat.Blocks * uint64(stat.Bsize)
+	available = stat.Bavail * uint64(stat.Bsize)
+	used = total - available
+	return total, available, used, nil
+}
+
 // AtomicWriteFile writes data to a temporary file in the same directory as destPath,
 // flushes it to disk via Sync(), sets permissions, closes it, and atomically renames it to destPath.
 func AtomicWriteFile(destPath string, data []byte, perm os.FileMode) error {

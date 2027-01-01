@@ -12,11 +12,9 @@ import (
 	"path/filepath"
 	"sovereign/internal/hardware"
 	"sovereign/internal/ingress"
-	"sovereign/internal/optical"
 	"sovereign/internal/storage"
 	"sovereign/internal/store"
 	"sovereign/internal/supervisor"
-	"sovereign/internal/transcode"
 	"strings"
 	"sync"
 	"testing"
@@ -33,13 +31,13 @@ func setupTestServer(t *testing.T) (*Server, string) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockEngine := supervisor.NewMockRuntimeEngine()
+	mockEngine := newMockRuntimeEngine()
 	svcMgr := supervisor.NewServiceManager(supervisor.ServiceManagerConfig{
 		DataDir: dataDir,
 		Engine:  mockEngine,
 	})
 
-	mockOpticalDriver := optical.NewMockOpticalDriver()
+	mockOpticalDriver := newMockOpticalDriver()
 
 	srv, err := NewServer(Config{
 		DataDir:       dataDir,
@@ -61,7 +59,7 @@ func setupTestServer(t *testing.T) (*Server, string) {
 	}
 
 	if srv.TranscodeEngine() != nil {
-		srv.TranscodeEngine().SetTranscoder(transcode.NewMockTranscoder())
+		srv.TranscodeEngine().SetTranscoder(newMockTranscoder())
 		srv.TranscodeEngine().SetHeadroomChecker(func(path string) (float64, error) {
 			return 50.0, nil
 		})
@@ -612,7 +610,7 @@ func TestServer_SSE_TelemetryStreaming(t *testing.T) {
 	_ = os.MkdirAll(stateDir, 0755)
 	_ = os.WriteFile(filepath.Join(stateDir, "boot_state.json"), []byte(`{"clean_shutdown": true}`), 0644)
 
-	mockHw := &hardware.MockCollector{
+	mockHw := &mockHardwareCollector{
 		Snapshot: &hardware.TelemetrySnapshot{
 			CPUUsagePercent:    18.5,
 			MemoryUsedBytes:    4294967296,    // 4 GB
@@ -1014,7 +1012,7 @@ func TestDockerSocket_MissingWarning(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(&logBuf, nil))
 
 	missingSockPath := filepath.Join(tempDir, "nonexistent-docker.sock")
-	mockOpticalDriver := optical.NewMockOpticalDriver()
+	mockOpticalDriver := newMockOpticalDriver()
 
 	srv, err := NewServer(Config{
 		DataDir:          dataDir,
@@ -1112,7 +1110,7 @@ func TestDockerSocket_PresentHealthy(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logBuf, nil))
-	mockOpticalDriver := optical.NewMockOpticalDriver()
+	mockOpticalDriver := newMockOpticalDriver()
 
 	srv, err := NewServer(Config{
 		DataDir:          dataDir,

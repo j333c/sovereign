@@ -101,8 +101,11 @@ func TestJellyfin_DirectPlayConfigGeneration_Default(t *testing.T) {
 	if !strings.Contains(sysContent, "<PublicPort>8096</PublicPort>") {
 		t.Errorf("system.xml missing PublicPort 8096: %s", sysContent)
 	}
-	if !strings.Contains(sysContent, "<EnableUPnP>true</EnableUPnP>") {
-		t.Errorf("system.xml missing EnableUPnP: %s", sysContent)
+	if !strings.Contains(sysContent, "<EnableUPnP>false</EnableUPnP>") {
+		t.Errorf("system.xml expected EnableUPnP false: %s", sysContent)
+	}
+	if !strings.Contains(sysContent, "<EnableRemoteAccess>false</EnableRemoteAccess>") {
+		t.Errorf("system.xml expected EnableRemoteAccess false: %s", sysContent)
 	}
 	if !strings.Contains(sysContent, "<IsStartupWizardCompleted>false</IsStartupWizardCompleted>") {
 		t.Errorf("system.xml missing IsStartupWizardCompleted false: %s", sysContent)

@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -38,7 +36,6 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 	m.mu.RLock()
 	store := m.store
 	arb := m.arbitrator
-	dir := m.modelsDir
 	m.mu.RUnlock()
 
 	active := m.ActiveModel(ctx)
@@ -106,23 +103,9 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 		m.mu.RUnlock()
 	}
 
-	var ramBytes int64 = 1288490188
-	var vramBytes int64 = 0
-	var tps float64 = 0.0
-
-	if active != "" {
-		if fi, err := os.Stat(filepath.Join(dir, active)); err == nil {
-			if isGPU {
-				vramBytes = fi.Size()
-				ramBytes = 1288490188
-				tps = 42.5
-			} else {
-				ramBytes = fi.Size() + 1288490188
-				vramBytes = 0
-				tps = 14.8
-			}
-		}
-	}
+	var ramBytes int64
+	var vramBytes int64
+	var tps float64
 
 	return &AISettings{
 		ActiveModel:        active,

@@ -16,13 +16,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"sovereign/internal/netutil"
 )
 
 var (
-	ErrMetadataNotFound = errors.New("metadata not found")
-	ErrAPIUnavailable   = errors.New("metadata API unavailable or network offline")
-	ErrNoAPIKey         = errors.New("no API key configured")
-	ErrRateLimited      = errors.New("metadata API rate limit exceeded (HTTP 429)")
+	ErrMetadataNotFound         = errors.New("metadata not found")
+	ErrAPIUnavailable           = errors.New("metadata API unavailable or network offline")
+	ErrNoAPIKey                 = errors.New("no API key configured")
+	ErrRateLimited              = errors.New("metadata API rate limit exceeded (HTTP 429)")
+	ErrExternalMetadataDisabled = errors.New("external music metadata lookup is disabled until opted in")
 )
 
 // Standard TMDb Genre ID to name mappings
@@ -156,14 +159,16 @@ type RetryMetricsProvider interface {
 
 // HTTPMetadataConfig holds configuration for the real third-party API client.
 type HTTPMetadataConfig struct {
-	TMDbAPIKey         string
-	TMDbBaseURL        string
-	MusicBrainzBaseURL string
-	CoverArtBaseURL    string
-	UserAgent          string
-	Timeout            time.Duration
-	Backoff            *BackoffConfig
-	Logger             *slog.Logger
+	TMDbAPIKey                   string
+	TMDbBaseURL                  string
+	MusicBrainzBaseURL           string
+	CoverArtBaseURL              string
+	UserAgent                    string
+	Timeout                      time.Duration
+	Backoff                      *BackoffConfig
+	Logger                       *slog.Logger
+	HTTPClient                   *http.Client
+	ExternalMusicMetadataEnabled bool
 }
 
 // HTTPMetadataClient connects to TMDb and MusicBrainz external databases.
@@ -209,13 +214,16 @@ func NewHTTPMetadataClient(cfg HTTPMetadataConfig) *HTTPMetadataClient {
 		logger = slog.Default()
 	}
 
+	httpClient := cfg.HTTPClient
+	if httpClient == nil {
+		httpClient = netutil.NewSafeHTTPClient(timeout, false)
+	}
+
 	return &HTTPMetadataClient{
-		cfg: cfg,
-		httpClient: &http.Client{
-			Timeout: timeout,
-		},
-		backoff: bo,
-		logger:  logger,
+		cfg:        cfg,
+		httpClient: httpClient,
+		backoff:    bo,
+		logger:     logger,
 	}
 }
 
@@ -395,6 +403,9 @@ func (c *HTTPMetadataClient) doRequestWithBackoff(req *http.Request) (*http.Resp
 		resp, err := c.httpClient.Do(reqClone)
 
 		if err != nil {
+			if errors.Is(err, netutil.ErrSSRFBlocked) {
+				return nil, err
+			}
 			if req.Context().Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return nil, err
 			}
@@ -603,7 +614,11 @@ func (c *HTTPMetadataClient) FetchTVMetadata(ctx context.Context, query string, 
 }
 
 // FetchMusicMetadata queries MusicBrainz with non-blocking 1 req/sec rate limiting for album metadata.
+// Requires explicit user opt-in (ExternalMusicMetadataEnabled); otherwise skips all outbound requests.
 func (c *HTTPMetadataClient) FetchMusicMetadata(ctx context.Context, query string, tocFingerprint string) (*MusicMetadata, error) {
+	if !c.cfg.ExternalMusicMetadataEnabled {
+		return nil, ErrExternalMetadataDisabled
+	}
 	// Enforce 1 req/sec rate limiting for MusicBrainz without blocking other threads under lock
 	c.mbMu.Lock()
 	now := time.Now()
@@ -737,7 +752,11 @@ func (c *HTTPMetadataClient) FetchMusicMetadata(ctx context.Context, query strin
 }
 
 // DownloadArtwork fetches cover art or poster binary content via HTTP with 5s timeout.
+// Requires explicit user opt-in (ExternalMusicMetadataEnabled); otherwise skips all outbound requests.
 func (c *HTTPMetadataClient) DownloadArtwork(ctx context.Context, artworkURL string) ([]byte, error) {
+	if !c.cfg.ExternalMusicMetadataEnabled {
+		return nil, ErrExternalMetadataDisabled
+	}
 	if artworkURL == "" {
 		return nil, fmt.Errorf("empty artwork URL")
 	}

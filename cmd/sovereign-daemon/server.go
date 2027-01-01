@@ -272,8 +272,6 @@ func NewServer(cfg Config) (*Server, error) {
 		var engine supervisor.RuntimeEngine
 		if dockerFound {
 			engine = supervisor.NewDockerEngine(sockPath, cfg.Logger)
-		} else {
-			engine = supervisor.NewMockRuntimeEngine()
 		}
 
 		s.serviceMgr = supervisor.NewServiceManager(supervisor.ServiceManagerConfig{

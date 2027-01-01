@@ -169,7 +169,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setReloadNotice(null)}
               className="text-[#166534] hover:text-[#065F46] p-1 font-bold"
-              aria-label="Dismiss notice"
+              aria-label={t.ariaDismissNotice}
             >
               ✕
             </button>
@@ -193,7 +193,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setActionError(null)}
               className="text-red-700 hover:text-red-900 p-1 font-bold cursor-pointer"
-              aria-label="Dismiss error"
+              aria-label={t.ariaDismissError}
             >
               ✕
             </button>
@@ -612,7 +612,7 @@ export function AISettingsTab({
               type="button"
               onClick={() => setDownloadError(null)}
               className="text-[#B45309] hover:text-[#92400E] p-1 font-bold"
-              aria-label="Dismiss error"
+              aria-label={t.ariaDismissError}
             >
               ✕
             </button>

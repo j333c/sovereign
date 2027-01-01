@@ -127,7 +127,7 @@ func (s *Server) handleOpticalEject(w http.ResponseWriter, r *http.Request) {
 
 	if err := ripper.Eject(r.Context()); err != nil {
 		s.logger.Error("failed to eject optical drive", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Eject Failed", "Failed to eject optical drive: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Eject Failed", "Unable to eject the optical drive right now. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -201,7 +201,8 @@ func (s *Server) handleOpticalKeys(w http.ResponseWriter, r *http.Request) {
 		var readErr error
 		content, readErr = io.ReadAll(io.LimitReader(r.Body, maxKeyUploadSize+1))
 		if readErr != nil {
-			s.writeProblem(w, http.StatusBadRequest, "Read Error", "Failed to read request body: "+readErr.Error(), r.URL.Path)
+			s.logger.Warn("failed reading raw key upload body", "error", readErr)
+			s.writeProblem(w, http.StatusBadRequest, "Read Error", "Unable to read the uploaded key file. Please try again.", r.URL.Path)
 			return
 		}
 		if len(content) > maxKeyUploadSize {
@@ -218,11 +219,12 @@ func (s *Server) handleOpticalKeys(w http.ResponseWriter, r *http.Request) {
 	count, err := ripper.SaveKeys(content)
 	if err != nil {
 		if errors.Is(err, optical.ErrEmptyKeyFile) || errors.Is(err, optical.ErrBinaryContent) || errors.Is(err, optical.ErrInvalidFormat) {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Key File", err.Error(), r.URL.Path)
+			s.logger.Warn("invalid KEYDB.cfg upload", "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Key File", "The uploaded file is not a valid KEYDB.cfg key file.", r.URL.Path)
 			return
 		}
 		s.logger.Error("failed to save KEYDB.cfg", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Storage Error", "Failed to store key file: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Storage Error", "Unable to save the key file. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -254,7 +256,7 @@ func (s *Server) handleEnrichmentScan(w http.ResponseWriter, r *http.Request) {
 	count, err := s.enrichmentEngine.Scan(r.Context())
 	if err != nil {
 		s.logger.Error("enrichment scan failed", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Scan Failed", "Enrichment scan encountered an error: "+err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Scan Failed", "Unable to complete the media scan right now. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -275,7 +277,7 @@ func (s *Server) handleTranscodeQueue(w http.ResponseWriter, r *http.Request) {
 	jobs, err := s.transcodeEngine.GetQueue(r.Context())
 	if err != nil {
 		s.logger.Error("failed to list transcode queue", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Queue Query Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Queue Query Failed", "Unable to load the transcoding queue. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -319,7 +321,8 @@ func (s *Server) handleEnqueueTranscode(w http.ResponseWriter, r *http.Request) 
 
 	var req EnqueueTranscodeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Failed to parse request body: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode request json", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -334,7 +337,8 @@ func (s *Server) handleEnqueueTranscode(w http.ResponseWriter, r *http.Request) 
 		Profile:    req.Profile,
 	})
 	if err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid File Path", err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode file path", "source", req.SourcePath, "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid File Path", "The selected media file could not be queued. Please check the file path and try again.", r.URL.Path)
 		return
 	}
 
@@ -362,7 +366,8 @@ func (s *Server) handleEnqueueMobile(w http.ResponseWriter, r *http.Request) {
 
 	var req EnqueueMobileRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Failed to parse request body: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode request json", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 
@@ -400,11 +405,12 @@ func (s *Server) handleEnqueueMobile(w http.ResponseWriter, r *http.Request) {
 			strings.Contains(err.Error(), "required") ||
 			strings.Contains(err.Error(), "unsupported") ||
 			strings.Contains(err.Error(), "cannot be empty") {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Mobile Request", err.Error(), r.URL.Path)
+			s.logger.Warn("invalid mobile transcode request", "source", req.SourcePath, "profile", targetProfile, "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Mobile Request", "Unable to queue this file for mobile playback. Please check the source path and profile.", r.URL.Path)
 			return
 		}
 		s.logger.Error("failed to enqueue mobile transcode job", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Enqueue Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Enqueue Failed", "Unable to queue this media file right now. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -465,7 +471,8 @@ func (s *Server) handleUpdateTranscodeSchedule(w http.ResponseWriter, r *http.Re
 
 	var req UpdateTranscodeScheduleRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Failed to parse schedule config: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode schedule json", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON schedule configuration.", r.URL.Path)
 		return
 	}
 
@@ -477,7 +484,8 @@ func (s *Server) handleUpdateTranscodeSchedule(w http.ResponseWriter, r *http.Re
 	currentCfg.EndMinute = req.EndMinute
 
 	if err := sched.SetConfig(currentCfg); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Schedule", err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode schedule values", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Schedule", "Please provide valid schedule hours and minutes.", r.URL.Path)
 		return
 	}
 
@@ -503,7 +511,8 @@ func (s *Server) handleTranscodeOverride(w http.ResponseWriter, r *http.Request)
 
 	var req TranscodeOverrideRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Failed to parse override body: "+err.Error(), r.URL.Path)
+		s.logger.Warn("invalid transcode override json", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid JSON", "Please provide a valid JSON request body.", r.URL.Path)
 		return
 	}
 

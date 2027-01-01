@@ -37,9 +37,9 @@ test_current_repo_passes() {
     echo "$output" | grep -q "\[sovereign-daemon\] Pinned: sovereign-daemon:1.0.0" && \
     echo "$output" | grep -q "\[sovereign-web\] Pinned: sovereign-web:1.0.0" && \
     echo "$output" | grep -q "\[redis\] Pinned: redis:7.4.2-alpine" && \
-    echo "$output" | grep -q "golang:1.27-alpine" && \
-    echo "$output" | grep -q "alpine:3.20" && \
-    echo "$output" | grep -q "node:24-alpine"
+    echo "$output" | grep -q "golang:1.27.2-alpine3.24" && \
+    echo "$output" | grep -q "alpine:3.20.10" && \
+    echo "$output" | grep -q "node:24.24.0-alpine3.25"
 }
 
 test_help_flag() {
@@ -217,9 +217,18 @@ EOF
   cat << 'EOF' > "$dir/Dockerfile.bad4"
 FROM alpine
 EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad5"
+FROM golang:1.27-alpine
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad6"
+FROM alpine:3.20
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad7"
+FROM node:24-alpine
+EOF
 
   local df
-  for df in Dockerfile.bad1 Dockerfile.bad2 Dockerfile.bad3 Dockerfile.bad4; do
+  for df in Dockerfile.bad1 Dockerfile.bad2 Dockerfile.bad3 Dockerfile.bad4 Dockerfile.bad5 Dockerfile.bad6 Dockerfile.bad7; do
     set +e
     local output
     output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" -d "$dir/$df" 2>&1)"
@@ -248,11 +257,11 @@ services:
     image: redis:7.4.2-alpine
 EOF
   cat << 'EOF' > "$dir/Dockerfile.daemon"
-FROM golang:1.27-alpine AS builder
-FROM alpine:3.20
+FROM golang:1.27.2-alpine3.24 AS builder
+FROM alpine:3.20.10
 EOF
   cat << 'EOF' > "$dir/Dockerfile.web"
-FROM node:24-alpine AS base
+FROM node:24.24.0-alpine3.25 AS base
 FROM base AS runner
 EOF
   cat << 'EOF' > "$dir/internal/supervisor/supervisor.go"

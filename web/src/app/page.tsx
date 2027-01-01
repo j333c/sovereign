@@ -679,7 +679,7 @@ function HomeScreenContent({
           )}
 
           {/* Services Grid (Single-col mobile, 2-col tablet, 4-col desktop) */}
-          <section aria-label="Services Overview">
+          <section aria-label={t.ariaServicesOverview}>
             <div
               className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-6"
               data-testid="services-grid"

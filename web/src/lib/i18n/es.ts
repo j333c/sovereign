@@ -367,4 +367,23 @@ export const es: DashboardTranslations = {
     serviceStatusStopped: "Detenido",
     serviceStatusError: "Error",
     previewChannelToastSuccess: "Cambio al canal de actualizaciones preliminar completado.",
+
+    // Accessibility & UI string localization (Story 11.4)
+    ariaHome: "Inicio de Sovereign",
+    ariaCloseStatusPopover: "Cerrar aviso de estado",
+    ariaSystemStatusTemplate: "Estado del sistema: {status}. Haz clic para ver detalles",
+    ariaServicesOverview: "Resumen de servicios",
+    ariaSettingsCategories: "Categorías de configuración",
+    ariaGuideTopics: "Temas de la guía",
+    ariaCoreFeatures: "Funciones principales del equipo",
+    ariaFeatureSelection: "Selección de funciones",
+    ariaCheckingSystemSafety: "Comprobando la seguridad del sistema",
+    ariaCopyWinDropPath: "Copiar ruta de Windows \\\\sovereign\\drop",
+    ariaCopySmbDropPath: "Copiar ruta SMB smb://sovereign.local/drop",
+    ariaRefreshUploadHistory: "Actualizar historial de subidas",
+    ariaDismissNotice: "Descartar aviso",
+    ariaDismissError: "Descartar error",
+    refreshLabel: "Actualizar",
+    loadingHistory: "Cargando historial...",
+    idlePowerLabel: "Consumo en reposo",
 };

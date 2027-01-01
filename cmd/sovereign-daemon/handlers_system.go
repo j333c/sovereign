@@ -291,7 +291,7 @@ func (s *Server) handleFactoryReset(w http.ResponseWriter, r *http.Request) {
 	if s.db != nil {
 		if err := s.db.SetSetting(r.Context(), "setup_completed", "false"); err != nil {
 			s.logger.Error("failed to reset setup_completed setting", "error", err)
-			s.writeProblem(w, http.StatusInternalServerError, "Reset Failed", "Failed to reset appliance configuration: "+err.Error(), r.URL.Path)
+			s.writeProblem(w, http.StatusInternalServerError, "Reset Failed", "Unable to reset appliance settings right now. Please try again.", r.URL.Path)
 			return
 		}
 	}

@@ -47,20 +47,44 @@ type SystemCollector struct {
 
 // NewSystemCollector initializes a new SystemCollector instance.
 func NewSystemCollector() *SystemCollector {
-	return &SystemCollector{lastCPUPercent: 5.0}
+	return &SystemCollector{}
 }
 
 // CollectSnapshot collects CPU, memory, and thermal metrics.
 func (c *SystemCollector) CollectSnapshot(ctx context.Context) (*TelemetrySnapshot, error) {
 	memUsed, memTotal := c.readMemory()
 	cpuPercent := c.readCPUUsage()
+	tempC := readTemperatureCelsius()
 
 	return &TelemetrySnapshot{
 		CPUUsagePercent:    math.Round(cpuPercent*10) / 10,
 		MemoryUsedBytes:    memUsed,
 		MemoryTotalBytes:   memTotal,
-		TemperatureCelsius: 42.0, // Baseline normal thermal reading
+		TemperatureCelsius: tempC,
 	}, nil
+}
+
+func readTemperatureCelsius() float64 {
+	entries, err := os.ReadDir("/sys/class/thermal")
+	if err != nil {
+		return 0
+	}
+	for _, entry := range entries {
+		if !strings.HasPrefix(entry.Name(), "thermal_zone") {
+			continue
+		}
+		data, err := os.ReadFile("/sys/class/thermal/" + entry.Name() + "/temp")
+		if err != nil {
+			continue
+		}
+		raw := strings.TrimSpace(string(data))
+		milliC, err := strconv.ParseFloat(raw, 64)
+		if err != nil || milliC <= 0 {
+			continue
+		}
+		return math.Round((milliC/1000.0)*10) / 10
+	}
+	return 0
 }
 
 func (c *SystemCollector) readMemory() (uint64, uint64) {
@@ -69,11 +93,7 @@ func (c *SystemCollector) readMemory() (uint64, uint64) {
 		// Non-linux or container fallback using runtime stats
 		var ms runtime.MemStats
 		runtime.ReadMemStats(&ms)
-		total := ms.Sys
-		if total < 1024*1024*1024 {
-			total = 8 * 1024 * 1024 * 1024 // 8GB default appliance floor
-		}
-		return ms.Alloc, total
+		return ms.Alloc, ms.Sys
 	}
 	defer file.Close()
 
@@ -115,18 +135,18 @@ func (c *SystemCollector) readCPUUsage() float64 {
 
 	file, err := os.Open("/proc/stat")
 	if err != nil {
-		return 5.0 // Sensible default idle usage
+		return 0
 	}
 	defer file.Close()
 
 	scanner := bufio.NewScanner(file)
 	if !scanner.Scan() {
-		return 5.0
+		return 0
 	}
 
 	fields := strings.Fields(scanner.Text())
 	if len(fields) < 5 || fields[0] != "cpu" {
-		return 5.0
+		return 0
 	}
 
 	var total uint64
@@ -146,8 +166,8 @@ func (c *SystemCollector) readCPUUsage() float64 {
 		c.prevCPUTotal = total
 		c.prevCPUIdle = idle
 		c.hasPrevCPU = true
-		c.lastCPUPercent = 5.0
-		return 5.0
+		c.lastCPUPercent = 0
+		return 0
 	}
 
 	deltaTotal := total - c.prevCPUTotal
@@ -159,7 +179,7 @@ func (c *SystemCollector) readCPUUsage() float64 {
 		if c.lastCPUPercent > 0 {
 			return c.lastCPUPercent
 		}
-		return 5.0
+		return 0
 	}
 
 	active := deltaTotal

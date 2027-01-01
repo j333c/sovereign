@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
 )
 
@@ -97,33 +98,8 @@ func SynthesizeRevisionCompose(dataDir string, revision int, spec ContainerSpec)
 	}
 
 	destPath := filepath.Join(composeDir, fmt.Sprintf("rev-%d.yaml", revision))
-	tmpPath := destPath + fmt.Sprintf(".tmp-%d", time.Now().UnixNano())
-
-	f, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
-	if err != nil {
-		return "", fmt.Errorf("failed to create temp revision compose file: %w", err)
-	}
-
-	if _, err := f.Write(yamlBytes); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("failed to write temp revision compose file: %w", err)
-	}
-
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("failed to fsync temp revision compose file: %w", err)
-	}
-
-	if err := f.Close(); err != nil {
-		_ = os.Remove(tmpPath)
-		return "", err
-	}
-
-	if err := os.Rename(tmpPath, destPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return "", fmt.Errorf("failed to atomically rename revision compose file: %w", err)
+	if err := fsutil.AtomicWriteFile(destPath, yamlBytes, 0644); err != nil {
+		return "", fmt.Errorf("failed to atomically write revision compose file: %w", err)
 	}
 
 	return destPath, nil

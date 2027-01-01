@@ -340,7 +340,7 @@ func (s *Server) handleListAIModels(w http.ResponseWriter, r *http.Request) {
 	resp, err := mm.ListModels(r.Context())
 	if err != nil {
 		s.logger.Error("failed to list AI models", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Model Scan Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Model Scan Failed", "Unable to scan local AI models. Please check storage and try again.", r.URL.Path)
 		return
 	}
 
@@ -380,11 +380,12 @@ func (s *Server) handleSetActiveAIModel(w http.ResponseWriter, r *http.Request) 
 
 	if err := mm.SetActiveModel(r.Context(), target); err != nil {
 		if errors.Is(err, ai.ErrModelNotFound) {
-			s.writeProblem(w, http.StatusNotFound, "Model Not Found", err.Error(), r.URL.Path)
+			s.logger.Warn("requested AI model not found", "filename", target, "error", err)
+			s.writeProblem(w, http.StatusNotFound, "Model Not Found", "The selected AI model could not be found.", r.URL.Path)
 			return
 		}
 		s.logger.Warn("failed to switch active AI model", "filename", target, "error", err)
-		s.writeProblem(w, http.StatusBadRequest, "Model Switch Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadRequest, "Model Switch Failed", "Unable to switch to the selected AI model. Please verify the file is valid and try again.", r.URL.Path)
 		return
 	}
 
@@ -422,15 +423,17 @@ func (s *Server) handleDownloadAIModel(w http.ResponseWriter, r *http.Request) {
 	progress, err := mm.StartDownload(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, ai.ErrInsufficientStorageSpace) {
-			s.writeProblemWithType(w, "https://sovereign.local/errors/insufficient-storage", http.StatusInsufficientStorage, "Insufficient Storage", err.Error(), r.URL.Path)
+			s.logger.Warn("insufficient storage for model download", "url", req.URL, "error", err)
+			s.writeProblemWithType(w, "https://sovereign.local/errors/insufficient-storage", http.StatusInsufficientStorage, "Insufficient Storage", "There is not enough free storage space for this model (including the 5 GB safety buffer).", r.URL.Path)
 			return
 		}
 		if errors.Is(err, ai.ErrDownloadInProgress) {
-			s.writeProblem(w, http.StatusConflict, "Download In Progress", err.Error(), r.URL.Path)
+			s.logger.Warn("duplicate model download requested", "url", req.URL, "error", err)
+			s.writeProblem(w, http.StatusConflict, "Download In Progress", "This model is already being downloaded. Please wait for it to finish.", r.URL.Path)
 			return
 		}
 		s.logger.Warn("failed to initiate model download", "url", req.URL, "error", err)
-		s.writeProblem(w, http.StatusBadRequest, "Download Initiation Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadRequest, "Download Initiation Failed", "Unable to start this model download. Please verify the URL and try again.", r.URL.Path)
 		return
 	}
 
@@ -477,10 +480,12 @@ func (s *Server) handleCancelAIModelDownload(w http.ResponseWriter, r *http.Requ
 
 	if err := mm.CancelDownload(id); err != nil {
 		if errors.Is(err, ai.ErrDownloadNotFound) {
-			s.writeProblem(w, http.StatusNotFound, "Download Not Found", err.Error(), r.URL.Path)
+			s.logger.Warn("cancel requested for missing download", "id", id, "error", err)
+			s.writeProblem(w, http.StatusNotFound, "Download Not Found", "This download job could not be found.", r.URL.Path)
 			return
 		}
-		s.writeProblem(w, http.StatusInternalServerError, "Cancel Failed", err.Error(), r.URL.Path)
+		s.logger.Error("failed to cancel model download", "id", id, "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Cancel Failed", "Unable to cancel this download right now. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -511,19 +516,21 @@ func (s *Server) handleDeleteAIModel(w http.ResponseWriter, r *http.Request) {
 
 	if err := mm.DeleteModel(r.Context(), filename); err != nil {
 		if errors.Is(err, ai.ErrActiveModelDeletion) {
-			s.writeProblem(w, http.StatusConflict, "Active Model Conflict", err.Error(), r.URL.Path)
+			s.logger.Warn("attempted to delete active AI model", "filename", filename, "error", err)
+			s.writeProblem(w, http.StatusConflict, "Active Model Conflict", "The active AI model cannot be deleted while in use. Switch to another model first.", r.URL.Path)
 			return
 		}
 		if errors.Is(err, ai.ErrModelNotFound) || errors.Is(err, os.ErrNotExist) {
-			s.writeProblem(w, http.StatusNotFound, "Model Not Found", fmt.Sprintf("Model %q not found", filename), r.URL.Path)
+			s.writeProblem(w, http.StatusNotFound, "Model Not Found", "The selected AI model could not be found.", r.URL.Path)
 			return
 		}
 		if strings.Contains(err.Error(), "invalid") || strings.Contains(err.Error(), "pointer symlink") || strings.Contains(err.Error(), "non-GGUF") {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", err.Error(), r.URL.Path)
+			s.logger.Warn("invalid model delete request", "filename", filename, "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "This file cannot be deleted as an AI model.", r.URL.Path)
 			return
 		}
 		s.logger.Warn("failed to delete AI model", "filename", filename, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Delete Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Delete Failed", "Unable to delete the selected AI model. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -549,7 +556,7 @@ func (s *Server) handleGetAISettings(w http.ResponseWriter, r *http.Request) {
 	settings, err := mm.GetSettings(r.Context())
 	if err != nil {
 		s.logger.Error("failed to get AI settings", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Settings Query Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Settings Query Failed", "Unable to load AI settings. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -577,7 +584,8 @@ func (s *Server) handleUpdateAISettings(w http.ResponseWriter, r *http.Request) 
 
 	updated, err := mm.UpdateSettings(r.Context(), update)
 	if err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Settings Update Failed", err.Error(), r.URL.Path)
+		s.logger.Warn("failed to update AI settings", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Settings Update Failed", "Unable to save these AI settings. Please check your values and try again.", r.URL.Path)
 		return
 	}
 
@@ -599,7 +607,7 @@ func (s *Server) handleReloadAIEngine(w http.ResponseWriter, r *http.Request) {
 
 	if err := mm.ReloadAIEngine(r.Context()); err != nil {
 		s.logger.Error("failed to reload AI backend engine", "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Engine Reload Failed", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Engine Reload Failed", "Unable to reload the AI engine right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -624,7 +632,8 @@ func (s *Server) handleGetAIInferenceLogs(w http.ResponseWriter, r *http.Request
 
 	logs, err := mm.GetScrubbedLogs(r.Context())
 	if err != nil {
-		s.writeProblem(w, http.StatusInternalServerError, "Log Query Failed", err.Error(), r.URL.Path)
+		s.logger.Error("failed to query AI inference logs", "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Log Query Failed", "Unable to load AI activity logs. Please try again in a moment.", r.URL.Path)
 		return
 	}
 

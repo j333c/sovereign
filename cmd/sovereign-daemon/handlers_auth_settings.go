@@ -62,7 +62,14 @@ func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, auth.ErrPasswordTooShort) || errors.Is(err, auth.ErrInvalidEmail) {
-			s.writeProblem(w, http.StatusBadRequest, "Validation Error", err.Error(), r.URL.Path)
+			s.logger.Warn("setup validation error", "error", err)
+			msg := "Please check your email address and password and try again."
+			if errors.Is(err, auth.ErrPasswordTooShort) {
+				msg = "Please choose a longer password and try again."
+			} else if errors.Is(err, auth.ErrInvalidEmail) {
+				msg = "Please enter a valid email address."
+			}
+			s.writeProblem(w, http.StatusBadRequest, "Validation Error", msg, r.URL.Path)
 			return
 		}
 		s.logger.Error("setup completion failed", "error", err)

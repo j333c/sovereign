@@ -120,7 +120,7 @@ export default function GuidesPage({ initialLanguage, initialTopic }: GuidesPage
             ref={navRef}
             onKeyDown={handleNavKeyDown}
             className="flex flex-col gap-1.5"
-            aria-label="Guide topics"
+            aria-label={t.ariaGuideTopics}
             role="tablist"
           >
             {topics.map((top) => {

@@ -367,4 +367,23 @@ export const de: DashboardTranslations = {
     serviceStatusStopped: "Gestoppt",
     serviceStatusError: "Fehler",
     previewChannelToastSuccess: "Erfolgreich zum Vorschau-Release-Kanal gewechselt.",
+
+    // Accessibility & UI string localization (Story 11.4)
+    ariaHome: "Sovereign Startseite",
+    ariaCloseStatusPopover: "Status-Hinweis schließen",
+    ariaSystemStatusTemplate: "Systemstatus: {status}. Klicken für Details",
+    ariaServicesOverview: "Dienste-Übersicht",
+    ariaSettingsCategories: "Einstellungskategorien",
+    ariaGuideTopics: "Anleitungsthemen",
+    ariaCoreFeatures: "Kernfunktionen",
+    ariaFeatureSelection: "Funktionsauswahl",
+    ariaCheckingSystemSafety: "Systemsicherheit wird geprüft",
+    ariaCopyWinDropPath: "Windows-Ablagepfad \\\\sovereign\\drop kopieren",
+    ariaCopySmbDropPath: "SMB-Ablagepfad smb://sovereign.local/drop kopieren",
+    ariaRefreshUploadHistory: "Upload-Verlauf aktualisieren",
+    ariaDismissNotice: "Hinweis schließen",
+    ariaDismissError: "Fehlermeldung schließen",
+    refreshLabel: "Aktualisieren",
+    loadingHistory: "Verlauf wird geladen...",
+    idlePowerLabel: "Ruheverbrauch",
 };

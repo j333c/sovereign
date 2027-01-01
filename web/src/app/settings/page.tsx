@@ -866,7 +866,7 @@ export default function SettingsPage({
             ref={navRef}
             onKeyDown={handleNavKeyDown}
             className="flex flex-col gap-1.5"
-            aria-label="Settings categories"
+            aria-label={t.ariaSettingsCategories}
           >
             <button
               type="button"
