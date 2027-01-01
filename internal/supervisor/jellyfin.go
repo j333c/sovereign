@@ -326,6 +326,16 @@ func (p *JellyfinProvisioner) Provision(ctx context.Context) (*JellyfinProvision
 		p.logger.Debug("existing encoding.xml found; preserving configuration")
 	}
 
+	networkXMLPath := filepath.Join(xmlConfigPath, "network.xml")
+	if _, err := os.Stat(networkXMLPath); os.IsNotExist(err) {
+		if err := writeAtomicXML(networkXMLPath, generateNetworkXML()); err != nil {
+			return nil, fmt.Errorf("failed to write network.xml: %w", err)
+		}
+		p.logger.Info("generated LAN reverse-proxy network.xml configuration")
+	} else {
+		p.logger.Debug("existing network.xml found; preserving configuration")
+	}
+
 	udpPorts := map[int]int{
 		7359: 7359, // Jellyfin Native Auto-Discovery
 		1900: 1900, // DLNA Discovery
@@ -388,6 +398,32 @@ func generateSystemXML() []byte {
 	buf.WriteString("  <PublicPort>8096</PublicPort>\n")
 	buf.WriteString("  <IsStartupWizardCompleted>false</IsStartupWizardCompleted>\n")
 	buf.WriteString("</ServerConfiguration>\n")
+	return buf.Bytes()
+}
+
+func generateNetworkXML() []byte {
+	var buf bytes.Buffer
+	buf.WriteString("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
+	buf.WriteString("<NetworkConfiguration xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\">\n")
+	buf.WriteString("  <BaseUrl></BaseUrl>\n")
+	buf.WriteString("  <EnableHttps>false</EnableHttps>\n")
+	buf.WriteString("  <RequireHttps>false</RequireHttps>\n")
+	buf.WriteString("  <EnableUPnP>false</EnableUPnP>\n")
+	buf.WriteString("  <EnableRemoteAccess>false</EnableRemoteAccess>\n")
+	buf.WriteString("  <InternalHttpPort>8096</InternalHttpPort>\n")
+	buf.WriteString("  <PublicHttpPort>8096</PublicHttpPort>\n")
+	buf.WriteString("  <LocalNetworkSubnets>\n")
+	buf.WriteString("    <string>127.0.0.0/8</string>\n")
+	buf.WriteString("    <string>10.0.0.0/8</string>\n")
+	buf.WriteString("    <string>172.16.0.0/12</string>\n")
+	buf.WriteString("    <string>192.168.0.0/16</string>\n")
+	buf.WriteString("  </LocalNetworkSubnets>\n")
+	buf.WriteString("  <KnownProxies>\n")
+	buf.WriteString("    <string>127.0.0.1</string>\n")
+	buf.WriteString("    <string>10.0.0.0/8</string>\n")
+	buf.WriteString("    <string>172.16.0.0/12</string>\n")
+	buf.WriteString("  </KnownProxies>\n")
+	buf.WriteString("</NetworkConfiguration>\n")
 	return buf.Bytes()
 }
 

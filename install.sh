@@ -500,35 +500,74 @@ start_services() {
 configure_avahi_alias() {
   local avahi_hosts="/etc/avahi/hosts"
   local host_ip="$1"
-  if [ -z "$host_ip" ] || [ "$host_ip" = "127.0.0.1" ] || [ ! -f "$avahi_hosts" ]; then
+  local mdns_unit="/etc/systemd/system/sovereign-mdns.service"
+
+  # Remove any legacy /etc/avahi/hosts entry (collides with host reverse PTR records).
+  if [ -f "$avahi_hosts" ] && grep -q "sovereign\.local" "$avahi_hosts"; then
+    local tmp_file
+    tmp_file="$(mktemp)"
+    grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
+    mv "$tmp_file" "$avahi_hosts"
+    chmod 0644 "$avahi_hosts"
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
+      systemctl restart avahi-daemon 2>/dev/null || true
+    fi
+  fi
+
+  if [ -z "$host_ip" ] || [ "$host_ip" = "127.0.0.1" ]; then
     return 0
   fi
 
-  local tmp_file
-  tmp_file="$(mktemp)"
-  grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
-  printf '%s sovereign.local\n' "$host_ip" >> "$tmp_file"
-  mv "$tmp_file" "$avahi_hosts"
-  chmod 0644 "$avahi_hosts"
-
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
-    systemctl restart avahi-daemon 2>/dev/null || true
+  local avahi_pub
+  avahi_pub="$(command -v avahi-publish-address 2>/dev/null || true)"
+  if [ -z "$avahi_pub" ] || ! command -v systemctl >/dev/null 2>&1; then
+    return 0
   fi
-  log_ok "Registered sovereign.local -> ${host_ip} in /etc/avahi/hosts."
+
+  cat << EOF > "${mdns_unit}"
+[Unit]
+Description=Sovereign mDNS Alias (sovereign.local)
+Requires=avahi-daemon.service
+After=avahi-daemon.service network-online.target
+
+[Service]
+Type=simple
+ExecStart=${avahi_pub} -R -f sovereign.local ${host_ip}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+  systemctl daemon-reload 2>/dev/null || true
+  if systemctl is-active --quiet avahi-daemon; then
+    systemctl enable --now sovereign-mdns.service 2>/dev/null || true
+    systemctl restart sovereign-mdns.service 2>/dev/null || true
+  fi
+  log_ok "Configured sovereign-mdns.service advertising sovereign.local -> ${host_ip}."
 }
 
 remove_avahi_alias() {
   local avahi_hosts="/etc/avahi/hosts"
-  if [ ! -f "$avahi_hosts" ]; then
-    return 0
+  local mdns_unit="/etc/systemd/system/sovereign-mdns.service"
+
+  if [ -f "$mdns_unit" ]; then
+    systemctl stop sovereign-mdns.service 2>/dev/null || true
+    systemctl disable sovereign-mdns.service 2>/dev/null || true
+    rm -f "$mdns_unit"
+    systemctl daemon-reload 2>/dev/null || true
   fi
-  local tmp_file
-  tmp_file="$(mktemp)"
-  grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
-  mv "$tmp_file" "$avahi_hosts"
-  chmod 0644 "$avahi_hosts"
-  if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
-    systemctl restart avahi-daemon 2>/dev/null || true
+
+  if [ -f "$avahi_hosts" ] && grep -q "sovereign\.local" "$avahi_hosts"; then
+    local tmp_file
+    tmp_file="$(mktemp)"
+    grep -v "sovereign\.local" "$avahi_hosts" > "$tmp_file" || true
+    mv "$tmp_file" "$avahi_hosts"
+    chmod 0644 "$avahi_hosts"
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
+      systemctl restart avahi-daemon 2>/dev/null || true
+    fi
   fi
 }
 

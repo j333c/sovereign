@@ -132,6 +132,24 @@ func TestJellyfin_DirectPlayConfigGeneration_Default(t *testing.T) {
 	if !strings.Contains(encContent, "<HardwareAccelerationType>none</HardwareAccelerationType>") {
 		t.Errorf("encoding.xml expected HardwareAccelerationType none, got: %s", encContent)
 	}
+
+	// 3. Verify network.xml trusts Caddy reverse proxy and RFC1918 LAN subnets
+	netFile := filepath.Join(xmlConfigDir, "network.xml")
+	netBytes, err := os.ReadFile(netFile)
+	if err != nil {
+		t.Fatalf("failed to read network.xml: %v", err)
+	}
+	netContent := string(netBytes)
+	for _, want := range []string{
+		"<EnableUPnP>false</EnableUPnP>",
+		"<EnableRemoteAccess>false</EnableRemoteAccess>",
+		"<string>192.168.0.0/16</string>",
+		"<string>172.16.0.0/12</string>",
+	} {
+		if !strings.Contains(netContent, want) {
+			t.Errorf("network.xml missing %s: %s", want, netContent)
+		}
+	}
 }
 
 func TestJellyfin_DirectPlayConfigGeneration_ReusesExisting(t *testing.T) {
