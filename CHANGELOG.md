@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.5] - 2027-01-01
+
+Real-machine browser/UX fixes discovered during `v1.0.0-rc.4` testing.
+
+### Added
+- **NAS share discovery (`POST /api/v1/storage/nas/shares`):** Added SMB (`smbclient -L -g`) and NFS (`showmount -e`) share/export browsing endpoint, OpenAPI 3.1 contract + regenerated `schema.d.ts`, and a **Browse Shares** button with clickable share picker pills in `/setup` (Step 3) and `StorageSettingsTab` across `en`, `de`, `es`, and `fr`.
+- **Direct LAN IP fallback:** Persisted `SOVEREIGN_HOST_IP` in `install.sh` / `sovereign.service` / `docker-compose.yml`, fed it into `MDNSConfig.IPs`, returned `ips` + `fallback_url` from `GET /api/v1/system/ingress`, and surfaced fallback URLs in `/setup`, `/settings` (`SystemSettingsTab`), and `/drop` (`smb://<ip>/drop`).
+
+### Fixed
+- **Invisible setup buttons until hover (`web/src/app/globals.css`):** Added missing `--action-primary`, `--action-primary-hover`, `--action-primary-fg`, `--action-secondary`, `--action-secondary-hover`, `--action-secondary-fg`, and `--focus-ring` variables to `:root`, and gave `/drop`'s Copy button an always-visible border and background.
+- **Real SMB/NFS mounting (`Dockerfile.daemon`, `docker-compose.yml`, `internal/storage/nas.go`):** Installed `cifs-utils`, `samba-client`, and `nfs-utils`, added `cap_add: [SYS_ADMIN]` to `sovereign-daemon` (retaining `no-new-privileges:true`), replaced TCP-only `TestConnection` checks with real SMB auth/share verification (`smbclient -A` with `0600` temp file) and NFS export checks, normalized SMB share paths, and classified auth/share/unreachable/permission/tool errors into calm actionable HTTP responses.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.5`.
+
+---
+
 ## [v1.0.0-rc.4] - 2027-01-01
 
 Real-machine installation fixes discovered during `v1.0.0-rc.3` smoke testing plus green CI static-analysis gates.
