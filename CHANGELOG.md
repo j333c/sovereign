@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.13] - 2027-01-01
+
+Stale network mount startup resilience and updated `v1.0.0-rc.13` real-machine HITL smoke checklist.
+
+### Fixed
+- **Stale NAS mount boot resilience (`internal/storage/storage.go`, `internal/storage/dropzone.go`):** `EnsureDataLayout` and `EnsureDropzoneDirectories` now inspect `/proc/mounts` (`isNetworkMountActive` / `isUnderNetworkMount`) without touching the remote filesystem and skip `os.MkdirAll` on active or stale CIFS/NFS mount points. Prevents `mkdir /data/media: file exists` crash-loops and stuck `/boot` recovery screens when a mounted NAS sleeps or drops offline.
+
+### Changed
+- Rewrote `docs/real-machine-smoke-checklist.md` for `v1.0.0-rc.13` covering `sovereign-mdns.service`, fallback IP, NAS subfolder/mount-target presets, `:rshared`/`:rslave` propagation, stale-mount resilience, pull progress UI, Jellyfin `/media/web/` + `network.xml`, and clean uninstall.
+- Aligned version metadata to `v1.0.0-rc.13`.
+
+---
+
 ## [v1.0.0-rc.12] - 2027-01-01
 
 Conflict-free Avahi mDNS alias service and Jellyfin reverse-proxy `network.xml` provisioning.
