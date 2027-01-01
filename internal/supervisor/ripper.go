@@ -15,7 +15,7 @@ import (
 // Optical ripper add-on spoke constants.
 const (
 	ServiceRipper        = "ripper"
-	ImageRipper          = "sovereign-ripper:1.0.0-rc.19"
+	ImageRipper          = "sovereign-ripper:1.0.0-rc.20"
 	MemLimitRipper       = int64(1024 * 1024 * 1024) // 1024 MiB
 	MemReservationRipper = int64(256 * 1024 * 1024)  // 256 MiB
 )

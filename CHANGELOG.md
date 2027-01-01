@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.20] - 2027-01-01
+
+Detached background local image builds for `sovereign-ripper`, automatic 3-second polling while services start, and inline progress bar in Settings.
+
+### Fixed
+- **Async `sovereign-ripper` image build (`cmd/sovereign-daemon/handlers_services.go`):** Runs unbuilt `sovereign-ripper` Docker builds on the server's tracked background context (15 min timeout) and returns HTTP `202 Accepted` (`status: "starting"`), preventing browser refreshes or proxy timeouts from canceling the build with `context canceled`.
+- **Settings service progress UX (`web/src/app/settings/page.tsx`, `web/src/components/settings/ServicesSettingsTab.tsx`):** Polls service state every 3 s while any service is `starting` and renders an animated inline progress bar during image builds/pulls.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.20`.
+
+---
+
 ## [v1.0.0-rc.19] - 2027-01-01
 
 One-click local build for the optional `sovereign-ripper` add-on, Debian/glibc base for BYO `libdvdcss` compatibility, end-to-end containerized DVD ripping & lossless MKV remuxing, and a live Disc Ripper dashboard card.
