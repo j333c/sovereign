@@ -1,30 +1,76 @@
 # Discover
 
-Every new skill starts here. The outcome is a read-back the user approves before any file exists: what the skill is for, who uses it, what it produces and for whom, when it fires, what shape it takes and by which approach it gets built.
+Outcome: one compact execution plan confirmed in chat before any file is written. Bare paths resolve from `{skill-root}`.
 
-## Mine before you ask
+## Infer first, ask only real gaps
 
-Read what the user already gave you: the request, the conversation so far (tools used, the order of steps, corrections they made, inputs and outputs they showed), files or skills they pointed at. When the conversation itself is the workflow ("turn this into a skill"), most answers are in it. Ask only for the gaps.
+Mine conversation and workspace context before asking. When goal, consumer, and scope are clear — or the user asks to move fast — infer sensible defaults and present the execution plan directly.
 
-## What you need to learn
+Check existing skills, templates and effective overrides first. Prefer the smallest change that solves the problem. When uncertain ask for a concrete failure and what must keep working. Accept a correction immediately. If the user declines, stop.
 
-One or two questions at a time, in whatever order the gaps call for, each with the answer you would infer so the user can just confirm. A user who arrives with a hardened idea or says they want to move fast gets a confirmation and a read-back, not an interview. Five things settle a skill: what it gets done and for whom (two purposes are two skills); who or what consumes the output and what must be true of it for them to act without this conversation in the room, the one line that sets every bar; the phrases a user would type to reach it and the nearby requests it must stay quiet on; what it runs on and where the know-how lives that a model would not already have (a runbook, an incident, a transcript of doing it by hand, the corrections the user keeps making); and whether the output can be checked objectively, which decides how much the build leans on evals. Ask too how it registers with BMad, with a guess from `uv run {skill-root}/scripts/registry.py --project-root {project-root}`, which lists the installed module records with their prefixes, whether `bmad` is set up, whether the project is a skills repository, and the skills already wired to BMad but registered nowhere: no `_bmad/` and nothing said about BMad, a plain skill outside the registry, which help and update checks never see; `_bmad/` present and a skill that reads config, maintains a project file, has a path a team would set, or that the user wants `bmad` to recommend, a single-skill module with its own record; a skills repository with a record, a module the user named, or a name carrying an installed module's prefix, a member of that module; several skills described, a new module. Say the guess and its one-line consequence. And ask where it will run, with the inferred answer offered: the user's own agent and model, an organisation whose harness and model are known, or distributed to people whose model is unknown. That last answer decides whether anything can be measured against the model in the room.
+Ask only for gaps that change shape, behavior, or location:
 
-The shape surfaces on its own from those answers: a persona with a menu of things it does is an agent; memory across sessions is a memory agent; teams swapping steps without forking is a rendered skill; mostly deterministic work is a script-backed utility; shipping with other skills or needing its own config questions is a module. Each `shapes/<shape>/shape.md` says how to recognise that the conversation has reached it; do not offer the list.
+- Outcome and intended user, splitting work when ownership or independent reuse warrants it.
+- Consumer and what must be true for them to act without this conversation.
+- Trigger phrases users type and nearby requests to ignore.
+- Non-inferable know-how, local conventions, or repeated corrections.
+- Where it runs (personal setup, team with known tools, or general users).
 
-Push back where the idea is thin: is this a skill at all or a one-off the user could ask for directly; a project convention, which belongs in the project's instructions file; a constraint a script could check, which belongs in a script; what input would break it; what it should require or recommend from the skills already installed. A skill whose job is to hold what the user would otherwise type every time, a format, a preference, a convention, a persona, is warranted by that alone; do not test whether the model can follow the instruction when given it, since nobody doubts that. Where the skill instead claims to teach the model something, the target model is fixed (the user's own, or their organisation's), and the user has not asked to move fast or run on their own, ask for one real input and run its trigger phrase alone, not the specification, through a subagent with no skill. If that already gives what the user wants, say so and propose no skill, or one for only the part it got wrong; if it fails, the trace is the first evidence of what the skill has to teach. For a distributed skill the model is unknown and the question belongs to a baseline eval on the user's cases, offered at ship. Offer what the outcome implies but nobody named: the sibling intent (update beside create), the input nobody mentioned. One line each; the user picks, and a decline is not re-proposed.
+Propose EARS and pragmatic ASD-STE100 as the output contract only for technical specs, requirements, tickets, invariants, or policies consumed by coding agents, QA verifiers, or compliance reviewers.
 
-## The read-back
+## Pick the shape
 
-Present, and wait for a yes or changes:
+Name only the single shape required (an agent offering coached documents also uses `document-template`):
 
-- Name, kebab-case, asked rather than assumed, with a proposal. Suggest a prefix of the user's own, their org or module code (`acme-release-notes`), and say why in a line: it tells custom from core BMad at a glance in listings, logs and traces, and a module's skills then sort together. Do not propose `bmad-`; it belongs to modules shipped by the bmad-code-org, whose skills are `bmad-<code>-<skill>`, agents `bmad-<code>-agent-<name>`, the code dropped for core. A skill joining a module takes the module's prefix.
-- One line on what it is for.
-- The description draft, as it will ship, written to the canon's description rule: a five-to-eight-word summary, then `Use when` with the quoted phrases a user would type. For a skill only ever called by name, a one-line description with model invocation disabled where the host supports it.
-- Shape, with one line on why the conversation landed there.
-- Registration, one of: plain skill outside the registry; single-skill module, its own `bmod.toml` and `help/help.md`, visible to `bmad` setup, help and updates; member of `bmod-<code>`, its `bmod.toml` naming the record, whose skill list, help and, for an agent, roster change; first skill of a new module. One line on why.
-- Approach, with one line on why: lean (default) when the user wants the skill; eval-first when the output is checkable and the user wants proof; the skill-creator loop when they want to iterate on measured results; scaffold when they will write it themselves.
-- Where it will live, proposed from what is there rather than asked: `{workflow.skills_folder}/<name>` when that is set; inside the module it joins; else `skills/<name>` at `{project-root}` when that folder holds `*/SKILL.md` (a skill repo, whose source is what to edit); else the folder the user's agent reads skills from (`.agents/skills/`, `.claude/skills/` or the like, writing at the symlink's target when one links to the other), where it is live the moment it is written; else `~/.claude/skills/<name>` or `~/.agents/skills/<name>` when the skill is for the user everywhere or there is no project.
-- The files it will have, one line each, and any script worth writing because the work is deterministic or would be rewritten every run.
+- **Coached document session:** prefer `document-template` alone, then `agent` carrying templates, and a standalone skill only when coaching fails. A standalone template needs only document, reader, real example, offering agent, and file path; skip Registration and load and read `shapes/document-template/shape.md` in full on approval.
+- **Consistent judgment or voice** — `agent`. Identify the decision the stance improves or the tone the user wants. Offer a menu when it aids discovery.
+- **Personal history** — `memory-agent` when one owner needs learned facts, corrections and recall across sessions. Name what survives and what stays private. Keep shared policy in a project source. Ask about taught capabilities, unattended work and outside folders only when relevant.
+- **Render-time template substitution:** `rendered` only on explicit Jinja request; plain `customize.toml` avoids renderer coupling unless teams swap prose inside steps or capabilities.
+- **Everything else:** `plain-skill`, including skills with inline shell commands or an earned script.
 
-Approval sets `{target}` and fixes the read-back; later files work from it, not from a re-asked user. The user can change it at any point afterwards; a change redoes only what it touches. Then load `approaches/<approach>.md`: `approaches/lean.md`, `approaches/eval-first.md`, `approaches/skill-creator-loop.md` or `approaches/scaffold.md`.
+Personal skills need no `customize.toml`; personal agents keep only persona and activation steps there until team overrides are needed.
+
+## Push back when warranted
+
+Challenge thin ideas once before committing to a build:
+
+- Point out when a request is a one-off prompt or belongs in `AGENTS.md`.
+- Apply the script ladder in `canon.md` before proposing code.
+- Ask about failures or dependencies only when they change the design.
+
+A skill encoding a recurring format, preference, or persona needs no bare-model proof test.
+
+For a disputed benefit, compare the natural request against a minimal alternative on one decision and one boundary. Preserve unexercised constraints. Offer `bmad-eval` customization mode if an existing override might explain the gap.
+
+## Registration
+
+When `_bmad/` exists or the user wants BMad registration, run `uv run "{skill-root}/scripts/registry.py" --project-root "{project-root}"`. Default to `single-skill-module` in a BMad workspace, member of `bmod-<code>` when extending an existing module, `multi-skill-module` for related skills built together (run Module plan first), or an unregistered plain skill when `_bmad/` is absent or unwanted.
+
+## Module plan (multi-skill modules only)
+
+Confirm **The module plan** in chat before discovering members (load and read `shapes/module/shape.md` in full only at scaffolding):
+
+- Module code and parent folder.
+- Each member's name, one-line outcome, and shape.
+- Shared config questions (`key`, `prompt`, `default`, `scope`) and which members read each.
+- Agent roster entries (`name`, `title`, `icon`) and any party-mode group.
+- Build order (dependencies first).
+
+Write approved multi-skill plans to `{reports_folder}/bmod-<code>-build/plan.md` (recover `{reports_folder}` via `SKILL.md` activation steps 1 and 5 if absent). Single-skill plans stay in chat; write no `plan.md` for a single skill.
+
+## The Smithy execution plan
+
+Use what the user has already approved. Present remaining decisions together and wait for agreement before writing. Validate technical assumptions such as update paths even when the plan came from the user.
+
+- **Name:** kebab-case; module code prefix for module skills, user/org prefix for standalone (`bmad-` is reserved for `bmad-code-org` modules).
+- **Outcome and consumer:** one line stating output, consumer, and bar.
+- **Description draft:** written to `canon.md` (load and read `canon.md` in full first if unread).
+- **Shape:** `plain-skill`, `agent`, `memory-agent`, `document-template`, or `rendered`, with one line on why.
+- **Registration:** `single-skill-module`, member of `bmod-<code>`, or unregistered plain skill, with one line on why.
+- **Approach:** `lean` (default), `eval-loop` (for `bmad-eval` proof or trigger tuning), or `scaffold` (starter `[TODO:]` files only).
+- **Location** — prefer the approved path, then `{workflow.skills_folder}` or the repository source folder. Keep unfinished scaffolds outside active installs.
+- **Files:** one line per file, starting with zero scripts unless Rung 3 of `canon.md` justifies one.
+
+A standalone document template plan lists only document, reader, template id, file path, and offering agent.
+
+On approval, set `{target}`, then load and read in full `approaches/lean.md` (`lean` or `scaffold`), `approaches/eval-loop.md` (`eval-loop`), or `shapes/document-template/shape.md` (standalone document template).

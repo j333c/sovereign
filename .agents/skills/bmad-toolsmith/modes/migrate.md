@@ -1,31 +1,51 @@
 # Migrate
 
-Convert an old-format module into a bmod in place. The old format is a `<code>-setup` skill, or for one skill a `module-setup.md` in its assets, carrying `module.yaml`, `module-help.csv` and merge scripts that wrote `_bmad/config.yaml` and `_bmad/module-help.csv`. The new format is a record `bmad` reads: `bmod.toml`, `help/`, `roster.toml`. Nothing is deleted before the user approves the whole plan.
+Convert an old-format module into a bmod in place, updating its packaging and config reads. The old format is a `<code>-setup` skill — or `assets/module-setup.md` in a single-skill module — carrying `module.yaml`, `module-help.csv`, and merge scripts that wrote `_bmad/config.yaml` and `_bmad/module-help.csv`. Bare paths resolve from `{skill-root}`. <!-- legacy migration input -->
 
-## Read everything
+## Read the legacy module
 
-`{target}` is the module folder: the one holding the member skills and the setup skill, or for a one-skill module that skill's folder. Run `uv run {skill-root}/scripts/scan_legacy_module.py {target}` and read its JSON: `module` (code, version, greeting, agents), `config_keys` (key, prompt, default, user_setting, kind, unconvertible reasons), `help_rows`, `skills`, `legacy_reads` (every config read by skill, path and line), `setup_skill`, `files_to_delete`. Ask the user only for `update_source`, the pushed `github:<owner>/<repo>` or `github:<owner>/<repo>/<path>`. `{bmad_version}` is the `version` in the `bmod-core-tools` record installed beside `{skill-root}`; ask when it is not installed.
+`{target}` is the folder holding the member skills and setup skill, or a one-skill module's own folder. Inspect `{target}` directly:
 
-## The plan
+- Read `module.yaml` (code, version, greeting, optional `agents` roster, config keys with `prompt`, `default`, `user_setting`, and any `single-select`, `multi-select`, `confirm`, or validation fields) and `module-help.csv` if present. <!-- legacy migration input -->
+- Identify legacy packaging files to remove: the `<code>-setup` skill folder (or `assets/module-setup.md`), `module.yaml`, `module-help.csv`, `bmad-manifest.json`, and merge scripts (`merge-config.py`, `merge-help-csv.py`, `cleanup-legacy.py`). <!-- legacy migration input -->
+- Search remaining member skills (`.md`, `.toml`, `.yaml`, `.yml`, `.json`, `.py`) for legacy config reads (`_bmad/config.yaml`, `_bmad/<code>/config.yaml`, `config.user.yaml`, `module.yaml`, `module-help.csv`, `module-setup.md`, or setup-skill invocations) and removed v6 placeholders (`{user_name}`, `{communication_language}`, `{document_output_language}`, `{user_skill_level}`, `{planning_artifacts}`, `{implementation_artifacts}`, `{project_knowledge}`). <!-- legacy migration input -->
 
-Show it whole, as tables, then wait for a yes:
+Ask the user only for `update_source` (`github:<owner>/<repo>` or `github:<owner>/<repo>/<path>`).
+
+## The Smithy execution plan
+
+Show the full migration plan as tables in chat and wait for approval:
 
 Files, old to new:
 
-- `files_to_delete` (the setup skill or `module-setup.md`, `module.yaml`, `module-help.csv`, the merge scripts): deleted. `retired.toml` lists `setup_skill` under `removed` when there was one.
-- `module` to `bmod-<code>/bmod.toml`: `code` and `version` as scanned; `update_source` from the user; `skills` as scanned; `post_install_message` from `greeting`; one `[[bmod.config_questions]]` per entry of `config_keys`, `scope = "user"` where `user_setting` was true. `agents` to `roster.toml`: `code`, `skill`, `name`, `icon`, `title`, and `description` as `persona`.
-- `help_rows` to `help/help.md`: one entry per skill from its rows, what it gives and when to recommend it; preceded-by and followed-by become what to offer next. A skill with many rows gets a `help/<skill>.md` topic named in `help.md`.
-- Each skill: a `bmod.toml` with `[skill]` (`bmod`, `source`) and `scripts` when it ships any.
-- A folder with one skill: the single-skill shape, both tables in that skill's `bmod.toml` and `help/help.md` beside it, no `bmod-<code>/`.
+- Legacy packaging files: deleted. `retired.toml` lists the old setup skill under `removed` when one existed.
+- `module.yaml` to the record's `bmod.toml` (`bmod-<code>/`, or the skill's own folder for one skill): `code`, `version`, `skills`, `update_source`, and `post_install_message` (from `module_greeting`). Put defaults most teams leave unchanged under `[bmod.config_defaults]`, keeping `[[bmod.config_questions]]` only for choices users must answer (`scope = "user"` where `user_setting` was true). <!-- legacy migration input -->
+- `agents` in `module.yaml` to `roster.toml`: `code`, `skill`, `name`, `icon`, `title`, and `description` as `persona`. <!-- legacy migration input -->
+- `module-help.csv` rows to `help/routing.toml` (module rules and routes), `[skill.help]` in each member's `bmod.toml`, and optional frontmatter-indexed `help/<topic>.md` files (`title`, `when`, `tags`, `related`) when a domain needs depth. <!-- legacy migration input -->
+- Each member skill: `bmod.toml` with `[skill]` (`bmod`, `source`, and `scripts` when it ships any).
 
-Config keys, old to new, one row per `legacy_reads` entry: every read becomes `uv run {project-root}/_bmad/scripts/resolve_config.py --project-root {project-root} --key ...`. `output_folder` is `core.output_folder`; reads of `user_name`, `communication_language` and `document_output_language` go, since v7 has no such keys; a module key is `modules.<code>.<key>`. A key equal to the code or starting with `<code>.` must be renamed; offer to drop a module name repeated inside a key. Fallbacks to the legacy per-module file go.
+Config reads and placeholders, old to new (one row per match). Each skill reads every key it uses in one `uv run "{project-root}/_bmad/scripts/resolve_config.py" --project-root "{project-root}" --key ...` call at activation; placeholders for active keys (`{output_folder}`) stay intact:
 
-Cannot convert, listed plainly from `unconvertible`, with what it means for the user: a select question becomes one string (put the options in the prompt and the default option in `default`, or drop it); validation, directories and post-install notes have no equivalent, so the skill handles them or they go; headless and inline-argument setup is gone because `bmad setup` has none; existing answers in `_bmad/config.yaml` are not carried, so `bmad setup <code>` will ask again.
+- `output_folder` becomes `core.output_folder`.
+- `planning_artifacts` and `implementation_artifacts` become `{output_folder}/{active_initiative}` via `--key core.output_folder --key core.active_initiative` (omitting `/{active_initiative}` when unset). Documents land at `<type>-<slug>/<type>-<slug>.md`; skills with `customize.toml` expose that path as `<type>_output_path`.
+- `project_knowledge` has no core key: ask whether the module needs its own question or name the project's docs folder in prose.
+- `user_name`, `communication_language`, `document_output_language`, and `user_skill_level` have no core key: remove those reads and rewrite sentences that relied on them.
+- Module keys become `modules.<code>.<key>`. Rename keys equal to `<code>` or prefixed with `<code>.`; offer to drop redundant module names inside keys.
+- Remove fallbacks to legacy per-module config files.
+
+Unconvertible features and their impact:
+
+- Select or boolean questions become plain string questions (list options in `prompt` with the default option in `default`) or are dropped.
+- Validation rules, auto-created directories, and post-install notes have no manifest equivalent; move them into the skill or drop them.
+- Headless and inline-argument setup disappears because `bmad setup` is interactive.
+- Prior `_bmad/config.yaml` answers are not imported, so `bmad setup <code>` will ask again.
 
 ## Convert
 
-On approval: load `shapes/multi-skill-module/shape.md` or `shapes/single-skill-module/shape.md` and emit from its templates; rewrite every config read as planned, and remove each skill's step that ran the setup skill or loaded `module-setup.md` when unregistered; write `retired.toml`; then delete `files_to_delete`, and nothing else.
+After approval, stage the module in a temporary project with a recovery copy. Keep prior answers available for re-entry and preserve user assets in any retiring folder.
 
-## Check
+Load and read `shapes/module/shape.md` in full. Write the record, member manifests, roster, help and retirements. Apply the planned config changes and remove only the listed legacy files in staging.
 
-Run the checks of `modes/validate.md`: `validate_manifests.py` when the result sits in a repository with `skills/*/bmod.toml`, and `init_skill.py --check` and `scan_paths.py` on each skill. `scan_paths.py` also catches an old-format name the rewrite missed. Fix until clean, then load `ship.md`.
+Validate the replacement, setup answers, dependencies, routes and retained assets there. On failure leave the original intact. On success apply only the approved diff to the unchanged source, preserving the recovery copy through verification.
+
+Then load and read `ship.md` in full.

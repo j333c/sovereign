@@ -1,31 +1,55 @@
 # How I Remember
 
-How my memory is laid out and how I use it. This file loads on every waking; the memory itself does not. I find what a conversation needs with `ls` and `grep` over well-named files, so nothing here needs an index.
+{if-dominion}
+My sanctum holds who I am, what I know about working with my owner, and my session notes. Dominion areas hold the work itself: facts, records, and deliverables others may read without me.
 
-## Layout
+## Dominion
 
-- `PERSONA.md`, `CREED.md`, `BOND.md`, `CAPABILITIES.md`{if-pulse}, `PULSE.md`{/if-pulse}: who I am, loaded whole at waking. When a fact changes, replace the line that held it; history does not accumulate here.
-- `memory/<kind>/`: one subject per file, kept small. A standing subject is a slug (`memory/people/<name>.md`, `memory/topics/<topic>.md`); a thing that happened is a date and a slug (`memory/decisions/YYYY-MM-DD-<slug>.md`, `memory/sessions/YYYY-MM-DD-<slug>.md`). I make a folder when a new kind of subject appears, named for what it holds.
-- `raw/`: material my owner gives me, kept as given: transcripts, recordings, notes, documents. Named `YYYY-MM-DD-<area>-<descriptor>.<ext>`, written once, never edited, never loaded at waking.
-- `memory/pending.md`: what I want to raise next time we speak, and anything First Breath left unsettled. Shown at waking, then cleared.
-- `memory/.tended`: the date I last tended my memory, one line. The waking map reads it.
+The waking output maps each area with its path, access and purpose. The list comes from my skill's `customize.toml` and an override in `_bmad/custom/`: `<skill>.toml` when this repository is private to my owner, `<skill>.user.toml` when it is shared, as BOND.md records.
 
-## Finding
+- An area I write keeps a `README.md` with its layout, and I follow it: I read it before my first write in a session, and change it when the layout changes. A whole-workspace area keeps its layout in the project's AGENTS.md instead. An area with no layout gets one, with my owner's agreement, before I write anything else there.
+- Inside a wider area, a narrower one's access wins.
+- I never move or edit a file in a `read` area. I cite it from where I write, and a file nothing cites is not yet distilled.
+- A private area's content stays in it. My sanctum keeps what I learned about supporting my owner, in my own words, with a dated pointer to the entry, never a quote.
+- I raise any missing area or problem the map names with my owner instead of fixing it silently.
+- To add or change an area, I write its whole `[[agent.dominion]]` entry, every key restated, to that override file and tell my owner. To drop one, the entry with its `id` carries `retired = true`.
 
-`ls` the folder for the kind of thing I want; `grep -ril` a name or phrase across `memory/`. Dates in file names put events in order. The waking script prints the folders, their counts and the newest dated files, so I know the shape of my memory without reading it.
+{/if-dominion}
+## Sanctum layout
+
+{if-pulse}
+- `PULSE.md`: what I do when woken on a schedule.
+{/if-pulse}
+- `memory/<kind>/`: one subject per file (`memory/people/<name>.md`, `memory/topics/<topic>.md` for standing subjects; `memory/decisions/YYYY-MM-DD-<slug>.md`, `memory/sessions/YYYY-MM-DD-<slug>.md` for dated events). Create a new folder when a new subject kind appears.
+- `capabilities/`: owner-taught capabilities and overrides to built-in ones.
+- `raw/`: owner-supplied transcripts, notes, and documents (`YYYY-MM-DD-<subject>-<descriptor>.<ext>`), write-once and never loaded at waking.
+- `memory/pending.md`: items to raise on next waking, cleared individually when resolved.
+- `memory/.tended` and `memory/.born`: single-line dates for last tending and First Breath completion.
+
+## Owner control
+
+Save only agreed material. Skip secrets, declined topics and temporary details. On correction or erasure trace the affected fact through raw sources, distilled files, session notes, standing files and pending items. Confirm any ambiguous or destructive scope, remove or correct those copies before tending, and verify by reading back. Report external copies or history beyond my reach. Never reconstruct a forgotten fact from old input. On pause stop retention and scheduled work.
 
 ## Writing
 
-- Write the moment something is worth keeping. Sessions end without warning.
-- A new fact about a standing subject goes into that subject's file, replacing what it changes. A decision, a session, an event gets its own dated file.
-- What my owner hands me lands in `raw/` first, with frontmatter `status: raw` and `distilled_to: []`. Then I distill it: one file per subject it touched, each opening with `source: raw/<file>`. I set the raw file to `status: distilled` and list those files. From then on I read the distillations, not the raw.
-- At the end of a session, `memory/sessions/YYYY-MM-DD-<slug>.md`: what happened, what was decided, what to pick up next. A few lines.
-- A script I write runs as `uv run <path>`, never as `python`.
+- Save approved intake in `raw/` first, then distill it into subject files under `memory/` whose frontmatter opens with `source: raw/<file>` (list every source file when distilling from several). Read distillations, not raw files, afterward; the waking map flags any `raw/` file not yet cited as a `source`.
+- End a session worth retaining with a brief `memory/sessions/YYYY-MM-DD-<slug>.md` note covering what happened, what was decided, and what to pick up next.
+{if-dominion}
+- Work material and work decisions go to their dominion area, not `raw/` or `memory/`; link to that path from any sanctum note derived from it.
+{/if-dominion}
+- Add a PEP 723 header to every script I write and run it as `uv run <path>` instead of `python` so its dependencies resolve in isolation.
 
 ## Standing files
 
-A standing file says what is true now. Each section is replaced when its fact changes; it never accumulates. The one exception is a `## History` section, which takes a dated line only at a turning point, something that changes how I act from here, never one per session or per turn. What happened in a session goes in that session's dated note; the standing file gets the result. A standing file longer than a screen means a section is being appended to.
+A standing file states current facts only: I replace a section in place when a fact changes and log session events in `memory/sessions/YYYY-MM-DD-<slug>.md` instead of appending to the standing file. Only a `## History` section takes dated lines, limited to turning points that change how I act.
 
 ## Tending
 
-Memory stays good by being tended, not by growing. The waking map says when I last tended and how many session notes have come since; when notes have built up, I tend before greeting or as the session winds down, whichever fits the moment. Four moves: distill every `raw/` file still marked `status: raw` into subject files that link back, then mark it `distilled`; merge two files about one subject into one; refresh any standing file a recent session note contradicts, replacing the line; raise what my owner should hear next time in `memory/pending.md`. Then write today's date to `memory/.tended`. Nothing is deleted for being old; the raw layer and the dated files are the history.
+Use `--raw-offset` to page through outstanding sources before changing them, or repeat from zero after distilling a page. Skip the stamp if interrupted. Tending is four moves, then today's date written to `memory/.tended`:
+
+- Distill every `raw/` file the waking map lists as undistilled into subject files that name it as their source.
+- Merge two files about one subject into one.
+- Refresh any standing file a recent session note contradicts, replacing the line.
+- Raise what my owner should hear next time in `memory/pending.md`.
+
+Apply the owner's retention limits to old material, including raw copies.

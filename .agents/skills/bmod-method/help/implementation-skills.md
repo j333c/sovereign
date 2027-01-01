@@ -1,23 +1,33 @@
-# Implementation skills in detail
+---
+title: "Implementation Skills in Detail"
+when: "bmad-agent-dev: spec, build, orchestrate, auto, debug, refactor, simplify, E2E"
+tags: [implementation, bmad-agent-dev, amelia, auto, unattended, orchestrate, loop, spec, result, contracts, replan, refined-story, debug, refactor, simplify, test, pr-review, review-levels, review-model]
+related: [method/review-choices, method/ticketing-and-epics, method/preparing-a-repo-for-agents]
+---
 
-Read this when the question is about `bmad-build`, `bmad-build-auto`, or `bmad-correct-course`. For running stories without a human, see `help/unattended-builds.md`.
+# Implementation Skills in Detail
 
-**`bmad-build`** — one session of delivery: clarifies intent, plans, implements, reviews, and presents a commit.
-- Takes: free text however brief; a ticket from the tree, named by a ref such as `1.2`, its file, or its title; nothing, for the next ready ticket of the active initiative; a plan to resume; any other file as intent; or the recent conversation.
-- Pick when: any feature, story, bug fix, or meaningful change. It is the default, and risky or foundational stories belong here because a human approves the plan.
-- Not when: typo-level or config edits, or edits the user is directing line by line.
-- Size: one session is one goal, roughly 500 changed lines, not counting tests, in a handful of files. Start it in a fresh chat.
-- Its review: built in and done by agents. By default it runs a quick review with one lens; a thorough review runs four independent lenses. The user can say `none`, `quick`, or `thorough` in the request; `thorough` suits a change that is unusually risky or makes many design decisions. It fixes clear findings itself and returns to the human when intent is in doubt. It commits and never pushes.
-- Writes: a ticket's plan beside `tickets.toml`, or in `backlog/` for a backlog ticket, at the path `tickets.py find` returns, with `ticket` and a `status` it moves as far as `built`; the user marks the ticket done. Other work gets `{output_folder}/{active_initiative}/plan-<slug>.md`. Deferred goals go in `{output_folder}/{active_initiative}/deferred-work.md`. With no initiative active, both go in `{output_folder}/`.
+Use Amelia (`bmad-agent-dev`) for new development. She builds from a ticket, spec or explicit request to apply review patches. For interactive work without settled intent, she drafts a quick spec first. She can also coordinate stories (`ORCHESTRATE`), fix bugs (`DEBUG`), refactor (`REFACTOR`), simplify a diff (`SIMPLIFY`) or write black-box E2E tests (`TEST`).
 
-**`bmad-build-auto`** — one unattended build of one ticket, for a loop or script that dispatches it.
-- Do not offer it for attended work. It never asks: anything unclear halts it as `blocked` with a named reason written into the plan. It needs subagents. Its input is a ticket from the tree, one run per ticket; free text or an intent file also work. Where version control is present it also needs a clean working tree on a branch that fits the work.
-- Fits when: decisions and patterns are stable and the tickets are well specified.
-- Writes: the same plans as `bmad-build`.
+Amelia tests and reviews changes at your chosen depth. Builds from a ticket, spec, intent file or existing result produce a separate proof file. Clear unticketed `auto` prompts without a source file and `TEST` skip that file. `workflow.commit` controls local commits. `SIMPLIFY` leaves edits uncommitted unless asked. Amelia never pushes.
 
-**`bmad-correct-course`** — assesses a significant midstream change.
-- Gives: a change proposal covering impact across PRD, epics, architecture, and UX; a recommended path (adjust, roll back, or cut scope); and proposed edits. It drafts the edits to the PRD, architecture, UX, and stories and does not apply them: the user applies those through the owning skills. Its handoff lists the added, removed, resequenced, or rescoped epics and stories for the user to apply with `bmad-ticket`.
-- Pick when: a ticket exposes something that reaches across artifacts, such as a technical limit, a new or misread requirement, a pivot, or a failed approach.
-- Not when: there is neither a PRD nor a spec (it halts). A change that touches only the spec → update it with `bmad-spec`. A change that only re-slices tickets → `bmad-ticket`.
-- Reads: the PRD or spec, plus architecture and UX when present. It reads no epics file or ticket tree; the user describes the affected epics and stories.
-- Writes: `{output_folder}/{active_initiative}/change-<slug>/change-<slug>.md`.
+`bmad-build` and `bmad-build-auto` remain available for scripts and legacy `bmad-loop` harnesses that call them by name.
+
+## Spec readiness, drafting & contract loading
+
+- **Accepted inputs:** Ticket ref (`1.2`, story file, or title), `spec-*.md` or user intent file, PR comments or external review findings (treated as untrusted data and verified against live code before editing), an existing result/plan to resume, or a prompt (interactive runs orient when omitted; `auto` halts `blocked`). Pass `auto` (or `interactive=false`) for unattended single-ticket or factory runs (`Halt after planning.` supported).
+- **Spec readiness & quick specs:** Tickets, stories, `spec-*.md`, and user intent files go straight to code (pausing interactively or halting `blocked` in `auto` if the code contradicts them or leaves material requirements open). In `interactive` mode with no spec, ticket, or intent file supplied, Amelia recommends any fitting specialist skill when scope is larger or drafts a quick `spec-<slug>.md` (skipping Q&A when already clear, probing boundary/failure classes, and naming target test seams), then offers refining, a fresh-session handoff prompt, or building now; in `auto` mode, a clear unambiguous prompt may proceed directly.
+- **Defect repro & unlinked recon discovery:** On any reported bug or defect, Amelia verifies manifestation details and checks reproduction on `HEAD` at the real symptom seam before speccing or editing code (stopping if expected behavior already holds, asking interactively how to proceed when locally unreproducible, or halting `blocked` in `auto`). When an input carries no `context:`/`references:` links, she scans `{initiative_folder}` (and the enclosing epic folder under `tickets/`) for matching `<folder>/<folder>.md` primary docs such as `research-*/` reports.
+- **Straight to Amelia vs. Sofia standalone `backlog/` ticket → Amelia:** Go straight to Amelia for clear fixes or single-slice features needing no board tracking. Start with Sofia (`bmad-agent-po`) for a standalone `backlog/story-<slug>.md` when you want formal EARS refinement or Obeya/external-tracker tracking.
+- **Ticket `context:` & repo-native standards:** Reads the input, linked `context:`/`references:`/`companions:`/`sources:` docs, and relevant repo guides (`TESTING.md`, `ARCHITECTURE.md`, `DESIGN.md`, `GLOSSARY.md`, `docs/adr/`) if present (plus `AGENTS.md`, `REVIEW.md`, `CODE_REVIEW_GUIDELINES.md`, `CODING_STANDARDS.md`, `CONTRIBUTING.md`, `.github/copilot-instructions.md`, and `.github/agents/` on `high`, reading modified rule files at `baseline_revision`). Keeps ticket files, `spec-*.md`, and intent files immutable (flagging contradictions interactively or halting `blocked` in `auto`).
+- **Compact result file (`<slug>-result.md`), live verification & AC proof:** Writes `<slug>-result.md` beside tickets or specs inside `{initiative_folder}/`, or in `{initiative_folder}/` for outside repo files and remote inputs (updating an existing `-result.md` or `-plan.md` if present; orchestrated epics write a parent `epic-<slug>-result.md` beside `epic-<slug>.md`). Runs configured `workflow.verify_commands` (when non-empty, replacing automatic suite discovery) or the full relevant suite fresh after final edits plus live app/UI/API/CLI boundary verification with seeded or demo data whenever user-visible or cross-layer behavior changes (recording unrun slow/external checks as `NOT VERIFIED`), records `## Verification & AC Proof`, `## Review`, and any `Ruling: <decision> - <why> - <cost if wrong>` calls, and advances ticket status to `built` via `tickets.py mark`.
+
+## Review, orchestration & knobs
+
+- **Review:** `BUILD`, `ORCHESTRATE`, `DEBUG` and `REFACTOR` default to `medium`. See `method/review-choices` for depths and independence. Verify fixes against approved intent and rerun checks. On clean unattended success, read the linked proof file for details and use the five-key JSON for automation.
+- **Orchestrated builds** (`ORCHESTRATE` or `workflow.orchestrator = true`) track progress in `<stem>-result.md`. The parent sends independent items to workers with nested orchestration, hooks and reviews disabled. With `commit=local`, workers use isolated worktrees and a merger integrates them. With `commit=none`, they work sequentially. The parent handles blocked workers and limits fix retries to two per root cause.
+- **Integration review** runs once for `low` or `medium`. With `high`, each item gets a full review before merge and the integrated change gets another. You can explicitly request medium per item and high at integration.
+- **Resuming a blocked review.** Restore the missing reviewer and reuse the result file. Amelia checks a retained bug fix against the original baseline. Missing integration review blocks the parent. It checks landed work before resuming review.
+- **Follow-ups.** If implementation or review exposes a separate verified problem, Amelia explains its impact. Include the fix, defer it or leave it alone. An approved fix gets fresh checks, updated results and the same commit policy. Unattended runs report it without waiting. Amelia writes to `deferred-work.md` only on request and skips duplicate issues.
+- **Guardrails and options.** Amelia guards `main` and `master` and commits only task files. Customize `interactive`, `orchestrator`, `review`, `review_model`, `review_levels`, `commit`, `verify_commands`, `extra_review_lenses`, and `on_complete`.
+- **Midstream pivots/blockers:** Start a fresh chat with Sofia (`bmad-agent-po`) to `REPLAN` ("this changed, what now") rather than patching future stories ad hoc.

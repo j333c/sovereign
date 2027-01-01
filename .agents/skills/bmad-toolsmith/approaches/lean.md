@@ -1,27 +1,31 @@
 # Lean
 
-The default approach. Its outcome: the smallest skill that does the job, tried once on the user's real input before it is polished, at `{target}`.
+Outcome: the smallest skill at `{target}` that serves its consumer, tried once on real input before shipping (or valid starter files with `[TODO:` markers when running in scaffold mode). Bare paths resolve from `{skill-root}`.
 
-## Scaffold
+## Write starter files from shape
 
-`uv run {skill-root}/scripts/init_skill.py --name <name> --dest <parent folder> --shape <shape> --description "<approved description>"`, with `--dirs` for only the folders the read-back listed and `--bmod <record> --source <update_source>` when the read-back registers it as a member; a single-skill module's record and help come from `shapes/single-skill-module/shape.md` at the write step. Then load `shapes/<shape>/shape.md` for the files the shape emits and the rules they follow.
+Load and read `shapes/<shape>/shape.md` in full (and `shapes/module/shape.md` in full when the execution plan registers the skill in BMad). Create `{target}` with only the folders the plan named.
 
-## Write the smallest version
+### Scaffold mode
 
-Write `SKILL.md` to `canon.md`. Show the draft and the description in chat before writing any further file, because a user who moves the bar now saves every file written after it.
+When the approved approach is `scaffold` (the user will write the prose themselves), choose a draft folder outside active skill roots for `{target}` and write the shape starters there (copying memory-agent `.py` scripts byte for byte per `shapes/memory-agent/shape.md`), filling structural fields and leaving unfinished prose as `[TODO:` markers — including in `description` when no description was approved yet.
 
-## Try it
+Give a five-line orientation in chat: `description` is the whole trigger, where domain know-how goes, what each created folder holds, that references stand alone one level deep, and the core test in `canon.md`. Then load and read `ship.md` in full.
 
-When the user has a real input (a request they made by hand, a file, a transcript), run the skill on it once in a fresh context, a subagent that sees only `{target}` and the input, and read the transcript, not just the output. What the trace means:
+## Draft the smallest `SKILL.md`
 
-- Several approaches tried before one worked: an instruction is too vague. Name the default.
-- An instruction followed where it did not apply: too broad. Narrow its condition.
-- Stalling between alternatives: no default was named. Name one.
-- The same helper rewritten each run: bundle it as a script.
-- A line the run never needed: cut it.
+Draft `{target}/SKILL.md` and the approved supporting files together. Follow the prose-to-script ladder in `canon.md`. Offer draft-by-draft coaching when requested. Reopen the plan only for a material change.
 
-Fix what the trace shows, once, and record the decision. Where discovery ran the trigger phrase bare, compare against it: what the skill changed is what it is for, and a line that changed nothing goes. Otherwise judge the trace against the read-back's outcome and bar. Without a real input, ask for one; if none exists, apply the canon's tests line by line and tell the user the skill has not run.
+## Try it once
+
+Exercise a memory agent only in a disposable private project with synthetic history. Check consent, denial, correction, erasure and a fresh wake. Report any untested states.
+
+With real input, try the draft in a fresh context with only `{target}` and the request. Isolate writes in a disposable project. Check whether the consumer can act on the result. Try a relevant boundary or correction.
+
+Trace a missed outcome or unnecessary user intervention to its cause. An instruction may be getting in the way. Remove or relax it if that solves the problem. Supply missing knowledge where needed. Leave successful adaptations alone.
+
+If no real input exists, ask for one; when none is available, check `canon.md`'s tests line by line and tell the user the skill has not run yet.
 
 ## Then
 
-Load `ship.md`. The lenses run there and the skill improves from them; evals are offered there, not run here.
+Load and read `ship.md` in full.

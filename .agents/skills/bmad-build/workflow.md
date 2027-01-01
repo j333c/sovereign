@@ -2,6 +2,12 @@
 {% if workflow.review not in ("none", "quick", "thorough", "auto") %}{{ halt("workflow.review must be none, quick, thorough, or auto, not " ~ workflow.review) }}{% endif %}
 # Build New Preview Workflow
 
+{% if workflow.icon %}
+Start chat replies and progress updates with `{{ workflow.icon }}` once after any speaker icon, then a space. Stop at handoff. Skip empty or disabled icons, artifacts, headless runs and exact outputs.
+{% endif %}
+
+**Deprecation notice:** Open with a single line letting the user know that `bmad-build` is deprecated and that they should use `bmad-agent-dev` (Amelia) directly instead, then continue immediately.
+
 **Goal:** Turn user intent into a hardened, reviewable artifact.
 
 **CRITICAL:** If a step directs you to another snapshot file, read it fully and follow it. No exceptions.
@@ -15,7 +21,7 @@ A plan is "Ready for Development" when:
 
 - **Actionable**: Every task has a file path and specific action.
 - **Logical**: Tasks ordered by dependency.
-- **Testable**: All ACs use Given/When/Then, and each is a check the implementer can prove it met without pointing at code.
+- **Testable**: All ACs use atomic EARS clauses, citing traced `REQ`, `INV`, and `OKR` IDs when the input supplies them (or preserving legacy Given/When/Then criteria when reading older stories), and each is a check the implementer can prove it met without pointing at code.
 - **Complete**: No placeholders or TBDs.
 - **Sufficient**: No known requirement, acceptance, dependency, or implementation gaps remain unresolved.
 - **Coherent**: No unresolved ambiguities or internal contradictions.
@@ -29,10 +35,12 @@ A plan should target a **single user-facing goal** within **900–1600 tokens**:
   - Don't split: "add validation and display errors" / "support drag-and-drop AND paste AND retry"
 - **900–1600 tokens**: Optimal range for LLM consumption. Below 900 risks ambiguity; above 1600 risks context-rot in implementation agents.
 - **Neither limit is a gate.** Both are proposals with user override.
+- **A story's slices are the plan's tasks.** A story from the tree is one goal however large. Break it into the plan's tasks. On a large story the first tasks are usually a tracer bullet, the thinnest path through every layer the story touches, working end to end, and the later tasks widen it. When it will not fit one session, work the tasks in order across sessions from the same plan, ticking each one off in the plan as it is done. Those slices stay in the plan and never become tickets.
 
 ## Conventions
 
 - Whenever this workflow captures or records a version-control revision, obtain the full canonical identifier directly from version control and preserve it verbatim.
+- Pair any ID you cite with a short plain-English handle, leaving the ID out of chat when the user does not need the code, and give named files, headings, and URLs in chat as clickable links in the host's format. Plain paths in `{plan_file}` (Code Map, tasks, `context:`) stay relative to the project root, because the implementer resolves them from there; markdown links written into `{plan_file}` stay relative to `{plan_file}`'s directory.
 
 ## On Activation
 

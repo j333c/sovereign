@@ -1,31 +1,35 @@
-# Preparing and keeping a repository fit for agents
+---
+title: "Preparing and Keeping a Repo Fit for Agents"
+when: "Repo docs: AGENTS.md, CONTRIBUTING.md, REVIEW.md, TESTING.md, GLOSSARY.md"
+tags: [agent-readiness, repo-docs, agents-md, contributing, review-md, testing-md, glossary-md, coding-standards, architecture-md, design-md, security-md, consistency, pre-commit, adrs, refactoring, brownfield, quality, legacy]
+related: [method/greenfield-vs-brownfield, bmad-project-context/project-context, method/artifact-lifetime]
+---
 
-Use this when the user asks how to get an existing codebase ready for agentic coding, why agents produce inconsistent work in their repo, how much documentation to keep, or how to hold quality over time. For the order of skills on an existing codebase, see `help/existing-codebase.md`.
+# Preparing and Keeping a Repo Fit for Agents
 
-## What makes a repository work well with agents
+Agents mirror the codebase in front of them: inconsistent patterns, oversized files, missing deterministic checks, and bloated docs degrade every session.
 
-- **Consistency.** An agent copies the patterns it finds. When the project does the same thing several different ways, the agent cannot be consistent either, and each session may pick a different way.
-- **A good initial `AGENTS.md`.** A short, verified set of rules is worth having from the start: the policies, commands, and conventions the code cannot show. `bmad-project-context` sets it up and keeps it small.
-- **Good end-to-end tests.** They let an agent change code and know it still works, and they make refactoring safe. `bmad-qa-generate-e2e-tests` adds them for features that already exist.
-- **Clean structure.** Very large files and tangled modules cost every session tokens and accuracy.
+## Four pillars
 
-## Improve before building, when quality is low
+- **Consistency:** Standardize repeated patterns; when a repo implements the same concern three ways, agents pick inconsistently across sessions.
+- **Lean `AGENTS.md` + repo-native standards:** Keep root `AGENTS.md` lean (~60–120 lines) via `bmad-project-context/project-context` with policies, non-obvious caveats, pitfalls, and 1-line trigger-gated pointers to the Tier 1 and Tier 2 files below.
+- **Repo-native deterministic gates:** Enforce formatting, linting, typechecks, and tests through repo-native automation — `.pre-commit-config.yaml`, CI workflows, and a single-command verify runner (`Makefile`, `justfile`, or manifest script) matching CI.
+- **Behavior-level tests & small cohesive ADRs:** Give agents fast confidence through behavior tests (`bmad-agent-dev` writes tests alongside every change and offers `TEST` for black-box E2E suites; install `tea` for full test architecture). Keep code modular and record hard-to-reverse choices in short ADRs (`adr-<slug>.md` beside governed code or in `docs/adr/` / `docs/decisions/`) referenced from `AGENTS.md`.
 
-If the codebase is inconsistent or untested, some refactoring and test work first goes a long way, and it pays back in every later session. Agents can help assess the code and carry out the improvements: ask for an assessment of inconsistent patterns, then make each cleanup its own `bmad-build` change with tests in place first. A skill dedicated to this is planned. A codebase of decent quality needs none of this: start with a small change.
+## Repo-native docs map
 
-## Documentation: keep it small
+Keep root `AGENTS.md` lean (~60–120 lines) as a trigger-gated table of contents pointing to standard open-source files instead of copying their prose:
 
-Earlier BMad guidance produced heavy documentation of a codebase. That is no longer suggested. Those documents were bloated, hard to maintain, and went stale quickly. A new documentation skill for codebases is planned.
+- **Tier 1 (Agent-facing contracts — wire via `AGENTS.md` triggers):**
+  - `CONTRIBUTING.md` & `CODING_STANDARDS.md` — workflow guardrails (git, branch, commit, push, PR, release) and team coding conventions for agents and humans; replaces brittle custom hooks.
+  - `TESTING.md` — test-harness conventions, runners, fixtures, and seeded/demo local app startup for live runtime boundary verification.
+  - `REVIEW.md` (or `CODE_REVIEW_GUIDELINES.md`) — review focus and judgment rules (`Always check` / `Skip`), read at `baseline_revision` by `bmad-agent-dev` reviewers (preventing working-diff tampering), humans, and review bots.
+  - `ARCHITECTURE.md`, `DESIGN.md`, `GLOSSARY.md`, `SECURITY.md` — module boundaries and invariants; UI tokens and Do's/Don'ts; domain vocabulary; auth, tenant, and redaction invariants.
+  - Single-command verify runners (`Makefile`, `justfile`, `.pre-commit-config.yaml`) — deterministic local gates matching CI.
+- **Tier 2 (Brownfield safety):** `docs/adr/` (settled trade-offs, read by `bmad-agent-dev` and Sofia), `.github/PULL_REQUEST_TEMPLATE.md` (PR proof), API schemas (`openapi.yaml`), `.editorconfig` / commit-convention configs, `.env.example`, and optional `CODEOWNERS` (human PR ownership escalation only; not auto-linked into coding turns).
+- **Tier 3 (Human-facing — keep lean, skip auto-loading into coding turns):** `README.md` (human repo overview), `CHANGELOG.md` (product release narrative, not git-log noise), and `llms.txt` (external consumer docs index).
 
-- The code is the best documentation for an agent. During coding, an agent should need few documents.
-- Documents should hold only what the code cannot explain: why a decision was made, a constraint from outside the code, a rule that spans components.
-- Recommend small numbered decision records (ADRs), written consistently, only for what is needed, in the repository's `docs` folder or similar.
-- `AGENTS.md` should make agents aware the records exist and when to consult them, without copying their content.
+## Remediation
 
-## Refactor regularly
-
-After several stories, at the end of an epic, and every so often otherwise, do a refactoring pass toward cleaner code. This step is commonly skipped, and agent-built code drifts without it: duplication, near-copies of helpers, and patterns that diverged between sessions.
-
-- The end of an epic is a good moment because the whole changeset can be looked at together. `bmad-retrospective` reports duplication and drift across the epic's stories, and its findings are a ready list of refactoring work.
-- Run each refactoring as its own `bmad-build` change, separate from feature work.
-- Refactoring is safest with a good test suite in place. Without one, add tests first.
+- If quality is low, ask Winston (`bmad-agent-architect`) for an `agent-readiness` assessment: deterministic telemetry (large files, churn hotspots, doc bloat, guardrails) → sequenced test-first cleanup backlog.
+- Run `bmad-retrospective` after sessions, branches, or epics to tighten automated checks, `REVIEW.md`, `CONTRIBUTING.md`, `TESTING.md`, `GLOSSARY.md`, and lean `AGENTS.md`, prune stale or ignored rules, and fix navigation or tooling friction; run explicit code refactoring passes separately through `bmad-agent-dev` (`REFACTOR`).
