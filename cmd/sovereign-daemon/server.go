@@ -220,6 +220,7 @@ func NewServer(cfg Config) (*Server, error) {
 			cfg.Logger.Error("auth manager initialization failed", "error", err)
 			return nil, fmt.Errorf("auth manager initialization failed: %w", err)
 		}
+		cfg.AuthMgr.SetDBProvider(db.SQLDB)
 	}
 
 	if cfg.HardwareCollector == nil {
@@ -504,7 +505,9 @@ func NewServer(cfg Config) (*Server, error) {
 	if cfg.TranscodeEngine == nil {
 		store := cfg.TranscodeStore
 		if store == nil && db != nil {
-			store = transcode.NewSQLiteStore(db.DB)
+			sqStore := transcode.NewSQLiteStore(db.DB)
+			sqStore.SetDBProvider(db.SQLDB)
+			store = sqStore
 			if err := store.InitSchema(context.Background()); err != nil {
 				cfg.Logger.Warn("transcode queue schema initialization warning", "error", err)
 			}
@@ -979,19 +982,28 @@ func (s *Server) MaintenanceScheduler() *supervisor.MaintenanceScheduler {
 }
 
 // requireSetupOrAdmin allows unauthenticated access during first-run setup, but strictly requires
-// admin authentication once the appliance setup has been completed.
+// admin authentication once the appliance setup has been completed. Fails closed on errors.
 func (s *Server) requireSetupOrAdmin(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		s.mu.RLock()
 		authMgr := s.authMgr
 		s.mu.RUnlock()
 
-		if authMgr != nil {
-			configured, err := authMgr.IsConfigured(r.Context())
-			if err == nil && configured {
-				authMgr.RequireAdmin(http.HandlerFunc(next)).ServeHTTP(w, r)
-				return
-			}
+		if authMgr == nil {
+			s.writeProblem(w, http.StatusServiceUnavailable, "Service Unavailable", "Authentication subsystem is not initialized", r.URL.Path)
+			return
+		}
+
+		configured, err := authMgr.IsConfigured(r.Context())
+		if err != nil {
+			s.logger.Error("failed to check setup state for auth guard", "error", err, "path", r.URL.Path)
+			s.writeProblem(w, http.StatusServiceUnavailable, "Service Unavailable", "Unable to verify system authorization state right now. Please try again shortly.", r.URL.Path)
+			return
+		}
+
+		if configured {
+			authMgr.RequireAdmin(http.HandlerFunc(next)).ServeHTTP(w, r)
+			return
 		}
 		next(w, r)
 	}

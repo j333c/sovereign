@@ -201,7 +201,7 @@ func (s *Server) handleDropUpload(w http.ResponseWriter, r *http.Request) {
 
 		formName := part.FormName()
 		if formName == "category" {
-			catBytes, _ := io.ReadAll(part)
+			catBytes, _ := io.ReadAll(io.LimitReader(part, 128))
 			_ = part.Close()
 			category = strings.ToLower(strings.TrimSpace(string(catBytes)))
 			continue

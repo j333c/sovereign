@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"sovereign/internal/documents"
 	"sovereign/internal/store"
@@ -287,11 +288,19 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 	}
 
 	passwordToTest := req.Password
-	if passwordToTest == "" || passwordToTest == "********" {
-		if imapStore != nil {
-			if active, err := imapStore.GetFirst(r.Context()); err == nil && active != nil {
+	testingActiveConfig := true
+	if imapStore != nil {
+		if active, err := imapStore.GetFirst(r.Context()); err == nil && active != nil {
+			matchesActive := strings.EqualFold(strings.TrimSpace(req.Host), strings.TrimSpace(active.Host)) && req.Port == active.Port
+			if passwordToTest == "" || passwordToTest == "********" {
+				// Prevent exfiltrating stored IMAP credentials to an arbitrary host/port.
+				if !matchesActive {
+					s.writeProblem(w, http.StatusBadRequest, "Password Required", "Enter the password explicitly when testing a different mailbox host or port.", r.URL.Path)
+					return
+				}
 				passwordToTest = active.Password
 			}
+			testingActiveConfig = matchesActive
 		}
 	}
 
@@ -305,10 +314,10 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 		_ = client.Close()
 	}()
 
-	addr := fmt.Sprintf("%s:%d", req.Host, req.Port)
+	addr := net.JoinHostPort(req.Host, strconv.Itoa(req.Port))
 	tlsConfig, err := documents.BuildTLSConfig(req.Host, insecureSkipVerify, req.CACertPath)
 	if err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid TLS Configuration", err.Error(), r.URL.Path)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid TLS Configuration", "The provided TLS settings could not be loaded. Please check the certificate path.", r.URL.Path)
 		return
 	}
 
@@ -317,7 +326,7 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 
 	if err := client.Connect(testCtx, addr, sslEnabled, tlsConfig); err != nil {
 		s.logger.Warn("imap connection test failed", "host", req.Host, "error", err)
-		if s.serviceMgr != nil {
+		if testingActiveConfig && s.serviceMgr != nil {
 			s.serviceMgr.SetServiceHealth(supervisor.ServicePaperless, "running", "degraded", documents.ReassuranceMailboxDisconnected)
 		}
 		s.writeProblem(w, http.StatusBadGateway, "Mailbox Connection Failed", documents.ReassuranceMailboxDisconnected, r.URL.Path)
@@ -326,7 +335,7 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 
 	if err := client.Login(testCtx, req.Username, passwordToTest); err != nil {
 		s.logger.Warn("imap login test failed", "host", req.Host, "username", req.Username, "error", err)
-		if s.serviceMgr != nil {
+		if testingActiveConfig && s.serviceMgr != nil {
 			s.serviceMgr.SetServiceHealth(supervisor.ServicePaperless, "running", "degraded", documents.ReassuranceMailboxDisconnected)
 		}
 		s.writeProblem(w, http.StatusBadGateway, "Mailbox Connection Failed", documents.ReassuranceMailboxDisconnected, r.URL.Path)
@@ -335,15 +344,15 @@ func (s *Server) handleTestIMAPConnection(w http.ResponseWriter, r *http.Request
 
 	if _, err := client.Select(testCtx, req.Folder); err != nil {
 		s.logger.Warn("imap folder select test failed", "folder", req.Folder, "error", err)
-		if s.serviceMgr != nil {
+		if testingActiveConfig && s.serviceMgr != nil {
 			s.serviceMgr.SetServiceHealth(supervisor.ServicePaperless, "running", "degraded", documents.ReassuranceMailboxDisconnected)
 		}
 		s.writeProblem(w, http.StatusBadGateway, "Mailbox Connection Failed", documents.ReassuranceMailboxDisconnected, r.URL.Path)
 		return
 	}
 
-	// On successful connection test, restore Paperless health if it was degraded
-	if s.serviceMgr != nil {
+	// On successful connection test of active config, restore Paperless health if it was degraded
+	if testingActiveConfig && s.serviceMgr != nil {
 		s.serviceMgr.SetServiceHealth(supervisor.ServicePaperless, "running", "healthy", "Automatic Text Search Active · Mailbox Connected")
 	}
 

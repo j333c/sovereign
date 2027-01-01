@@ -48,7 +48,7 @@ func TestOpenWebUIProvisioner_ContainerSpec(t *testing.T) {
 		t.Errorf("expected port 3001:3001, got %v", spec.Ports)
 	}
 
-	// 4. Networks
+	// 4. Networks: Open WebUI must stay off sovereign-ai so inference flows strictly through the daemon gateway
 	hasIngress := false
 	hasAI := false
 	for _, net := range spec.Networks {
@@ -59,8 +59,8 @@ func TestOpenWebUIProvisioner_ContainerSpec(t *testing.T) {
 			hasAI = true
 		}
 	}
-	if !hasIngress || !hasAI {
-		t.Errorf("expected networks [sovereign-ingress, sovereign-ai], got %v", spec.Networks)
+	if !hasIngress || hasAI {
+		t.Errorf("expected networks [sovereign-ingress] (without sovereign-ai), got %v", spec.Networks)
 	}
 
 	// 5. Zero Docker socket mounts invariant

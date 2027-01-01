@@ -473,4 +473,58 @@ func TestDB_ComposeRevisions(t *testing.T) {
 	}
 }
 
+func TestDB_RestoreSnapshot_PreservesLiveDBOnCorruptAndGuardsReads(t *testing.T) {
+	tempDir := t.TempDir()
+	dbPath := filepath.Join(tempDir, "state", "sovereign.db")
+
+	db, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open failed: %v", err)
+	}
+	defer db.Close()
+
+	ctx := context.Background()
+	if err := db.SetSetting(ctx, "keep_me", "alive"); err != nil {
+		t.Fatalf("SetSetting failed: %v", err)
+	}
+
+	corruptSnap := filepath.Join(tempDir, "backups", "bad.db")
+	if err := os.MkdirAll(filepath.Dir(corruptSnap), 0750); err != nil {
+		t.Fatalf("MkdirAll failed: %v", err)
+	}
+	if err := os.WriteFile(corruptSnap, []byte("not-a-sqlite-db"), 0600); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	// Corrupt snapshot MUST fail BEFORE closing or replacing the live DB.
+	if err := db.RestoreSnapshot(ctx, corruptSnap); err == nil {
+		t.Fatalf("expected RestoreSnapshot to reject corrupt snapshot")
+	}
+
+	val, err := db.GetSetting(ctx, "keep_me")
+	if err != nil || val != "alive" {
+		t.Fatalf("live DB should remain intact after rejected corrupt snapshot, got %q (err=%v)", val, err)
+	}
+
+	// Create valid snapshot and verify SQLDB() returns a fresh working handle after restore.
+	goodSnap := filepath.Join(tempDir, "backups", "good.db")
+	if err := db.CreateSnapshot(ctx, goodSnap); err != nil {
+		t.Fatalf("CreateSnapshot failed: %v", err)
+	}
+	oldHandle := db.SQLDB()
+	if err := db.SetSetting(ctx, "after_snap", "temp"); err != nil {
+		t.Fatalf("SetSetting after snap failed: %v", err)
+	}
+	if err := db.RestoreSnapshot(ctx, goodSnap); err != nil {
+		t.Fatalf("RestoreSnapshot failed: %v", err)
+	}
+	newHandle := db.SQLDB()
+	if newHandle == nil || newHandle == oldHandle {
+		t.Fatalf("expected SQLDB() to return a new live handle after RestoreSnapshot")
+	}
+	if err := newHandle.PingContext(ctx); err != nil {
+		t.Fatalf("new handle ping failed: %v", err)
+	}
+}
+
 

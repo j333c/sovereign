@@ -509,3 +509,21 @@ func TestCaddyClient_OpenWebUIRoutes_ChatAndPort3001(t *testing.T) {
 	}
 }
 
+func TestCaddyClient_AdminListenIsolation(t *testing.T) {
+	// Unix socket client binds exclusively to the unix socket path
+	unixClient := NewCaddyClient("unix:///run/caddy/admin.sock", nil)
+	unixCfg := unixClient.BuildCaddyConfig(nil)
+	adminBlock, ok := unixCfg["admin"].(map[string]any)
+	if !ok || adminBlock["listen"] != "unix//run/caddy/admin.sock" {
+		t.Errorf("expected unix//run/caddy/admin.sock, got %v", unixCfg["admin"])
+	}
+
+	// HTTP client must default to loopback, never 0.0.0.0:2019
+	httpClient := NewCaddyClient("http://caddy:2019", nil)
+	httpCfg := httpClient.BuildCaddyConfig(nil)
+	adminBlock, ok = httpCfg["admin"].(map[string]any)
+	if !ok || adminBlock["listen"] != "127.0.0.1:2019" {
+		t.Errorf("expected 127.0.0.1:2019, got %v", httpCfg["admin"])
+	}
+}
+

@@ -8,6 +8,7 @@ import (
 	"html"
 	"mime"
 	"net"
+	"net/mail"
 	"net/smtp"
 	"strconv"
 	"strings"
@@ -178,10 +179,27 @@ func (c *EmailClient) sendMail(ctx context.Context, cfg SMTPConfig, to, subject,
 	if to == "" {
 		return errors.New("recipient email cannot be empty")
 	}
+	if strings.ContainsAny(to, "\r\n") {
+		return errors.New("recipient email contains invalid characters")
+	}
+	parsedTo, err := mail.ParseAddress(to)
+	if err != nil {
+		return fmt.Errorf("invalid recipient email address: %w", err)
+	}
+	to = parsedTo.String()
+
 	from := strings.TrimSpace(cfg.From)
 	if from == "" {
 		from = DefaultSMTPFrom
 	}
+	if strings.ContainsAny(from, "\r\n") {
+		return errors.New("sender email contains invalid characters")
+	}
+	parsedFrom, err := mail.ParseAddress(from)
+	if err != nil {
+		return fmt.Errorf("invalid sender email address: %w", err)
+	}
+	from = parsedFrom.String()
 
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 
@@ -221,7 +239,6 @@ func (c *EmailClient) sendMail(ctx context.Context, cfg SMTPConfig, to, subject,
 	dialer := &net.Dialer{Timeout: c.timeout}
 
 	var conn net.Conn
-	var err error
 
 	if port == 465 {
 		// SMTPS direct TLS

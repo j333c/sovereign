@@ -410,12 +410,16 @@ deploy_sovereign() {
   mkdir -p "${DATA_DIR}/drop/incoming"
   mkdir -p "${DATA_DIR}/caddy/data"
   mkdir -p "${DATA_DIR}/caddy/config"
+  mkdir -p "${DATA_DIR}/redis"
 
   # Seed /data/state/update_channel for daemon bootstrap initialization
   echo "$CHANNEL" > "${DATA_DIR}/state/update_channel"
+  chmod 600 "${DATA_DIR}/state/update_channel" || true
   log_ok "Update channel '${CHANNEL}' persisted to ${DATA_DIR}/state/update_channel."
 
-  chmod -R 775 "${DATA_DIR}" || true
+  # Apply directory-only permissions to avoid exposing SQLite DBs, backups, documents, or TLS keys.
+  chmod 755 "${DATA_DIR}" "${DATA_DIR}/media" "${DATA_DIR}/media/movies" "${DATA_DIR}/media/tv" "${DATA_DIR}/media/music" "${DATA_DIR}/media/audiobooks" "${DATA_DIR}/models" "${DATA_DIR}/drop" "${DATA_DIR}/drop/incoming" "${DATA_DIR}/caddy" "${DATA_DIR}/caddy/config" || true
+  chmod 750 "${DATA_DIR}/state" "${DATA_DIR}/state/backups" "${DATA_DIR}/documents" "${DATA_DIR}/caddy/data" "${DATA_DIR}/redis" || true
 
   # Configure SELinux contexts for container volume mounts on RHEL/Fedora
   if command -v selinuxenabled >/dev/null 2>&1 && selinuxenabled; then

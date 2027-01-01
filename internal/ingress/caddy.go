@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -14,12 +15,13 @@ import (
 
 var _ IngressManager = (*CaddyClient)(nil)
 
-// CaddyClient communicates with the Caddy Admin API (http://caddy:2019)
-// over the sovereign-control network to synchronize dynamic routes and check status.
+// CaddyClient communicates with the Caddy Admin API over a Unix domain socket
+// (unix:///run/caddy/admin.sock) or HTTP URL to synchronize dynamic routes and check status.
 type CaddyClient struct {
-	adminURL   string
-	httpClient *http.Client
-	logger     *slog.Logger
+	adminURL    string
+	adminListen string
+	httpClient  *http.Client
+	logger      *slog.Logger
 }
 
 // NewCaddyClient initializes a new Caddy Admin API client.
@@ -30,12 +32,30 @@ func NewCaddyClient(adminURL string, logger *slog.Logger) *CaddyClient {
 	if logger == nil {
 		logger = slog.Default()
 	}
+
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+	effectiveURL := strings.TrimRight(adminURL, "/")
+	adminListen := "127.0.0.1:2019"
+
+	if strings.HasPrefix(effectiveURL, "unix://") {
+		sockPath := strings.TrimPrefix(effectiveURL, "unix://")
+		adminListen = "unix/" + sockPath
+		effectiveURL = "http://localhost"
+		dialer := &net.Dialer{Timeout: 5 * time.Second}
+		client.Transport = &http.Transport{
+			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "unix", sockPath)
+			},
+		}
+	}
+
 	return &CaddyClient{
-		adminURL: strings.TrimRight(adminURL, "/"),
-		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
-		},
-		logger: logger,
+		adminURL:    effectiveURL,
+		adminListen: adminListen,
+		httpClient:  client,
+		logger:      logger,
 	}
 }
 
@@ -237,9 +257,13 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		}
 	}
 
+	adminListen := c.adminListen
+	if adminListen == "" {
+		adminListen = "127.0.0.1:2019"
+	}
 	return map[string]any{
 		"admin": map[string]any{
-			"listen": "0.0.0.0:2019",
+			"listen": adminListen,
 		},
 		"apps": map[string]any{
 			"http": map[string]any{

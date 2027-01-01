@@ -269,8 +269,20 @@ func (d *DefaultDiskOps) IsSystemDevice(device string) (bool, error) {
 		return false, fmt.Errorf("reading /proc/mounts failed: %w", err)
 	}
 
+	if !d.safeMode {
+		if resolved, err := filepath.EvalSymlinks(device); err == nil {
+			device = resolved
+		}
+	}
+
 	for _, m := range mounts {
-		if isDeviceOrPartition(m.Device, device) {
+		mountDev := m.Device
+		if !d.safeMode {
+			if resolved, err := filepath.EvalSymlinks(mountDev); err == nil {
+				mountDev = resolved
+			}
+		}
+		if isDeviceOrPartition(mountDev, device) {
 			if m.MountPoint == "/" || m.MountPoint == "/boot" || strings.HasPrefix(m.MountPoint, "/boot/") {
 				return true, nil
 			}
@@ -296,8 +308,20 @@ func (d *DefaultDiskOps) IsDeviceMounted(device string) (bool, string, error) {
 		return false, "", fmt.Errorf("reading /proc/mounts failed: %w", err)
 	}
 
+	if !d.safeMode {
+		if resolved, err := filepath.EvalSymlinks(device); err == nil {
+			device = resolved
+		}
+	}
+
 	for _, m := range mounts {
-		if isDeviceOrPartition(m.Device, device) {
+		mountDev := m.Device
+		if !d.safeMode {
+			if resolved, err := filepath.EvalSymlinks(mountDev); err == nil {
+				mountDev = resolved
+			}
+		}
+		if isDeviceOrPartition(mountDev, device) {
 			return true, m.MountPoint, nil
 		}
 	}

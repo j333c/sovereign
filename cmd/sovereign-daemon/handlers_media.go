@@ -156,10 +156,16 @@ func (s *Server) handleOpticalKeys(w http.ResponseWriter, r *http.Request) {
 		s.writeProblem(w, http.StatusRequestEntityTooLarge, "Payload Too Large", "Key file payload exceeds 10MB limit", r.URL.Path)
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxKeyUploadSize+64*1024)
 
 	if strings.HasPrefix(contentType, "multipart/form-data") {
 		if err := r.ParseMultipartForm(maxKeyUploadSize); err != nil {
-			s.writeProblem(w, http.StatusBadRequest, "Invalid Form", "Failed to parse multipart form: "+err.Error(), r.URL.Path)
+			var maxBytesErr *http.MaxBytesError
+			if errors.As(err, &maxBytesErr) {
+				s.writeProblem(w, http.StatusRequestEntityTooLarge, "Payload Too Large", "Key file payload exceeds 10MB limit", r.URL.Path)
+				return
+			}
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Form", "Failed to parse uploaded key form.", r.URL.Path)
 			return
 		}
 
@@ -182,9 +188,13 @@ func (s *Server) handleOpticalKeys(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var readErr error
-		content, readErr = io.ReadAll(fileHeader)
+		content, readErr = io.ReadAll(io.LimitReader(fileHeader, maxKeyUploadSize+1))
 		if readErr != nil {
-			s.writeProblem(w, http.StatusBadRequest, "Read Error", "Failed to read uploaded key file: "+readErr.Error(), r.URL.Path)
+			s.writeProblem(w, http.StatusBadRequest, "Read Error", "Failed to read uploaded key file.", r.URL.Path)
+			return
+		}
+		if len(content) > maxKeyUploadSize {
+			s.writeProblem(w, http.StatusRequestEntityTooLarge, "Payload Too Large", "Key file payload exceeds 10MB limit", r.URL.Path)
 			return
 		}
 	} else {

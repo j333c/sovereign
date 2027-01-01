@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -16,9 +17,18 @@ import (
 var baselineSchema string
 
 // DB wraps the SQL database handle and provides appliance state management.
+// mu guards the embedded *sql.DB pointer and file swap operations during RestoreSnapshot.
 type DB struct {
+	mu   sync.RWMutex
 	*sql.DB
 	path string
+}
+
+// SQLDB returns the currently active underlying *sql.DB handle safely under a read lock.
+func (d *DB) SQLDB() *sql.DB {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.DB
 }
 
 // Open initializes the SQLite database at the specified path, ensuring WAL mode
@@ -110,8 +120,14 @@ func (d *DB) migrate(ctx context.Context) error {
 
 // CheckIntegrity runs SQLite PRAGMA integrity_check.
 func (d *DB) CheckIntegrity(ctx context.Context) (bool, string, error) {
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return false, "", fmt.Errorf("database handle is nil")
+	}
 	var result string
-	row := d.QueryRowContext(ctx, "PRAGMA integrity_check;")
+	row := db.QueryRowContext(ctx, "PRAGMA integrity_check;")
 	if err := row.Scan(&result); err != nil {
 		return false, "", fmt.Errorf("integrity check failed: %w", err)
 	}
@@ -134,7 +150,13 @@ type BootStatusInfo struct {
 
 // GetBootStatus returns the current boot status.
 func (d *DB) GetBootStatus(ctx context.Context) (*BootStatusInfo, error) {
-	row := d.QueryRowContext(ctx, `
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return nil, fmt.Errorf("database handle is nil")
+	}
+	row := db.QueryRowContext(ctx, `
 		SELECT mode, clean_shutdown, diagnostics_completed, message 
 		FROM boot_status 
 		ORDER BY id DESC LIMIT 1
@@ -176,7 +198,13 @@ func (d *DB) GetBootStatus(ctx context.Context) (*BootStatusInfo, error) {
 
 // FlushWAL executes PRAGMA wal_checkpoint(TRUNCATE) to flush WAL to the main DB file.
 func (d *DB) FlushWAL(ctx context.Context) error {
-	if _, err := d.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	if _, err := db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE);"); err != nil {
 		return fmt.Errorf("wal checkpoint failed: %w", err)
 	}
 	return nil
@@ -184,6 +212,12 @@ func (d *DB) FlushWAL(ctx context.Context) error {
 
 // RecordBootStatus inserts a new boot status record into boot_status.
 func (d *DB) RecordBootStatus(ctx context.Context, status *BootStatusInfo) error {
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
 	cleanShutdownInt := 0
 	if status.CleanShutdown {
 		cleanShutdownInt = 1
@@ -193,7 +227,7 @@ func (d *DB) RecordBootStatus(ctx context.Context, status *BootStatusInfo) error
 		diagCompletedInt = 1
 	}
 
-	_, err := d.ExecContext(ctx, `
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO boot_status (mode, clean_shutdown, diagnostics_completed, message)
 		VALUES (?, ?, ?, ?)
 	`, status.Mode, cleanShutdownInt, diagCompletedInt, status.Message)
@@ -206,8 +240,14 @@ func (d *DB) RecordBootStatus(ctx context.Context, status *BootStatusInfo) error
 // GetSetting retrieves a configuration value by key from the settings table.
 // Returns an empty string and nil error if the key does not exist.
 func (d *DB) GetSetting(ctx context.Context, key string) (string, error) {
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return "", fmt.Errorf("database handle is nil")
+	}
 	var val string
-	err := d.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", key).Scan(&val)
+	err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = ?", key).Scan(&val)
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
@@ -219,7 +259,13 @@ func (d *DB) GetSetting(ctx context.Context, key string) (string, error) {
 
 // SetSetting inserts or updates a configuration value by key in the settings table.
 func (d *DB) SetSetting(ctx context.Context, key, value string) error {
-	_, err := d.ExecContext(ctx, `
+	d.mu.RLock()
+	db := d.DB
+	d.mu.RUnlock()
+	if db == nil {
+		return fmt.Errorf("database handle is nil")
+	}
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO settings (key, value, updated_at) 
 		VALUES (?, ?, CURRENT_TIMESTAMP)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP

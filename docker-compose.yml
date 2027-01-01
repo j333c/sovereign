@@ -3,6 +3,8 @@ services:
     image: caddy:2.8.4-alpine
     container_name: caddy
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "80:80"
       - "443:443"
@@ -10,6 +12,7 @@ services:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - ./data/caddy/data:/data
       - ./data/caddy/config:/config
+      - caddy-admin:/run/caddy
     networks:
       - sovereign-ingress
       - sovereign-control
@@ -28,11 +31,12 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./data:/data
       - .:/opt/sovereign
+      - caddy-admin:/run/caddy
     environment:
       - SOVEREIGN_ADDR=:8080
       - SOVEREIGN_DATA_DIR=/data
       - SOVEREIGN_REPO_DIR=/opt/sovereign
-      - SOVEREIGN_CADDY_URL=http://caddy:2019
+      - SOVEREIGN_CADDY_URL=unix:///run/caddy/admin.sock
     ports:
       - "127.0.0.1:8080:8080"
     networks:
@@ -47,6 +51,8 @@ services:
     image: sovereign-web:1.0.0
     container_name: sovereign-web
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
     # Isolated presentation boundary: strictly NO docker.sock mount or host shell access
     environment:
       - NODE_ENV=production
@@ -55,6 +61,21 @@ services:
       - "127.0.0.1:3000:3000"
     networks:
       - sovereign-ingress
+
+  redis:
+    image: redis:7.4.2-alpine
+    container_name: sovereign-redis
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - sovereign-control
+
+volumes:
+  caddy-admin:
 
 networks:
   sovereign-ingress:

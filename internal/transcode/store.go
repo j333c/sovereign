@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -56,7 +57,9 @@ type Store interface {
 
 // SQLiteStore implements Store using SQLite.
 type SQLiteStore struct {
-	db *sql.DB
+	mu         sync.RWMutex
+	db         *sql.DB
+	dbProvider func() *sql.DB
 }
 
 // NewSQLiteStore creates a new SQLiteStore instance.
@@ -64,8 +67,31 @@ func NewSQLiteStore(db *sql.DB) *SQLiteStore {
 	return &SQLiteStore{db: db}
 }
 
+// SetDBProvider configures a dynamic DB handle resolver so snapshot restores
+// never leave SQLiteStore holding a closed *sql.DB pointer.
+func (s *SQLiteStore) SetDBProvider(provider func() *sql.DB) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dbProvider = provider
+}
+
+func (s *SQLiteStore) getDB() *sql.DB {
+	s.mu.RLock()
+	provider := s.dbProvider
+	fallback := s.db
+	s.mu.RUnlock()
+	if provider != nil {
+		return provider()
+	}
+	return fallback
+}
+
 // InitSchema ensures the transcode_queue table and indexes exist.
 func (s *SQLiteStore) InitSchema(ctx context.Context) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	query := `
 	CREATE TABLE IF NOT EXISTS transcode_queue (
 		id TEXT PRIMARY KEY,
@@ -83,7 +109,7 @@ func (s *SQLiteStore) InitSchema(ctx context.Context) error {
 	CREATE INDEX IF NOT EXISTS idx_transcode_queue_status ON transcode_queue(status, created_at);
 	CREATE INDEX IF NOT EXISTS idx_transcode_queue_target ON transcode_queue(target_path);
 	`
-	_, err := s.db.ExecContext(ctx, query)
+	_, err := db.ExecContext(ctx, query)
 	if err != nil {
 		return fmt.Errorf("failed to initialize transcode_queue schema: %w", err)
 	}
@@ -105,11 +131,15 @@ func (s *SQLiteStore) Enqueue(ctx context.Context, job *Job) error {
 		job.CreatedAt = time.Now().UTC()
 	}
 
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	query := `
 	INSERT INTO transcode_queue (id, source_path, target_path, profile, status, progress, encoder_used, error_message, created_at)
 	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
-	_, err := s.db.ExecContext(ctx, query,
+	_, err := db.ExecContext(ctx, query,
 		job.ID,
 		job.SourcePath,
 		job.TargetPath,
@@ -128,12 +158,16 @@ func (s *SQLiteStore) Enqueue(ctx context.Context, job *Job) error {
 
 // GetJob retrieves a transcode job by ID.
 func (s *SQLiteStore) GetJob(ctx context.Context, id string) (*Job, error) {
+	db := s.getDB()
+	if db == nil {
+		return nil, errors.New("transcode database handle is nil")
+	}
 	query := `
 	SELECT id, source_path, target_path, profile, status, progress, encoder_used, error_message, created_at, started_at, completed_at
 	FROM transcode_queue
 	WHERE id = ?
 	`
-	row := s.db.QueryRowContext(ctx, query, id)
+	row := db.QueryRowContext(ctx, query, id)
 	job, err := scanJob(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -146,12 +180,16 @@ func (s *SQLiteStore) GetJob(ctx context.Context, id string) (*Job, error) {
 
 // ListJobs returns all transcode jobs ordered by created_at DESC.
 func (s *SQLiteStore) ListJobs(ctx context.Context) ([]Job, error) {
+	db := s.getDB()
+	if db == nil {
+		return nil, errors.New("transcode database handle is nil")
+	}
 	query := `
 	SELECT id, source_path, target_path, profile, status, progress, encoder_used, error_message, created_at, started_at, completed_at
 	FROM transcode_queue
 	ORDER BY created_at DESC
 	`
-	rows, err := s.db.QueryContext(ctx, query)
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query transcode jobs: %w", err)
 	}
@@ -173,6 +211,10 @@ func (s *SQLiteStore) ListJobs(ctx context.Context) ([]Job, error) {
 
 // GetNextQueuedJob retrieves the oldest queued or paused job.
 func (s *SQLiteStore) GetNextQueuedJob(ctx context.Context) (*Job, error) {
+	db := s.getDB()
+	if db == nil {
+		return nil, errors.New("transcode database handle is nil")
+	}
 	query := `
 	SELECT id, source_path, target_path, profile, status, progress, encoder_used, error_message, created_at, started_at, completed_at
 	FROM transcode_queue
@@ -180,7 +222,7 @@ func (s *SQLiteStore) GetNextQueuedJob(ctx context.Context) (*Job, error) {
 	ORDER BY created_at ASC
 	LIMIT 1
 	`
-	row := s.db.QueryRowContext(ctx, query)
+	row := db.QueryRowContext(ctx, query)
 	job, err := scanJob(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -193,8 +235,12 @@ func (s *SQLiteStore) GetNextQueuedJob(ctx context.Context) (*Job, error) {
 
 // UpdateProgress updates the progress percentage of an active job.
 func (s *SQLiteStore) UpdateProgress(ctx context.Context, id string, progress float64) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	query := `UPDATE transcode_queue SET progress = ? WHERE id = ?`
-	res, err := s.db.ExecContext(ctx, query, progress, id)
+	res, err := db.ExecContext(ctx, query, progress, id)
 	if err != nil {
 		return fmt.Errorf("failed to update progress for job %q: %w", id, err)
 	}
@@ -207,8 +253,12 @@ func (s *SQLiteStore) UpdateProgress(ctx context.Context, id string, progress fl
 
 // UpdateStatus updates the job's status and error message.
 func (s *SQLiteStore) UpdateStatus(ctx context.Context, id string, status JobStatus, errMsg string) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	query := `UPDATE transcode_queue SET status = ?, error_message = ? WHERE id = ?`
-	res, err := s.db.ExecContext(ctx, query, string(status), errMsg, id)
+	res, err := db.ExecContext(ctx, query, string(status), errMsg, id)
 	if err != nil {
 		return fmt.Errorf("failed to update status for job %q: %w", id, err)
 	}
@@ -221,13 +271,17 @@ func (s *SQLiteStore) UpdateStatus(ctx context.Context, id string, status JobSta
 
 // MarkStarted transitions a job to processing status and records started_at.
 func (s *SQLiteStore) MarkStarted(ctx context.Context, id string, encoderUsed string) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	query := `
 	UPDATE transcode_queue
 	SET status = 'processing', encoder_used = ?, started_at = COALESCE(started_at, ?), error_message = ''
 	WHERE id = ?
 	`
-	res, err := s.db.ExecContext(ctx, query, encoderUsed, now, id)
+	res, err := db.ExecContext(ctx, query, encoderUsed, now, id)
 	if err != nil {
 		return fmt.Errorf("failed to mark job %q started: %w", id, err)
 	}
@@ -240,13 +294,17 @@ func (s *SQLiteStore) MarkStarted(ctx context.Context, id string, encoderUsed st
 
 // MarkCompleted marks a job as completed, records target path, encoder used, progress 100%, and completed_at.
 func (s *SQLiteStore) MarkCompleted(ctx context.Context, id string, targetPath, encoderUsed string) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	query := `
 	UPDATE transcode_queue
 	SET status = 'completed', target_path = ?, encoder_used = ?, progress = 100.0, completed_at = ?, error_message = ''
 	WHERE id = ?
 	`
-	res, err := s.db.ExecContext(ctx, query, targetPath, encoderUsed, now, id)
+	res, err := db.ExecContext(ctx, query, targetPath, encoderUsed, now, id)
 	if err != nil {
 		return fmt.Errorf("failed to mark job %q completed: %w", id, err)
 	}
@@ -259,13 +317,17 @@ func (s *SQLiteStore) MarkCompleted(ctx context.Context, id string, targetPath, 
 
 // MarkFailed marks a job as failed, records error message and completed_at.
 func (s *SQLiteStore) MarkFailed(ctx context.Context, id string, errMsg string) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	query := `
 	UPDATE transcode_queue
 	SET status = 'failed', error_message = ?, completed_at = ?
 	WHERE id = ?
 	`
-	res, err := s.db.ExecContext(ctx, query, errMsg, now, id)
+	res, err := db.ExecContext(ctx, query, errMsg, now, id)
 	if err != nil {
 		return fmt.Errorf("failed to mark job %q failed: %w", id, err)
 	}
@@ -279,8 +341,12 @@ func (s *SQLiteStore) MarkFailed(ctx context.Context, id string, errMsg string) 
 // ResetProcessingJobs resets any jobs stuck in 'processing' status back to 'queued'
 // (for example after an unexpected supervisor daemon restart).
 func (s *SQLiteStore) ResetProcessingJobs(ctx context.Context) error {
+	db := s.getDB()
+	if db == nil {
+		return errors.New("transcode database handle is nil")
+	}
 	query := `UPDATE transcode_queue SET status = 'queued' WHERE status = 'processing'`
-	_, err := s.db.ExecContext(ctx, query)
+	_, err := db.ExecContext(ctx, query)
 	if err != nil {
 		return fmt.Errorf("failed to reset processing jobs: %w", err)
 	}
@@ -289,6 +355,10 @@ func (s *SQLiteStore) ResetProcessingJobs(ctx context.Context) error {
 
 // FindJobByTarget retrieves the most recently created job for a given target path.
 func (s *SQLiteStore) FindJobByTarget(ctx context.Context, targetPath string) (*Job, error) {
+	db := s.getDB()
+	if db == nil {
+		return nil, errors.New("transcode database handle is nil")
+	}
 	query := `
 	SELECT id, source_path, target_path, profile, status, progress, encoder_used, error_message, created_at, started_at, completed_at
 	FROM transcode_queue
@@ -296,7 +366,7 @@ func (s *SQLiteStore) FindJobByTarget(ctx context.Context, targetPath string) (*
 	ORDER BY created_at DESC
 	LIMIT 1
 	`
-	row := s.db.QueryRowContext(ctx, query, targetPath)
+	row := db.QueryRowContext(ctx, query, targetPath)
 	job, err := scanJob(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

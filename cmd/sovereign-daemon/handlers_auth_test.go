@@ -379,3 +379,70 @@ func TestServer_UpdateChannelSettingsAndSafeguard(t *testing.T) {
 		t.Errorf("expected boot-status update_channel 'preview', got %v", bootStatus["update_channel"])
 	}
 }
+
+func TestSettings_RejectsProtectedKeys_AndDismissRequiresAuth_AndFailClosed(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	defer srv.Close()
+
+	// Complete setup so admin auth is enforced
+	setupReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/setup", strings.NewReader(`{"email":"admin@sovereign.local","password":"securepassword123"}`))
+	setupReq.Header.Set("Content-Type", "application/json")
+	setupW := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(setupW, setupReq)
+	if setupW.Code != http.StatusOK {
+		t.Fatalf("setup failed: %d %s", setupW.Code, setupW.Body.String())
+	}
+	var cookie *http.Cookie
+	for _, c := range setupW.Result().Cookies() {
+		if c.Name == "sovereign_session" {
+			cookie = c
+			break
+		}
+	}
+	if cookie == nil {
+		t.Fatalf("missing session cookie")
+	}
+
+	// 1. Protected keys must be rejected by handleUpdateSettings
+	for _, body := range []string{
+		`{"setup_completed":"false"}`,
+		`{"secret_encryption_key":"deadbeef"}`,
+		`{"last_update_status":"updated"}`,
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/settings", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, req)
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("expected 400 for protected key payload %s, got %d: %s", body, w.Code, w.Body.String())
+		}
+	}
+
+	// 2. update-status/dismiss must require auth once setup is complete
+	unauthDismiss := httptest.NewRequest(http.MethodPost, "/api/v1/system/update-status/dismiss", nil)
+	wDismiss := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(wDismiss, unauthDismiss)
+	if wDismiss.Code != http.StatusUnauthorized {
+		t.Errorf("expected 401 for unauthenticated dismiss, got %d", wDismiss.Code)
+	}
+
+	// 3. requireSetupOrAdmin must fail closed if authMgr is unavailable
+	srv.mu.Lock()
+	origAuth := srv.authMgr
+	srv.authMgr = nil
+	srv.mu.Unlock()
+	called := false
+	guarded := srv.requireSetupOrAdmin(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	})
+	wClosed := httptest.NewRecorder()
+	guarded.ServeHTTP(wClosed, httptest.NewRequest(http.MethodPost, "/api/v1/test", nil))
+	srv.mu.Lock()
+	srv.authMgr = origAuth
+	srv.mu.Unlock()
+	if called || wClosed.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected requireSetupOrAdmin to fail closed with 503 (called=%v, status=%d)", called, wClosed.Code)
+	}
+}

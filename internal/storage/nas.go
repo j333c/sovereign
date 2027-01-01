@@ -253,6 +253,18 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 		return nil
 	}
 
+	// Reject control characters / newlines that could inject directives into CIFS credentials or mount args.
+	for _, field := range []string{cfg.Host, cfg.Share, cfg.Username, cfg.Password, cfg.Options} {
+		if strings.ContainsAny(field, "\r\n\x00") {
+			return fmt.Errorf("invalid control character in NAS mount configuration")
+		}
+	}
+	if cfg.Options != "" {
+		if err := validateMountOptions(cfg.Options); err != nil {
+			return err
+		}
+	}
+
 	var cmd *exec.Cmd
 	if strings.ToLower(cfg.Type) == NASTypeSMB {
 		host, _ := parseHostAndPort(cfg.Host, "445")
@@ -421,4 +433,31 @@ func LoadNASConfig(ctx context.Context, db *store.DB) (*NASConfig, error) {
 	}
 
 	return &cfg, nil
+}
+
+// allowedMountOptionKeys restricts mount -o options passed to the host mount command.
+var allowedMountOptionKeys = map[string]bool{
+	"ro": true, "rw": true, "nosuid": true, "nodev": true, "noexec": true,
+	"soft": true, "hard": true, "intr": true, "nofail": true, "noatime": true,
+	"vers": true, "sec": true, "uid": true, "gid": true, "file_mode": true,
+	"dir_mode": true, "iocharset": true, "timeo": true, "retrans": true,
+	"rsize": true, "wsize": true, "proto": true, "domain": true, "nfsvers": true,
+}
+
+func validateMountOptions(opts string) error {
+	for _, part := range strings.Split(opts, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		key := part
+		if idx := strings.IndexByte(part, '='); idx >= 0 {
+			key = part[:idx]
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		if !allowedMountOptionKeys[key] {
+			return fmt.Errorf("disallowed mount option: %q", key)
+		}
+	}
+	return nil
 }

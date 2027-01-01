@@ -421,12 +421,18 @@ func (r *OpticalRipper) handleDiscInsertion(ctx context.Context, disc DiscInfo) 
 	}
 
 	// Step 4: Prepare isolated staging directory under /data/media/staging/discs/:disc_id/
-	// Unique hashing: Never overwrite existing ripped staging archives without unique ID hashing
-	stagingTarget := filepath.Join(r.stagingDir, discID)
+	// Sanitize untrusted blkid discID to prevent path traversal / arbitrary os.RemoveAll.
+	safeDiscID := sanitizeDiscID(discID)
+	stagingTarget := filepath.Join(r.stagingDir, safeDiscID)
+	if !isSubpathWithin(r.stagingDir, stagingTarget) {
+		r.logger.Error("rejected optical staging target escaping staging root", "disc_id", discID)
+		r.setStatus(StateError, "Staging error", disc, 0.0, "Invalid disc identifier", "")
+		return
+	}
 	if _, err := os.Stat(stagingTarget); err == nil {
 		randBytes := make([]byte, 4)
 		_, _ = rand.Read(randBytes)
-		stagingTarget = filepath.Join(r.stagingDir, fmt.Sprintf("%s-%s", discID, hex.EncodeToString(randBytes)))
+		stagingTarget = filepath.Join(r.stagingDir, fmt.Sprintf("%s-%s", safeDiscID, hex.EncodeToString(randBytes)))
 	}
 
 	if err := os.MkdirAll(stagingTarget, 0755); err != nil {
@@ -454,11 +460,12 @@ func (r *OpticalRipper) handleDiscInsertion(ctx context.Context, disc DiscInfo) 
 	})
 
 	var ripErr error
+ripLoop:
 	for attempt := 1; attempt <= 3; attempt++ {
 		select {
 		case <-ripCtx.Done():
 			ripErr = ripCtx.Err()
-			break
+			break ripLoop
 		default:
 		}
 
@@ -492,7 +499,7 @@ func (r *OpticalRipper) handleDiscInsertion(ctx context.Context, disc DiscInfo) 
 			select {
 			case <-ripCtx.Done():
 				ripErr = ripCtx.Err()
-				break
+				break ripLoop
 			case <-time.After(r.retryDelay):
 			}
 		}
@@ -669,4 +676,35 @@ func isDriveDisconnectError(err error) bool {
 // IsDriveDisconnectError is the exported variant of isDriveDisconnectError.
 func IsDriveDisconnectError(err error) bool {
 	return isDriveDisconnectError(err)
+}
+
+// sanitizeDiscID strips any path separators or unexpected characters from untrusted blkid output.
+func sanitizeDiscID(raw string) string {
+	raw = filepath.Base(strings.TrimSpace(raw))
+	var b strings.Builder
+	for _, r := range raw {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := strings.Trim(b.String(), ".")
+	if out == "" {
+		return "disc"
+	}
+	return out
+}
+
+func isSubpathWithin(root, target string) bool {
+	absRoot, err1 := filepath.Abs(root)
+	absTarget, err2 := filepath.Abs(target)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(absRoot, absTarget)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }

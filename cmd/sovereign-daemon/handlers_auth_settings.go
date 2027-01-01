@@ -191,9 +191,18 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var allowedUserSettings = map[string]bool{
+	"language":       true,
+	"admin_email":    true,
+	"hostname":       true,
+	"features":       true,
+	"update_channel": true,
+}
+
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	dbHandle := s.db
+	updateEngine := s.updateEngine
 	s.mu.RUnlock()
 
 	if dbHandle == nil {
@@ -201,13 +210,28 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var payload map[string]string
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Malformed JSON request payload", r.URL.Path)
 		return
 	}
 
-	if newChannel, exists := payload["update_channel"]; exists {
+	// Strict allowlist prevents overwriting internal keys (setup_completed, secret_encryption_key, etc.).
+	toPersist := make(map[string]string, len(payload))
+	for k, v := range payload {
+		if k == "confirmation" {
+			continue
+		}
+		if !allowedUserSettings[k] {
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Setting", "Unsupported or protected setting key: "+k, r.URL.Path)
+			return
+		}
+		toPersist[k] = v
+	}
+
+	newChannel, hasChannel := toPersist["update_channel"]
+	if hasChannel {
 		newChannel = strings.TrimSpace(strings.ToLower(newChannel))
 		if newChannel != supervisor.ChannelStable &&
 			newChannel != supervisor.ChannelSecurityOnly &&
@@ -230,22 +254,21 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		payload["update_channel"] = newChannel
-		if s.updateEngine != nil {
-			s.updateEngine.SetChannel(newChannel)
-		}
+		toPersist["update_channel"] = newChannel
 	}
 
 	ctx := r.Context()
-	for k, v := range payload {
-		if k == "confirmation" {
-			continue
-		}
+	for k, v := range toPersist {
 		if err := dbHandle.SetSetting(ctx, k, v); err != nil {
 			s.logger.Error("failed to set setting", "key", k, "error", err)
 			s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Failed to update setting", r.URL.Path)
 			return
 		}
+	}
+
+	// Only update in-memory engine state after SQLite persistence succeeds.
+	if hasChannel && updateEngine != nil {
+		updateEngine.SetChannel(newChannel)
 	}
 
 	s.writeJSON(w, http.StatusOK, map[string]any{

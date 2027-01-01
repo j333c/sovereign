@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/argon2"
@@ -145,13 +146,34 @@ type ManagerConfig struct {
 
 // Manager implements Authenticator with SQLite persistence and Argon2id.
 type Manager struct {
-	db      *sql.DB
-	logger  *slog.Logger
-	time    uint32
-	memory  uint32
-	threads uint8
-	keyLen  uint32
-	saltLen uint32
+	mu         sync.RWMutex
+	db         *sql.DB
+	dbProvider func() *sql.DB
+	logger     *slog.Logger
+	time       uint32
+	memory     uint32
+	threads    uint8
+	keyLen     uint32
+	saltLen    uint32
+}
+
+// SetDBProvider configures a dynamic DB handle resolver so snapshot restores
+// never leave Manager holding a closed *sql.DB pointer.
+func (m *Manager) SetDBProvider(provider func() *sql.DB) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.dbProvider = provider
+}
+
+func (m *Manager) getDB() *sql.DB {
+	m.mu.RLock()
+	provider := m.dbProvider
+	fallback := m.db
+	m.mu.RUnlock()
+	if provider != nil {
+		return provider()
+	}
+	return fallback
 }
 
 // NewManager initializes the authentication manager with default Argon2id parameters.
@@ -234,7 +256,11 @@ func (m *Manager) EnsureSchema(ctx context.Context) error {
 		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 	);
 	`
-	_, err := m.db.ExecContext(ctx, schema)
+	db := m.getDB()
+	if db == nil {
+		return errors.New("auth database handle is nil")
+	}
+	_, err := db.ExecContext(ctx, schema)
 	return err
 }
 
@@ -304,8 +330,12 @@ func (m *Manager) VerifyPassword(password, encodedHash string) bool {
 
 // IsConfigured returns true if first-run setup has completed.
 func (m *Manager) IsConfigured(ctx context.Context) (bool, error) {
+	db := m.getDB()
+	if db == nil {
+		return false, errors.New("auth database handle is nil")
+	}
 	var val string
-	err := m.db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'setup_completed'").Scan(&val)
+	err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'setup_completed'").Scan(&val)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -352,7 +382,11 @@ func (m *Manager) CompleteSetup(ctx context.Context, req SetupRequest) (*Session
 		return nil, fmt.Errorf("failed to hash administrator password: %w", err)
 	}
 
-	tx, err := m.db.BeginTx(ctx, nil)
+	db := m.getDB()
+	if db == nil {
+		return nil, errors.New("auth database handle is nil")
+	}
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to begin setup transaction: %w", err)
 	}
@@ -361,6 +395,9 @@ func (m *Manager) CompleteSetup(ctx context.Context, req SetupRequest) (*Session
 	// Verify setup_completed inside transaction to prevent TOCTOU race
 	var existingSetup string
 	err = tx.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'setup_completed'").Scan(&existingSetup)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("failed to verify setup state inside transaction: %w", err)
+	}
 	if err == nil && existingSetup == "true" {
 		return nil, ErrAlreadyConfigured
 	}
@@ -416,8 +453,12 @@ func (m *Manager) Authenticate(ctx context.Context, username, password string) (
 		return nil, ErrInvalidCredentials
 	}
 
+	db := m.getDB()
+	if db == nil {
+		return nil, errors.New("auth database handle is nil")
+	}
 	var hash, roleStr string
-	err := m.db.QueryRowContext(ctx, `
+	err := db.QueryRowContext(ctx, `
 		SELECT password_hash, role FROM users WHERE username = ?
 	`, username).Scan(&hash, &roleStr)
 	if err == sql.ErrNoRows {
@@ -474,7 +515,11 @@ func (m *Manager) CreateSession(ctx context.Context, username string, role Role)
 	token := hex.EncodeToString(b)
 	expiresAt := time.Now().Add(time.Duration(DefaultSessionMaxAge) * time.Second).Unix()
 
-	_, err := m.db.ExecContext(ctx, `
+	db := m.getDB()
+	if db == nil {
+		return nil, errors.New("auth database handle is nil")
+	}
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO sessions (token, username, role, expires_at)
 		VALUES (?, ?, ?, ?)
 	`, token, username, string(role), expiresAt)
@@ -497,9 +542,13 @@ func (m *Manager) ValidateSession(ctx context.Context, token string) (*Session, 
 		return nil, ErrSessionNotFound
 	}
 
+	db := m.getDB()
+	if db == nil {
+		return nil, errors.New("auth database handle is nil")
+	}
 	var username, roleStr string
 	var expiresAt int64
-	err := m.db.QueryRowContext(ctx, `
+	err := db.QueryRowContext(ctx, `
 		SELECT username, role, expires_at FROM sessions WHERE token = ?
 	`, token).Scan(&username, &roleStr, &expiresAt)
 	if err == sql.ErrNoRows {
@@ -510,7 +559,7 @@ func (m *Manager) ValidateSession(ctx context.Context, token string) (*Session, 
 	}
 
 	if time.Now().Unix() > expiresAt {
-		_, _ = m.db.ExecContext(ctx, "DELETE FROM sessions WHERE token = ?", token)
+		_, _ = db.ExecContext(ctx, "DELETE FROM sessions WHERE token = ?", token)
 		return nil, ErrSessionExpired
 	}
 
@@ -528,7 +577,11 @@ func (m *Manager) RevokeSession(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
 	}
-	_, err := m.db.ExecContext(ctx, "DELETE FROM sessions WHERE token = ?", token)
+	db := m.getDB()
+	if db == nil {
+		return errors.New("auth database handle is nil")
+	}
+	_, err := db.ExecContext(ctx, "DELETE FROM sessions WHERE token = ?", token)
 	if err != nil {
 		return fmt.Errorf("failed to revoke session: %w", err)
 	}
@@ -587,7 +640,11 @@ func (m *Manager) ClearSessionCookie(w http.ResponseWriter) {
 
 // PruneExpiredSessions removes stale sessions whose expires_at is before now.
 func (m *Manager) PruneExpiredSessions(ctx context.Context) error {
-	_, err := m.db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
+	db := m.getDB()
+	if db == nil {
+		return errors.New("auth database handle is nil")
+	}
+	_, err := db.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
 	if err != nil {
 		return fmt.Errorf("failed to prune expired sessions: %w", err)
 	}

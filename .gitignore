@@ -26,6 +26,8 @@ data/media/*
 data/models/*
 data/documents/*
 data/drop/*
+data/caddy/
+data/redis/
 !data/**/.gitkeep
 
 # Go binaries

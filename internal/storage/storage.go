@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -144,6 +145,8 @@ type StoragePoolInfo struct {
 	Message    string `json:"message"`
 }
 
+var validBlockDeviceRegex = regexp.MustCompile(`^/dev/(sd[a-z]+[0-9]*|nvme[0-9]+n[0-9]+(p[0-9]+)?|vd[a-z]+[0-9]*|mmcblk[0-9]+(p[0-9]+)?)$`)
+
 // InitializeStorage partitions, formats disk with ext4 write-ahead journaling,
 // mounts it under /data, and initializes subdirectories.
 func (e *Engine) InitializeStorage(ctx context.Context, device string) (*StoragePoolInfo, error) {
@@ -151,8 +154,24 @@ func (e *Engine) InitializeStorage(ctx context.Context, device string) (*Storage
 	defer e.mu.Unlock()
 
 	device = strings.TrimSpace(device)
-	if device == "" || !strings.HasPrefix(device, "/dev/") {
+	if device == "" || strings.Contains(device, "..") {
 		return nil, ErrInvalidDevice
+	}
+	cleaned := filepath.Clean(device)
+	if !strings.HasPrefix(cleaned, "/dev/") {
+		return nil, ErrInvalidDevice
+	}
+	if !e.diskOps.IsSafeMode() {
+		resolved, err := filepath.EvalSymlinks(cleaned)
+		if err != nil {
+			return nil, ErrInvalidDevice
+		}
+		if !validBlockDeviceRegex.MatchString(resolved) {
+			return nil, ErrInvalidDevice
+		}
+		device = resolved
+	} else {
+		device = cleaned
 	}
 
 	// Boundary check: Never format root or boot partitions

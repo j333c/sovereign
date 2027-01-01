@@ -159,7 +159,9 @@ func (p *OpenWebUIProvisioner) SynthesizeContainerSpec() (ContainerSpec, error) 
 		Ports: map[int]int{
 			DefaultOpenWebUIPort: DefaultOpenWebUIPort,
 		},
-		Networks: []string{"sovereign-ingress", "sovereign-ai"},
+		// Enforce AI gateway mediation: keep Open WebUI off the air-gapped sovereign-ai bridge
+		// so all inference traffic flows through sovereign-daemon:8080/v1.
+		Networks: []string{"sovereign-ingress"},
 		Volumes:  volumes,
 		Env:      env,
 	}
