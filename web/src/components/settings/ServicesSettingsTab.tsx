@@ -201,9 +201,14 @@ export function ServicesSettingsTab({
                 </div>
                 <p className="text-xs text-[#64748B] mt-0.5">{row.desc}</p>
                 {isBusy && (
-                  <p className="mt-1.5 text-xs text-blue-700" role="status">
-                    {imageDownloaded ? t.startingMayTakeMinutes : t.pullingImageNotice}
-                  </p>
+                  <div className="mt-1.5 max-w-sm" role="status">
+                    <p className="text-xs text-blue-700">
+                      {imageDownloaded ? t.startingMayTakeMinutes : t.pullingImageNotice}
+                    </p>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                      <div className="h-full w-1/2 animate-pulse rounded-full bg-blue-600" />
+                    </div>
+                  </div>
                 )}
               </div>
 

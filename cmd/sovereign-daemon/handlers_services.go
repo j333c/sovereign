@@ -99,6 +99,36 @@ func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Local add-on builds (e.g., sovereign-ripper) can take 1-2 minutes; run detached from r.Context()
+	// so browser refreshes or proxy timeouts never cancel an in-flight Docker build.
+	normalizedID := strings.ToLower(strings.TrimSpace(id))
+	if normalizedID == supervisor.ServiceRipper || normalizedID == "optical" || normalizedID == "dvd" || normalizedID == "disc-ripper" {
+		if cur, gErr := mgr.GetService(r.Context(), supervisor.ServiceRipper); gErr == nil && cur != nil && !cur.ImageDownloaded {
+			if cur.Status == supervisor.StatusStarting {
+				s.writeJSON(w, http.StatusAccepted, cur)
+				return
+			}
+			started := s.startBackgroundTask(func(bgCtx context.Context) {
+				buildCtx, cancel := context.WithTimeout(bgCtx, 15*time.Minute)
+				defer cancel()
+				if _, actErr := mgr.ActivateService(buildCtx, supervisor.ServiceRipper); actErr != nil {
+					s.logger.Error("background optical ripper build/activation failed", "service", supervisor.ServiceRipper, "error", actErr)
+					return
+				}
+				syncCtx, syncCancel := context.WithTimeout(bgCtx, 5*time.Second)
+				defer syncCancel()
+				_ = s.syncIngressRoutes(syncCtx)
+			})
+			if !started {
+				s.writeProblem(w, http.StatusServiceUnavailable, "Service Unavailable", "Appliance is shutting down; please try again after restart.", r.URL.Path)
+				return
+			}
+			cur.Status = supervisor.StatusStarting
+			s.writeJSON(w, http.StatusAccepted, cur)
+			return
+		}
+	}
+
 	svc, err := mgr.ActivateService(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, supervisor.ErrServiceNotFound) {

@@ -288,6 +288,16 @@ export default function SettingsPage({
     }
   }, [activeTab, isAuthenticated, loadStorageState, loadServicesState]);
 
+  // Poll service state while any service is building/pulling/starting in the background.
+  const hasStartingService = services.some((s) => (s.status || "").toLowerCase() === "starting");
+  useEffect(() => {
+    if (!isAuthenticated || activeTab !== "services" || !hasStartingService) return;
+    const timer = setInterval(() => {
+      void loadServicesState();
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, activeTab, hasStartingService, loadServicesState]);
+
   const handleBrowseNASShares = async () => {
     if (!nasHost.trim()) return;
     setNasBrowseStatus("browsing");
