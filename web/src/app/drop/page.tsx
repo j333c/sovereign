@@ -4,13 +4,43 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { AppHeader } from "@/components/AppHeader";
 import { StatusBadge } from "@/components/StatusBadge";
-import { Language } from "@/lib/i18n";
+import { DashboardTranslations, Language } from "@/lib/i18n";
 import { formatBytes } from "@/lib/format";
 import { useLanguage } from "@/lib/hooks";
 import { apiClient, DropHistoryItem, ProblemDetailsError } from "@/lib/api/client";
 
 export { formatBytes };
 export type MediaCategory = "movies" | "tv" | "music" | "audiobooks";
+
+let uploadSequenceCounter = 0;
+
+export function createUploadId(filename: string): string {
+  uploadSequenceCounter += 1;
+  const uniqueSuffix =
+    typeof globalThis.crypto !== "undefined" && typeof globalThis.crypto.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${uploadSequenceCounter}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${uniqueSuffix}-${uploadSequenceCounter}-${filename}`;
+}
+
+export function resolveDropUploadErrorMessage(err: unknown, t: DashboardTranslations): string {
+  if (err instanceof ProblemDetailsError) {
+    if (err.status === 422) {
+      const combined = `${err.title || ""} ${err.detail || ""}`.toLowerCase();
+      if (combined.includes("category mismatch") || combined.includes("does not match the selected category")) {
+        return t.dropErrorCategoryMismatch;
+      }
+      if (combined.includes("empty file") || combined.includes("file is empty")) {
+        return t.dropErrorEmptyFile;
+      }
+      return t.onlyMediaAccepted;
+    }
+    if (err.detail) {
+      return err.detail;
+    }
+  }
+  return t.onlyMediaAccepted;
+}
 
 interface ActiveUpload {
   id: string;
@@ -76,7 +106,7 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
 
     setAlert(null);
     const newUploads: ActiveUpload[] = Array.from(files).map((f) => ({
-      id: `${Date.now()}-${f.name}`,
+      id: createUploadId(f.name),
       name: f.name,
       size: f.size,
       category,
@@ -110,14 +140,7 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
         // Refresh recent uploads history
         loadHistory();
       } catch (err) {
-        let errorMsg = t.onlyMediaAccepted;
-        if (err instanceof ProblemDetailsError) {
-          if (err.status === 422) {
-            errorMsg = t.onlyMediaAccepted;
-          } else if (err.detail) {
-            errorMsg = err.detail;
-          }
-        }
+        const errorMsg = resolveDropUploadErrorMessage(err, t);
 
         setActiveUploads((prev) =>
           prev.map((u) =>

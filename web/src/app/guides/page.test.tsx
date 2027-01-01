@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
-import GuidesPage, { guidesData, GuideTopicId } from "./page";
+import GuidesPage, { guidesData, GuideTopicId, parseGuideTopicFromHash } from "./page";
 import { translations, Language } from "@/lib/i18n";
 
 function renderComponent<T>(fn: (props: T) => React.ReactNode, props: T): any {
@@ -120,5 +120,16 @@ describe("GuidesPage Component & Multilingual Bundled Documentation (Story 6.5)"
 
     // Clicking a tab triggers selection
     quickstartTab.props.onClick();
+  });
+
+  it("parses valid guide deep-link hashes for initial load navigation (E11-REQ-01c)", () => {
+    assert.equal(parseGuideTopicFromHash("#quickstart"), "quickstart");
+    assert.equal(parseGuideTopicFromHash("#storage"), "storage");
+    assert.equal(parseGuideTopicFromHash("#media"), "media");
+    assert.equal(parseGuideTopicFromHash("#ai"), "ai");
+    assert.equal(parseGuideTopicFromHash("#resilience"), "resilience");
+    assert.equal(parseGuideTopicFromHash("#STORAGE"), "storage");
+    assert.equal(parseGuideTopicFromHash("#unknown"), null);
+    assert.equal(parseGuideTopicFromHash(""), null);
   });
 });

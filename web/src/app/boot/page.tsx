@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { apiClient as defaultApiClient, SovereignApiClient, type BootStatusResponse, ProblemDetailsError } from "@/lib/api";
-import { Language, translations, getInitialLanguage } from "@/lib/i18n";
+import { Language, translations, getInitialLanguage, normalizeLanguageTag } from "@/lib/i18n";
 
 export interface BootScreenProps {
   initialStatus?: BootStatusResponse | null;
@@ -41,8 +41,18 @@ function BootScreenContent({
   pollingIntervalMs = 1000,
 }: BootScreenProps & { router?: { replace: (url: string) => void; push?: (url: string) => void } }) {
   const client = apiClientOverride ?? defaultApiClient;
-  const [lang] = useState<Language>(() => getInitialLanguage(initialLanguage));
+  const explicitLang = normalizeLanguageTag(initialLanguage);
+  const [lang, setLang] = useState<Language>(explicitLang ?? "en");
   const t = translations[lang];
+
+  useEffect(() => {
+    if (explicitLang) return;
+    const detected = getInitialLanguage();
+    if (detected !== lang) {
+      setLang(detected);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explicitLang]);
 
   const [status, setStatus] = useState<BootStatusResponse | null>(initialStatus);
   const [isRedirecting, setIsRedirecting] = useState(false);

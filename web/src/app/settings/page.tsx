@@ -11,25 +11,106 @@ import { ServicesSettingsTab } from "@/components/settings/ServicesSettingsTab";
 import { StorageSettingsTab } from "@/components/settings/StorageSettingsTab";
 import { HardwareSharingTab } from "@/components/settings/HardwareSharingTab";
 import { SystemSettingsTab } from "@/components/settings/SystemSettingsTab";
-import { Language } from "@/lib/i18n";
+import { DashboardTranslations, Language } from "@/lib/i18n";
 import { formatBytes, formatSpeed, formatDuration } from "@/lib/format";
 import { useLanguage } from "@/lib/hooks";
+import { BACKEND_SERVICE_MAP } from "@/lib/service-status";
 import {
   apiClient as defaultApiClient,
   SovereignApiClient,
   AIModelInfo,
   AIModelDownloadProgress,
   AISettingsResponse,
+  AISettingsUpdateRequest,
   AIInferenceLogEntry,
   ProblemDetailsError,
   DiskInfo,
   StorageStatusResponse,
+  ServiceStatus,
 } from "@/lib/api";
 
 export { formatBytes, formatSpeed, formatDuration };
 
+const SUPPORTED_SETTINGS_TABS = new Set(["ai", "services", "storage", "gpu", "system"]);
+
+export function resolveSettingsTab(tab?: string | null, hash?: string | null): string | null {
+  const normalize = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+    if (cleaned === "ai-backend") return "ai";
+    return SUPPORTED_SETTINGS_TABS.has(cleaned) ? cleaned : null;
+  };
+  return normalize(tab) ?? normalize(hash);
+}
+
+export function formatStorage507Warning(
+  detail: string | undefined,
+  t: DashboardTranslations
+): string {
+  if (!detail) return t.storageWarningFallback;
+  const availableMatch = detail.match(/available\s+(\d+)\s+bytes/i);
+  const requiredMatch = detail.match(/required\s+(\d+)\s+bytes/i);
+  const bufferMatch = detail.match(/including\s+(\d+)\s+bytes/i);
+
+  const requiredBytes = requiredMatch ? Number(requiredMatch[1]) : NaN;
+  const availableBytes = availableMatch ? Number(availableMatch[1]) : NaN;
+
+  if (Number.isFinite(requiredBytes) && requiredBytes >= 0 && Number.isFinite(availableBytes) && availableBytes >= 0) {
+    return t.storageWarningDynamic
+      .replace("{requiredSpace}", formatBytes(requiredBytes))
+      .replace("{availableSpace}", formatBytes(availableBytes));
+  }
+
+  if (Number.isFinite(requiredBytes) && requiredBytes >= 0) {
+    const bufferBytes = bufferMatch ? Number(bufferMatch[1]) : 5 * 1024 * 1024 * 1024;
+    const modelBytes = Math.max(0, requiredBytes - bufferBytes);
+    return t.storageWarning
+      .replace("{modelSize}", formatBytes(modelBytes))
+      .replace("{requiredSpace}", formatBytes(requiredBytes));
+  }
+
+  return t.storageWarningFallback;
+}
+
+export async function executeDestructiveAction(params: {
+  actionType: DestructiveActionType;
+  serviceId?: string;
+  confirmationToken?: string;
+  client: SovereignApiClient;
+  routerOverride?: { replace: (url: string) => void; assign?: (url: string) => void };
+}): Promise<{ nextChannel?: string; redirectedTo?: string }> {
+  const { actionType, serviceId, confirmationToken, client, routerOverride } = params;
+  if (actionType === "reboot") {
+    await client.rebootSystem();
+    return {};
+  }
+  if (actionType === "factory-reset") {
+    await client.factoryReset(confirmationToken ?? "");
+    if (routerOverride?.assign) {
+      routerOverride.assign("/setup");
+    } else if (routerOverride?.replace) {
+      routerOverride.replace("/setup");
+    } else if (typeof window !== "undefined" && window.location) {
+      window.location.assign("/setup");
+    }
+    return { redirectedTo: "/setup" };
+  }
+  if (actionType === "preview-channel") {
+    await client.updateSettings({
+      update_channel: "preview",
+      confirmation: confirmationToken ?? "",
+    });
+    return { nextChannel: "preview" };
+  }
+  if (actionType === "deactivate" && serviceId) {
+    await client.deactivateService(serviceId);
+  }
+  return {};
+}
+
 export interface SettingsPageProps {
   apiClientOverride?: SovereignApiClient;
+  routerOverride?: { replace: (url: string) => void; assign?: (url: string) => void };
   initialLanguage?: Language;
   initialTab?: string;
   initialAuthenticated?: boolean;
@@ -41,10 +122,15 @@ export interface SettingsPageProps {
   initialRevisionsMap?: Record<string, { currentVersion?: string; previousVersion?: string; snapshotTimestamp?: string }>;
   initialDisks?: DiskInfo[];
   initialStorageStatus?: StorageStatusResponse | null;
+  initialServices?: ServiceStatus[];
+  initialHostname?: string;
+  initialUpdateWindow?: string;
+  initialRollbackProtectionActive?: boolean;
 }
 
 export default function SettingsPage({
   apiClientOverride,
+  routerOverride,
   initialLanguage,
   initialTab,
   initialAuthenticated,
@@ -56,34 +142,50 @@ export default function SettingsPage({
   initialRevisionsMap = {},
   initialDisks = [],
   initialStorageStatus = null,
+  initialServices = [],
+  initialHostname,
+  initialUpdateWindow,
+  initialRollbackProtectionActive,
 }: SettingsPageProps) {
   const client = apiClientOverride || defaultApiClient;
   const { lang, t, handleLanguageChange } = useLanguage(initialLanguage);
 
-  // Authentication state
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialAuthenticated ?? true);
+  // Authentication state (withhold protected content/fetches until session resolves)
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(initialAuthenticated ?? false);
+  const [authChecking, setAuthChecking] = useState<boolean>(initialAuthenticated === undefined);
   const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(initialAuthenticated === false);
 
   useEffect(() => {
-    if (initialAuthenticated === undefined) {
-      client
-        .getSession()
-        .then(() => {
-          setIsAuthenticated(true);
-        })
-        .catch(() => {
-          setIsAuthenticated(false);
-          setIsLoginModalOpen(true);
-        });
-    }
+    if (initialAuthenticated !== undefined) return;
+    let isMounted = true;
+    client
+      .getSession()
+      .then(() => {
+        if (!isMounted) return;
+        setIsAuthenticated(true);
+        setAuthChecking(false);
+      })
+      .catch(() => {
+        if (!isMounted) return;
+        setIsAuthenticated(false);
+        setAuthChecking(false);
+        setIsLoginModalOpen(true);
+      });
+    return () => {
+      isMounted = false;
+    };
   }, [client, initialAuthenticated]);
 
   // Tab navigation state
   const [activeTab, setActiveTab] = useState<string>(initialTab || "ai");
 
+  // Services live status state
+  const [services, setServices] = useState<ServiceStatus[]>(initialServices);
+
   // Storage & NAS State
   const [disks, setDisks] = useState<DiskInfo[]>(initialDisks);
   const [storageStatus, setStorageStatus] = useState<StorageStatusResponse | null>(initialStorageStatus);
+  const [nasProtocol, setNasProtocol] = useState<"smb" | "nfs">("smb");
   const [nasHost, setNasHost] = useState("");
   const [nasShare, setNasShare] = useState("");
   const [nasUsername, setNasUsername] = useState("");
@@ -106,11 +208,25 @@ export default function SettingsPage({
     }
   }, [client]);
 
+  const loadServicesState = useCallback(async () => {
+    try {
+      const res = await client.getServices().catch(() => null);
+      if (res?.services) {
+        setServices(res.services);
+      }
+    } catch {
+      // Ignore
+    }
+  }, [client]);
+
   useEffect(() => {
+    if (!isAuthenticated) return;
     if (activeTab === "storage") {
       void loadStorageState();
+    } else if (activeTab === "services") {
+      void loadServicesState();
     }
-  }, [activeTab, loadStorageState]);
+  }, [activeTab, isAuthenticated, loadStorageState, loadServicesState]);
 
   const handleTestNAS = async () => {
     if (!nasHost || !nasShare) return;
@@ -118,7 +234,7 @@ export default function SettingsPage({
     setNasTestMessage(null);
     try {
       const res = await client.testNAS({
-        type: "smb",
+        type: nasProtocol,
         host: nasHost,
         share: nasShare,
         username: nasUsername,
@@ -143,7 +259,7 @@ export default function SettingsPage({
     setNasMountMessage(null);
     try {
       await client.mountNAS({
-        type: "smb",
+        type: nasProtocol,
         host: nasHost,
         share: nasShare,
         username: nasUsername,
@@ -158,28 +274,54 @@ export default function SettingsPage({
     }
   };
 
-  // Release Channel & Version State (Story 10.2)
+  // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
   const [currentVersion, setCurrentVersion] = useState<string>("v0.1.0");
+  const [hostname, setHostname] = useState<string | undefined>(initialHostname);
+  const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);
+  const [rollbackProtectionActive, setRollbackProtectionActive] = useState<boolean | undefined>(
+    initialRollbackProtectionActive
+  );
+  const [channelToast, setChannelToast] = useState<string | null>(null);
+  const channelToastTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const loadSystemMetaState = useCallback(async () => {
+    const [settingsRes, healthRes, ingressRes, bootRes, revisionsRes] = await Promise.all([
+      client.getSettings().catch(() => null),
+      client.getHealth().catch(() => null),
+      client.getIngressStatus().catch(() => null),
+      client.getBootStatus().catch(() => null),
+      client.getRevisions().catch(() => null),
+    ]);
+    if (settingsRes?.update_channel) {
+      setUpdateChannel(settingsRes.update_channel);
+    }
+    if (healthRes?.version) {
+      setCurrentVersion(healthRes.version);
+    }
+    const resolvedHostname = settingsRes?.hostname || ingressRes?.hostname;
+    if (resolvedHostname) {
+      setHostname(resolvedHostname);
+    }
+    const settingsRecord = settingsRes as Record<string, unknown> | null;
+    const bootRecord = bootRes as Record<string, unknown> | null;
+    const rawWindow = settingsRecord?.update_window ?? bootRecord?.update_window;
+    if (typeof rawWindow === "string" && rawWindow.trim()) {
+      setUpdateWindow(rawWindow.trim());
+    }
+    if (typeof bootRecord?.rollback_protection_active === "boolean") {
+      setRollbackProtectionActive(bootRecord.rollback_protection_active);
+    } else if (revisionsRes) {
+      setRollbackProtectionActive(
+        Boolean(revisionsRes.active_revision != null || (revisionsRes.revisions && revisionsRes.revisions.length > 0))
+      );
+    }
+  }, [client]);
 
   useEffect(() => {
-    client
-      .getSettings()
-      .then((res: any) => {
-        if (res?.update_channel) {
-          setUpdateChannel(res.update_channel);
-        }
-      })
-      .catch(() => {});
-    client
-      .getHealth()
-      .then((h: any) => {
-        if (h?.version) {
-          setCurrentVersion(h.version);
-        }
-      })
-      .catch(() => {});
-  }, [client]);
+    if (!isAuthenticated) return;
+    void loadSystemMetaState();
+  }, [isAuthenticated, loadSystemMetaState]);
 
   const handleChannelChange = async (newChannel: string) => {
     await client.updateSettings({ update_channel: newChannel });
@@ -199,26 +341,50 @@ export default function SettingsPage({
   const [isDestructiveProcessing, setIsDestructiveProcessing] = useState(false);
   const [destructiveError, setDestructiveError] = useState<string | null>(null);
 
-  const handleConfirmDestructive = async () => {
+  const openDestructiveModal = useCallback(
+    (nextState: {
+      isOpen: boolean;
+      actionType: DestructiveActionType;
+      serviceId?: string;
+      serviceName?: string;
+    }) => {
+      setDestructiveError(null);
+      setDestructiveModalState(nextState);
+    },
+    []
+  );
+
+  const closeDestructiveModal = useCallback(() => {
+    setDestructiveError(null);
+    setDestructiveModalState((prev) => ({ ...prev, isOpen: false }));
+  }, []);
+
+  const handleConfirmDestructive = async (confirmationToken?: string) => {
     if (destructiveModalState.actionType === "deactivate" && !destructiveModalState.serviceId) {
       return;
     }
     setIsDestructiveProcessing(true);
     setDestructiveError(null);
     try {
-      if (destructiveModalState.actionType === "reboot") {
-        await client.rebootSystem();
-        setDestructiveModalState({ isOpen: false, actionType: "reboot" });
-      } else if (destructiveModalState.actionType === "factory-reset") {
-        await client.factoryReset("RESET");
-        setDestructiveModalState({ isOpen: false, actionType: "factory-reset" });
-      } else if (destructiveModalState.actionType === "preview-channel") {
-        await client.updateSettings({ update_channel: "preview", confirmation: "PREVIEW" });
-        setUpdateChannel("preview");
-        setDestructiveModalState({ isOpen: false, actionType: "preview-channel" });
-      } else if (destructiveModalState.actionType === "deactivate" && destructiveModalState.serviceId) {
-        await client.deactivateService(destructiveModalState.serviceId);
-        setDestructiveModalState({ isOpen: false, actionType: "deactivate" });
+      const outcome = await executeDestructiveAction({
+        actionType: destructiveModalState.actionType,
+        serviceId: destructiveModalState.serviceId,
+        confirmationToken,
+        client,
+        routerOverride,
+      });
+      setDestructiveError(null);
+      setDestructiveModalState({ isOpen: false, actionType: destructiveModalState.actionType });
+      if (outcome.nextChannel) {
+        setUpdateChannel(outcome.nextChannel);
+        setChannelToast(t.previewChannelToastSuccess);
+        if (channelToastTimerRef.current) {
+          clearTimeout(channelToastTimerRef.current);
+        }
+        channelToastTimerRef.current = setTimeout(() => setChannelToast(null), 5000);
+      }
+      if (destructiveModalState.actionType === "deactivate") {
+        void loadServicesState();
       }
     } catch (err: any) {
       setDestructiveError(err.detail || err.message || "Operation failed");
@@ -242,7 +408,9 @@ export default function SettingsPage({
   const [reloadNotice, setReloadNotice] = useState<string | null>(null);
   const [showLogsModal, setShowLogsModal] = useState<boolean>(false);
   const [modelToDelete, setModelToDelete] = useState<string | null>(null);
-  const [generationPreset, setGenerationPreset] = useState<string>("balanced");
+  const [generationPreset, setGenerationPreset] = useState<string>(
+    (initialAISettings as (AISettingsResponse & { preset?: string }) | null)?.preset || "balanced"
+  );
   const [actionError, setActionError] = useState<{ title: string; detail?: string } | null>(initialActionError);
   const [sliderGpuLayers, setSliderGpuLayers] = useState<number | null>(null);
   const [sliderIdleTimeout, setSliderIdleTimeout] = useState<number | null>(null);
@@ -263,6 +431,9 @@ export default function SettingsPage({
       if (rollbackToastTimerRef.current) {
         clearTimeout(rollbackToastTimerRef.current);
       }
+      if (channelToastTimerRef.current) {
+        clearTimeout(channelToastTimerRef.current);
+      }
     };
   }, []);
 
@@ -278,26 +449,26 @@ export default function SettingsPage({
   const deleteModalRef = useRef<HTMLDivElement>(null);
   const navRef = useRef<HTMLElement>(null);
 
-  // Hash synchronization
+  // Query (?tab=) and hash synchronization
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const handleHashChange = () => {
-        const hash = window.location.hash.replace("#", "");
-        if (hash === "ai" || hash === "ai-backend") {
-          setActiveTab("ai");
-        } else if (hash === "services") {
-          setActiveTab("services");
-        } else if (hash === "storage") {
-          setActiveTab("storage");
-        } else if (hash === "system") {
-          setActiveTab("system");
-        } else if (hash === "gpu") {
-          setActiveTab("gpu");
+      const syncFromLocation = () => {
+        const params = new URLSearchParams(window.location.search);
+        const resolved = resolveSettingsTab(params.get("tab"), window.location.hash);
+        if (resolved) {
+          setActiveTab(resolved);
         }
       };
 
-      if (!initialTab && window.location.hash) {
-        handleHashChange();
+      const handleHashChange = () => {
+        const resolved = resolveSettingsTab(null, window.location.hash);
+        if (resolved) {
+          setActiveTab(resolved);
+        }
+      };
+
+      if (!initialTab && (window.location.search || window.location.hash)) {
+        syncFromLocation();
       }
 
       window.addEventListener("hashchange", handleHashChange);
@@ -339,6 +510,10 @@ export default function SettingsPage({
 
       if (settingsRes) {
         setAiSettings(settingsRes);
+        const persistedPreset = (settingsRes as AISettingsResponse & { preset?: string }).preset;
+        if (persistedPreset) {
+          setGenerationPreset(persistedPreset);
+        }
       }
       if (modelsRes) {
         setModels(modelsRes.models || []);
@@ -351,14 +526,25 @@ export default function SettingsPage({
     }
   }, [client]);
 
+  const refreshAllSettingsState = useCallback(async () => {
+    await Promise.all([
+      loadSystemMetaState(),
+      loadServicesState(),
+      loadAIState(),
+      loadStorageState(),
+    ]);
+  }, [loadSystemMetaState, loadServicesState, loadAIState, loadStorageState]);
+
   useEffect(() => {
+    if (!isAuthenticated) return;
     if (activeTab === "ai") {
       void loadAIState();
     }
-  }, [activeTab, loadAIState]);
+  }, [activeTab, isAuthenticated, loadAIState]);
 
   // Polling for active downloads
   useEffect(() => {
+    if (!isAuthenticated) return;
     const hasActiveDownloads = downloads.some(
       (d) => d.status === "downloading" || d.status === "verifying"
     );
@@ -381,17 +567,11 @@ export default function SettingsPage({
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [downloads, client, activeTab]);
+  }, [downloads, client, activeTab, isAuthenticated]);
 
   useEffect(() => {
-    if (!rollbackServiceTarget) return;
-    const backendServiceMap: Record<string, string> = {
-      video: "jellyfin",
-      audio: "navidrome",
-      dms: "paperless",
-      ai: "llama-server",
-    };
-    const backendId = backendServiceMap[rollbackServiceTarget.id] || rollbackServiceTarget.id;
+    if (!rollbackServiceTarget || !isAuthenticated) return;
+    const backendId = BACKEND_SERVICE_MAP[rollbackServiceTarget.id] || rollbackServiceTarget.id;
     void client
       .getRevisions()
       .then((res) => {
@@ -411,18 +591,12 @@ export default function SettingsPage({
         }
       })
       .catch(() => {});
-  }, [rollbackServiceTarget, client]);
+  }, [rollbackServiceTarget, client, isAuthenticated]);
 
   const handleConfirmRollback = async () => {
     if (!rollbackServiceTarget) return;
     const targetServiceId = rollbackServiceTarget.id;
-    const backendServiceMap: Record<string, string> = {
-      video: "jellyfin",
-      audio: "navidrome",
-      dms: "paperless",
-      ai: "llama-server",
-    };
-    const backendId = backendServiceMap[targetServiceId] || targetServiceId;
+    const backendId = BACKEND_SERVICE_MAP[targetServiceId] || targetServiceId;
     setIsRollingBack(true);
     try {
       await client.rollbackService(backendId);
@@ -432,6 +606,7 @@ export default function SettingsPage({
         clearTimeout(rollbackToastTimerRef.current);
       }
       rollbackToastTimerRef.current = setTimeout(() => setRollbackSuccess(null), 4000);
+      void loadServicesState();
       void client
         .getRevisions()
         .then((res) => {
@@ -525,11 +700,7 @@ export default function SettingsPage({
     } catch (err: unknown) {
       if (err instanceof ProblemDetailsError) {
         if (err.status === 507) {
-          setDownloadError(
-            t.storageWarning
-              .replace("{modelSize}", "4.7 GB")
-              .replace("{requiredSpace}", "9.7 GB")
-          );
+          setDownloadError(formatStorage507Warning(err.detail, t));
         } else {
           setDownloadError(err.detail || err.title);
         }
@@ -572,7 +743,7 @@ export default function SettingsPage({
   };
 
   const handleGpuLayersChange = async (layers: number) => {
-    if (!aiSettings) return;
+    if (!aiSettings || aiSettings.gpu_layers === layers) return;
     try {
       setActionError(null);
       const updated = await client.updateAISettings({ gpu_layers: layers });
@@ -585,7 +756,7 @@ export default function SettingsPage({
   };
 
   const handleIdleTimeoutChange = async (seconds: number) => {
-    if (!aiSettings) return;
+    if (!aiSettings || aiSettings.idle_timeout_seconds === seconds) return;
     try {
       setActionError(null);
       const updated = await client.updateAISettings({
@@ -599,8 +770,23 @@ export default function SettingsPage({
     }
   };
 
-  const handlePresetChange = (preset: string) => {
+  const handlePresetChange = async (preset: string) => {
+    const previousPreset = generationPreset;
     setGenerationPreset(preset);
+    try {
+      setActionError(null);
+      const updated = await client.updateAISettings({ preset } as AISettingsUpdateRequest & { preset: string });
+      setAiSettings(updated);
+      const persistedPreset = (updated as AISettingsResponse & { preset?: string })?.preset;
+      if (persistedPreset) {
+        setGenerationPreset(persistedPreset);
+      }
+    } catch (err: unknown) {
+      setGenerationPreset(previousPreset);
+      if (err instanceof ProblemDetailsError) {
+        setActionError({ title: err.title, detail: err.detail });
+      }
+    }
   };
 
   // Reload engine handler
@@ -757,7 +943,15 @@ export default function SettingsPage({
 
         {/* Content Pane */}
         <main className="flex flex-col gap-6">
-          {!isAuthenticated ? (
+          {authChecking ? (
+            <section
+              className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center text-xs text-[#64748B] shadow-xs"
+              role="status"
+              data-testid="settings-auth-checking"
+            >
+              {t.adminAuthTitle}…
+            </section>
+          ) : !isAuthenticated ? (
             <section className="rounded-xl border border-amber-200 bg-amber-50/50 p-8 text-center shadow-xs" data-testid="settings-auth-lock">
               <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-100 text-3xl">
                 🔒
@@ -821,8 +1015,9 @@ export default function SettingsPage({
           {activeTab === "services" && (
             <ServicesSettingsTab
               t={t}
+              services={services}
               onSelectRollbackTarget={setRollbackServiceTarget}
-              onOpenDestructiveModal={setDestructiveModalState}
+              onOpenDestructiveModal={openDestructiveModal}
             />
           )}
 
@@ -832,6 +1027,8 @@ export default function SettingsPage({
               t={t}
               disks={disks}
               storageStatus={storageStatus}
+              nasProtocol={nasProtocol}
+              setNasProtocol={setNasProtocol}
               nasHost={nasHost}
               setNasHost={setNasHost}
               nasShare={nasShare}
@@ -858,8 +1055,11 @@ export default function SettingsPage({
               t={t}
               currentChannel={updateChannel}
               currentVersion={currentVersion}
+              hostname={hostname}
+              updateWindow={updateWindow}
+              rollbackProtectionActive={rollbackProtectionActive}
               onChannelChange={handleChannelChange}
-              onOpenDestructiveModal={setDestructiveModalState}
+              onOpenDestructiveModal={openDestructiveModal}
             />
           )}
             </>
@@ -918,7 +1118,10 @@ export default function SettingsPage({
                     {inferenceLogs.map((log, idx) => (
                       <tr key={idx} className="hover:bg-[#F8F9FA]">
                         <td className="py-2.5 pr-3 text-[#64748B]">
-                          {new Date(log.timestamp).toLocaleTimeString()}
+                          {(() => {
+                            const d = new Date(log.timestamp);
+                            return Number.isNaN(d.getTime()) ? "—" : `${d.toISOString().slice(11, 19)} UTC`;
+                          })()}
                         </td>
                         <td className="py-2.5 px-3">
                           <span
@@ -1084,13 +1287,38 @@ export default function SettingsPage({
         </div>
       )}
 
+      {/* Preview Channel Switch Success Toast */}
+      {channelToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-white px-4 py-3 text-sm text-amber-950 shadow-xl"
+          data-testid="preview-channel-toast"
+        >
+          <span className="text-base" aria-hidden="true">
+            🧪
+          </span>
+          <span className="font-medium">{channelToast}</span>
+          <button
+            type="button"
+            onClick={() => setChannelToast(null)}
+            className="ml-2 text-xs text-slate-400 hover:text-slate-600"
+            aria-label={t.close}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {/* Administrator Login Modal */}
       <AdminLoginModal
         isOpen={isLoginModalOpen}
         onClose={() => setIsLoginModalOpen(false)}
         onSuccess={() => {
           setIsAuthenticated(true);
+          setAuthChecking(false);
           setIsLoginModalOpen(false);
+          void refreshAllSettingsState();
         }}
         apiClient={client}
         currentLanguage={lang}
@@ -1104,7 +1332,7 @@ export default function SettingsPage({
         isProcessing={isDestructiveProcessing}
         errorMessage={destructiveError}
         onConfirm={handleConfirmDestructive}
-        onClose={() => setDestructiveModalState((prev) => ({ ...prev, isOpen: false }))}
+        onClose={closeDestructiveModal}
         currentLanguage={lang}
       />
     </div>

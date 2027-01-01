@@ -3,9 +3,13 @@
 import React from "react";
 import { DashboardTranslations } from "@/lib/i18n";
 import { DestructiveActionType } from "@/components/DestructiveModal";
+import type { ServiceStatus } from "@/lib/api";
+import type { StatusLevel } from "@/components/StatusBadge";
+import { SERVICE_ID_MAP, mapServiceStatus } from "@/lib/service-status";
 
 export interface ServicesSettingsTabProps {
   t: DashboardTranslations;
+  services?: ServiceStatus[];
   onSelectRollbackTarget: (target: { id: string; name: string; icon: string }) => void;
   onOpenDestructiveModal: (state: {
     isOpen: boolean;
@@ -15,11 +19,108 @@ export interface ServicesSettingsTabProps {
   }) => void;
 }
 
+const STATUS_RANK: Partial<Record<StatusLevel, number>> = {
+  error: 5,
+  degraded: 4,
+  starting: 3,
+  healthy: 2,
+  stopped: 1,
+};
+
+export function resolveServiceRowStatus(
+  rowId: string,
+  services?: ServiceStatus[]
+): StatusLevel | null {
+  if (!services || services.length === 0) return null;
+  let worst: StatusLevel | null = null;
+  for (const svc of services) {
+    if (SERVICE_ID_MAP[svc.id] !== rowId) continue;
+    const mapped = mapServiceStatus(svc.status, svc.health);
+    if (!worst || (STATUS_RANK[mapped] || 0) > (STATUS_RANK[worst] || 0)) {
+      worst = mapped;
+    }
+  }
+  return worst;
+}
+
+function renderStatusBadge(rowId: string, status: StatusLevel | null, t: DashboardTranslations) {
+  if (!status) {
+    return (
+      <span
+        className="text-xs font-semibold text-slate-500"
+        data-testid={`service-status-${rowId}`}
+        data-status="unknown"
+      >
+        —
+      </span>
+    );
+  }
+  if (status === "healthy") {
+    return (
+      <span
+        className="text-xs font-semibold text-emerald-600"
+        data-testid={`service-status-${rowId}`}
+        data-status="healthy"
+      >
+        ● {t.runningHealthy}
+      </span>
+    );
+  }
+  if (status === "degraded") {
+    return (
+      <span
+        className="text-xs font-semibold text-amber-600"
+        data-testid={`service-status-${rowId}`}
+        data-status="degraded"
+      >
+        ◆ {t.serviceStatusDegraded}
+      </span>
+    );
+  }
+  if (status === "starting") {
+    return (
+      <span
+        className="text-xs font-semibold text-blue-600"
+        data-testid={`service-status-${rowId}`}
+        data-status="starting"
+      >
+        ◌ {t.serviceStatusStarting}
+      </span>
+    );
+  }
+  if (status === "stopped") {
+    return (
+      <span
+        className="text-xs font-semibold text-slate-600"
+        data-testid={`service-status-${rowId}`}
+        data-status="stopped"
+      >
+        ■ {t.serviceStatusStopped}
+      </span>
+    );
+  }
+  return (
+    <span
+      className="text-xs font-semibold text-rose-600"
+      data-testid={`service-status-${rowId}`}
+      data-status="error"
+    >
+      ▲ {t.serviceStatusError}
+    </span>
+  );
+}
+
 export function ServicesSettingsTab({
   t,
+  services = [],
   onSelectRollbackTarget,
   onOpenDestructiveModal,
 }: ServicesSettingsTabProps) {
+  const videoStatus = resolveServiceRowStatus("video", services);
+  const audioStatus = resolveServiceRowStatus("audio", services);
+  const dmsStatus = resolveServiceRowStatus("dms", services);
+  const aiStatus = resolveServiceRowStatus("ai", services);
+
   return (
     <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-xs">
       <h1 className="text-lg font-semibold text-[#0F172A]">{t.tabServices}</h1>
@@ -36,7 +137,7 @@ export function ServicesSettingsTab({
             <p className="text-xs text-[#64748B]">{t.videoDesc}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-600">● {t.runningHealthy}</span>
+            {renderStatusBadge("video", videoStatus, t)}
             <button
               type="button"
               onClick={() => onSelectRollbackTarget({ id: "video", name: t.videoTitle, icon: "🎬" })}
@@ -73,7 +174,7 @@ export function ServicesSettingsTab({
             <p className="text-xs text-[#64748B]">{t.audioDesc}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-600">● {t.runningHealthy}</span>
+            {renderStatusBadge("audio", audioStatus, t)}
             <button
               type="button"
               onClick={() => onSelectRollbackTarget({ id: "audio", name: t.audioTitle, icon: "🎵" })}
@@ -110,7 +211,7 @@ export function ServicesSettingsTab({
             <p className="text-xs text-[#64748B]">{t.dmsDesc}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-600">● {t.runningHealthy}</span>
+            {renderStatusBadge("dms", dmsStatus, t)}
             <button
               type="button"
               onClick={() => onSelectRollbackTarget({ id: "dms", name: t.dmsTitle, icon: "📑" })}
@@ -147,7 +248,7 @@ export function ServicesSettingsTab({
             <p className="text-xs text-[#64748B]">{t.aiDesc}</p>
           </div>
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-600">● {t.runningHealthy}</span>
+            {renderStatusBadge("ai", aiStatus, t)}
             <button
               type="button"
               onClick={() => onSelectRollbackTarget({ id: "ai", name: t.aiTitle, icon: "⚡" })}

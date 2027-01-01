@@ -353,4 +353,18 @@ export const es: DashboardTranslations = {
     previewConfirmationPlaceholder: "PRELIMINAR",
     previewConfirmButton: "Cambiar a vista previa",
     previewChannelPill: "Canal de vista previa activo",
+
+    // Hardening & UX parity (Story 11.1)
+    dropErrorCategoryMismatch: "Este formato de archivo no coincide con la categoría seleccionada. Elige la pestaña de biblioteca correspondiente e inténtalo de nuevo.",
+    dropErrorEmptyFile: "Este archivo está vacío y no se puede subir. Selecciona un archivo multimedia válido.",
+    storageWarningDynamic: "Espacio insuficiente: se requieren {requiredSpace} (incl. reserva de seguridad de 5 GB), pero solo hay {availableSpace} disponibles.",
+    storageWarningFallback: "No hay suficiente espacio de almacenamiento para descargar este modelo. Libera espacio (reserva de seguridad mínima de 5 GB) e inténtalo de nuevo.",
+    nasProtocolLabel: "Protocolo",
+    nasProtocolSMB: "SMB / CIFS",
+    nasProtocolNFS: "NFS",
+    serviceStatusStarting: "Iniciando",
+    serviceStatusDegraded: "Degradado",
+    serviceStatusStopped: "Detenido",
+    serviceStatusError: "Error",
+    previewChannelToastSuccess: "Cambio al canal de actualizaciones preliminar completado.",
 };

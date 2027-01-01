@@ -353,4 +353,18 @@ export const de: DashboardTranslations = {
     previewConfirmationPlaceholder: "VORSCHAU",
     previewConfirmButton: "Auf Vorschau wechseln",
     previewChannelPill: "Vorschau-Kanal aktiv",
+
+    // Hardening & UX parity (Story 11.1)
+    dropErrorCategoryMismatch: "Dieses Dateiformat passt nicht zur ausgewählten Kategorie. Bitte wählen Sie den passenden Bereich und versuchen Sie es erneut.",
+    dropErrorEmptyFile: "Diese Datei ist leer und kann nicht hochgeladen werden. Bitte wählen Sie eine gültige Mediendatei.",
+    storageWarningDynamic: "Nicht genügend Speicherplatz: {requiredSpace} erforderlich (inkl. 5 GB Sicherheitsreserve), aber nur {availableSpace} verfügbar.",
+    storageWarningFallback: "Nicht genügend Speicherplatz zum Herunterladen dieses Modells. Bitte geben Sie Speicherplatz frei (mind. 5 GB Sicherheitsreserve erforderlich) und versuchen Sie es erneut.",
+    nasProtocolLabel: "Protokoll",
+    nasProtocolSMB: "SMB / CIFS",
+    nasProtocolNFS: "NFS",
+    serviceStatusStarting: "Startet",
+    serviceStatusDegraded: "Eingeschränkt",
+    serviceStatusStopped: "Gestoppt",
+    serviceStatusError: "Fehler",
+    previewChannelToastSuccess: "Erfolgreich zum Vorschau-Release-Kanal gewechselt.",
 };

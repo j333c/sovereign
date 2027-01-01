@@ -367,6 +367,20 @@ export interface DashboardTranslations {
   previewConfirmationPlaceholder: string;
   previewConfirmButton: string;
   previewChannelPill: string;
+
+  // Hardening & UX parity (Story 11.1)
+  dropErrorCategoryMismatch: string;
+  dropErrorEmptyFile: string;
+  storageWarningDynamic: string;
+  storageWarningFallback: string;
+  nasProtocolLabel: string;
+  nasProtocolSMB: string;
+  nasProtocolNFS: string;
+  serviceStatusStarting: string;
+  serviceStatusDegraded: string;
+  serviceStatusStopped: string;
+  serviceStatusError: string;
+  previewChannelToastSuccess: string;
 }
 
 

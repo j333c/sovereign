@@ -37,7 +37,7 @@ export interface DestructiveModalProps {
   serviceName?: string;
   isProcessing?: boolean;
   errorMessage?: string | null;
-  onConfirm: () => Promise<void> | void;
+  onConfirm: (confirmationToken?: string) => Promise<void> | void;
   onClose: () => void;
   currentLanguage: Language;
   initialResetInput?: string;
@@ -56,6 +56,7 @@ export function DestructiveModal({
 }: DestructiveModalProps) {
   const t = translations[currentLanguage];
   const [resetInput, setResetInput] = useState(initialResetInput);
+  const [suppressedError, setSuppressedError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -63,12 +64,34 @@ export function DestructiveModal({
 
   useModalFocusTrap(dialogRef, isOpen, onClose, { disableEscape: isProcessing });
 
-  // Reset state when opening/closing
+  // Reset input and suppress any stale error when opening/closing
   useEffect(() => {
     if (isOpen) {
       setResetInput(initialResetInput);
+    } else {
+      setSuppressedError(errorMessage);
     }
-  }, [isOpen, actionType, initialResetInput]);
+  }, [isOpen, actionType, initialResetInput]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // If the parent provides a new error message while open, show it
+  useEffect(() => {
+    if (isOpen && errorMessage && errorMessage !== suppressedError) {
+      setSuppressedError(null);
+    } else if (!errorMessage && suppressedError !== null) {
+      setSuppressedError(null);
+    }
+  }, [isOpen, errorMessage, suppressedError]);
+
+  const displayedError = errorMessage && errorMessage !== suppressedError ? errorMessage : null;
+
+  const triggerConfirm = () => {
+    if (!isResetValid || isProcessing) return;
+    if (actionType === "factory-reset" || actionType === "preview-channel") {
+      void onConfirm(resetInput.trim());
+    } else {
+      void onConfirm();
+    }
+  };
 
   // Focus management: focus on open and restore on unmount/close
   useEffect(() => {
@@ -174,7 +197,7 @@ export function DestructiveModal({
               onKeyDown={(e) => {
                 if (e.key === "Enter" && isResetValid && !isProcessing) {
                   e.preventDefault();
-                  void onConfirm();
+                  triggerConfirm();
                 }
               }}
               placeholder={actionType === "preview-channel" ? t.previewConfirmationPlaceholder : t.resetInputPlaceholder}
@@ -200,9 +223,9 @@ export function DestructiveModal({
         )}
 
         {/* Error Notice */}
-        {errorMessage && (
+        {displayedError && (
           <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">
-            {errorMessage}
+            {displayedError}
           </div>
         )}
 
@@ -221,11 +244,7 @@ export function DestructiveModal({
 
           <button
             type="button"
-            onClick={() => {
-              if (isResetValid && !isProcessing) {
-                void onConfirm();
-              }
-            }}
+            onClick={triggerConfirm}
             disabled={!isResetValid || isProcessing}
             className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 cursor-pointer ${buttonColor}`}
             data-testid="destructive-confirm-button"

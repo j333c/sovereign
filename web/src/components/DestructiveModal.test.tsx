@@ -586,5 +586,76 @@ describe("DestructiveModal Component (Story 6.4)", () => {
       frConfirmBtn.props.onClick();
       assert.equal(frConfirmed, true, "onConfirm must be invoked on click with aperçu");
     });
+
+    it("forwards exact localized token entered by user instead of hardcoded literals (E11-REQ-02a)", () => {
+      function findByTestId(node: any, testId: string): any {
+        if (!node) return null;
+        if (node.props?.["data-testid"] === testId) return node;
+        if (node.props?.children) {
+          const children = Array.isArray(node.props.children)
+            ? node.props.children
+            : [node.props.children];
+          for (const child of children) {
+            const found = findByTestId(child, testId);
+            if (found) return found;
+          }
+        }
+        return null;
+      }
+
+      let capturedFactoryToken: string | undefined;
+      let deResetTree: any = null;
+      function DeResetWrapper() {
+        deResetTree = DestructiveModal({
+          isOpen: true,
+          actionType: "factory-reset",
+          onConfirm: (tok) => { capturedFactoryToken = tok; },
+          onClose: () => {},
+          currentLanguage: "de",
+          initialResetInput: "  LÖSCHEN  ",
+        });
+        return null;
+      }
+      renderToStaticMarkup(React.createElement(DeResetWrapper));
+      findByTestId(deResetTree, "destructive-confirm-button").props.onClick();
+      assert.equal(capturedFactoryToken, "LÖSCHEN");
+
+      let capturedEnterToken: string | undefined;
+      let esResetTree: any = null;
+      function EsResetWrapper() {
+        esResetTree = DestructiveModal({
+          isOpen: true,
+          actionType: "factory-reset",
+          onConfirm: (tok) => { capturedEnterToken = tok; },
+          onClose: () => {},
+          currentLanguage: "es",
+          initialResetInput: "eliminar",
+        });
+        return null;
+      }
+      renderToStaticMarkup(React.createElement(EsResetWrapper));
+      findByTestId(esResetTree, "factory-reset-input").props.onKeyDown({
+        key: "Enter",
+        preventDefault: () => {},
+      });
+      assert.equal(capturedEnterToken, "eliminar");
+
+      let capturedPreviewToken: string | undefined;
+      let dePreviewTree: any = null;
+      function DePreviewWrapper() {
+        dePreviewTree = DestructiveModal({
+          isOpen: true,
+          actionType: "preview-channel",
+          onConfirm: (tok) => { capturedPreviewToken = tok; },
+          onClose: () => {},
+          currentLanguage: "de",
+          initialResetInput: "vorschau",
+        });
+        return null;
+      }
+      renderToStaticMarkup(React.createElement(DePreviewWrapper));
+      findByTestId(dePreviewTree, "destructive-confirm-button").props.onClick();
+      assert.equal(capturedPreviewToken, "vorschau");
+    });
   });
 });

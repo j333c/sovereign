@@ -152,8 +152,21 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+var nfdToNFCReplacer = strings.NewReplacer(
+	"a\u0308", "ä",
+	"e\u0301", "é",
+	"o\u0308", "ö",
+	"u\u0308", "ü",
+	"c\u0327", "ç",
+)
+
+func normalizeConfirmationToken(token string) string {
+	lowered := strings.TrimSpace(strings.ToLower(token))
+	return nfdToNFCReplacer.Replace(lowered)
+}
+
 func isValidPreviewConfirmationToken(token string) bool {
-	normalized := strings.TrimSpace(strings.ToLower(token))
+	normalized := normalizeConfirmationToken(token)
 	switch normalized {
 	case "preview", "vorschau", "preliminar", "vista previa", "aperçu", "apercu":
 		return true

@@ -2,7 +2,20 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import SettingsPage, { formatBytes, formatSpeed, formatDuration } from "./page";
+import SettingsPage, {
+  formatBytes,
+  formatSpeed,
+  formatDuration,
+  resolveSettingsTab,
+  formatStorage507Warning,
+  executeDestructiveAction,
+} from "./page";
+import { AISettingsTab, isSliderValueKey, formatIsoDate } from "@/components/settings/AISettingsTab";
+import { ServicesSettingsTab, resolveServiceRowStatus } from "@/components/settings/ServicesSettingsTab";
+import { StorageSettingsTab } from "@/components/settings/StorageSettingsTab";
+import { DestructiveModal } from "@/components/DestructiveModal";
+import { AdminLoginModal } from "@/components/AdminLoginModal";
+import { BACKEND_SERVICE_MAP } from "@/lib/service-status";
 import { translations, Language } from "@/lib/i18n";
 import {
   SovereignApiClient,
@@ -213,6 +226,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="en"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -237,6 +251,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="en"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -259,6 +274,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="en"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -291,6 +307,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="en"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -308,6 +325,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="en"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -329,6 +347,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="de"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -352,6 +371,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="es"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -373,6 +393,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const html = renderToStaticMarkup(
       <SettingsPage
         apiClientOverride={mock}
+        initialAuthenticated={true}
         initialLanguage="fr"
         initialTab="ai"
         initialAISettings={defaultSettings}
@@ -393,7 +414,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const mock = createMockApiClient();
 
     const servicesHtml = renderToStaticMarkup(
-      <SettingsPage apiClientOverride={mock} initialLanguage="en" initialTab="services" />
+      <SettingsPage apiClientOverride={mock} initialAuthenticated={true} initialLanguage="en" initialTab="services" />
     );
     assert.ok(servicesHtml.includes("Video Streaming (Jellyfin)"), "renders Video service row in services tab");
     assert.ok(servicesHtml.includes('data-testid="rollback-btn-video"'), "renders rollback button for video");
@@ -403,12 +424,12 @@ describe("SettingsPage & AI Administration Interface", () => {
     assert.ok(servicesHtml.includes("Roll Back to Previous Version"), "renders rollback button label");
 
     const gpuHtml = renderToStaticMarkup(
-      <SettingsPage apiClientOverride={mock} initialLanguage="en" initialTab="gpu" />
+      <SettingsPage apiClientOverride={mock} initialAuthenticated={true} initialLanguage="en" initialTab="gpu" />
     );
     assert.ok(gpuHtml.includes("Interactive AI (18h)"), "renders GPU arbitration schedule timeline");
 
     const systemHtml = renderToStaticMarkup(
-      <SettingsPage apiClientOverride={mock} initialLanguage="en" initialTab="system" />
+      <SettingsPage apiClientOverride={mock} initialAuthenticated={true} initialLanguage="en" initialTab="system" />
     );
     assert.ok(systemHtml.includes("Daily Update Window"), "renders Daily Update Window in system tab");
   });
@@ -424,6 +445,7 @@ describe("SettingsPage & AI Administration Interface", () => {
 
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mock,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "services",
       initialRollbackServiceTarget: { id: "video", name: "Video Streaming", icon: "🎬" },
@@ -462,6 +484,7 @@ describe("SettingsPage & AI Administration Interface", () => {
 
     const failingTree = renderComponent(SettingsPage, {
       apiClientOverride: failingMock,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "services",
       initialActionError: {
@@ -478,6 +501,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const mockClient = createMockApiClient();
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mockClient,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "storage",
       initialDisks: [
@@ -519,6 +543,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const mockClient = createMockApiClient();
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mockClient,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "storage",
     });
@@ -544,6 +569,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const mockClient = createMockApiClient();
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mockClient,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "system",
     });
@@ -563,6 +589,7 @@ describe("SettingsPage & AI Administration Interface", () => {
     const mockClient = createMockApiClient();
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mockClient,
+      initialAuthenticated: true,
       initialLanguage: "en",
       initialTab: "services",
     });
@@ -608,5 +635,383 @@ describe("SettingsPage & AI Administration Interface", () => {
 
     const unlockBtn = findByTestId(tree, "unlock-settings-btn");
     assert.ok(unlockBtn, "Unlock button must be displayed on lock screen");
+  });
+
+  it("withholds protected settings content while session check is pending (E11-REQ-01e)", () => {
+    const mockClient = createMockApiClient();
+    const html = renderToStaticMarkup(
+      <SettingsPage
+        apiClientOverride={mockClient}
+        initialLanguage="en"
+        initialTab="ai"
+        initialAISettings={defaultSettings}
+      />
+    );
+    assert.ok(html.includes('data-testid="settings-auth-checking"'), "renders checking placeholder before auth resolves");
+    assert.ok(!html.includes('data-testid="ai-settings-panel"'), "must withhold protected AI settings panel");
+  });
+
+  it("reloads settings, health, services, AI, and storage state on login success (E11-REQ-01f)", async () => {
+    const called: string[] = [];
+    const mockClient = createMockApiClient({
+      getSettings: async () => { called.push("settings"); return { update_channel: "stable", hostname: "sovereign.local" } as any; },
+      getHealth: async () => { called.push("health"); return { status: "ok", version: "v1.2.3", database: "connected" } as any; },
+      getIngressStatus: async () => { called.push("ingress"); return { status: "ok", caddy_connected: true, mdns_active: true, hostname: "sovereign.local", routes: [] } as any; },
+      getBootStatus: async () => { called.push("boot"); return { mode: "operational", diagnostics_completed: true, clean_shutdown: true, message: "ok" } as any; },
+      getRevisions: async () => { called.push("revisions"); return { revisions: [], total: 0 } as any; },
+      getServices: async () => { called.push("services"); return { services: [] } as any; },
+      getAISettings: async () => { called.push("ai-settings"); return defaultSettings; },
+      getAIModels: async () => { called.push("ai-models"); return defaultModels; },
+      getAIModelDownloads: async () => { called.push("ai-downloads"); return { downloads: [] }; },
+      getDisks: async () => { called.push("disks"); return { disks: [] }; },
+      getStorageStatus: async () => { called.push("storage-status"); return { status: "ok", pool_type: "local", mount_point: "/data", total_bytes: 100, used_bytes: 10, available_bytes: 90 } as any; },
+    });
+
+    const tree = renderComponent(SettingsPage, {
+      apiClientOverride: mockClient,
+      initialAuthenticated: false,
+      initialLanguage: "en",
+      initialTab: "ai",
+    });
+
+    function findByType(node: any, type: any): any {
+      if (!node) return null;
+      if (node.type === type) return node;
+      if (node.props?.children) {
+        const children = Array.isArray(node.props.children) ? node.props.children : [node.props.children];
+        for (const child of children) {
+          const found = findByType(child, type);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+
+    const loginModal = findByType(tree, AdminLoginModal);
+    assert.ok(loginModal, "AdminLoginModal must exist");
+    loginModal.props.onSuccess();
+    await new Promise((r) => setTimeout(r, 20));
+
+    for (const key of ["settings", "health", "services", "ai-settings", "ai-models", "disks", "storage-status"]) {
+      assert.ok(called.includes(key), `expected ${key} to reload after login`);
+    }
+  });
+
+  it("ignores non-value navigation keys on AI sliders (E11-REQ-01b)", () => {
+    assert.equal(isSliderValueKey("Tab"), false);
+    assert.equal(isSliderValueKey("Shift"), false);
+    assert.equal(isSliderValueKey("Escape"), false);
+    assert.equal(isSliderValueKey("ArrowRight"), true);
+    assert.equal(isSliderValueKey("ArrowLeft"), true);
+
+    let gpuCalls = 0;
+    let idleCalls = 0;
+    const tree = renderComponent(AISettingsTab, {
+      t: translations.en,
+      aiSettings: { ...defaultSettings, has_gpu: true },
+      activeModelObj: defaultModels.models[0],
+      isCpuOnly: false,
+      reloadNotice: null,
+      setReloadNotice: () => {},
+      actionError: null,
+      setActionError: () => {},
+      generationPreset: "balanced",
+      onPresetChange: () => {},
+      onContextLengthChange: () => {},
+      sliderGpuLayers: null,
+      setSliderGpuLayers: () => {},
+      onGpuLayersChange: () => { gpuCalls += 1; },
+      sliderIdleTimeout: null,
+      setSliderIdleTimeout: () => {},
+      onIdleTimeoutChange: () => { idleCalls += 1; },
+      isReloading: false,
+      onReloadEngine: () => {},
+      onOpenLogs: () => {},
+      models: defaultModels.models,
+      activatingModel: null,
+      onSwitchModel: () => {},
+      setModelToDelete: () => {},
+      downloadError: null,
+      setDownloadError: () => {},
+      downloadUrl: "",
+      setDownloadUrl: () => {},
+      downloadSha256: "",
+      setDownloadSha256: () => {},
+      downloadFilename: "",
+      setDownloadFilename: () => {},
+      isStartingDownload: false,
+      onStartDownload: () => {},
+      downloads: [],
+      onCancelDownload: () => {},
+    });
+
+    function findById(node: any, id: string): any {
+      if (!node) return null;
+      if (node.props?.id === id) return node;
+      if (node.props?.children) {
+        const children = Array.isArray(node.props.children) ? node.props.children : [node.props.children];
+        for (const child of children) {
+          const found = findById(child, id);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+
+    const gpuSlider = findById(tree, "gpu-layers-slider");
+    const idleSlider = findById(tree, "idle-timeout-slider");
+    assert.ok(gpuSlider && idleSlider);
+
+    for (const key of ["Tab", "Shift", "Escape", "Control"]) {
+      gpuSlider.props.onKeyUp({ key, target: { value: "33" } });
+      idleSlider.props.onKeyUp({ key, target: { value: "300" } });
+    }
+    assert.equal(gpuCalls, 0, "Tab/Shift/Escape must not trigger GPU layers update");
+    assert.equal(idleCalls, 0, "Tab/Shift/Escape must not trigger idle timeout update");
+
+    gpuSlider.props.onKeyUp({ key: "ArrowRight", target: { value: "34" } });
+    idleSlider.props.onKeyUp({ key: "ArrowUp", target: { value: "360" } });
+    assert.equal(gpuCalls, 1, "ArrowRight triggers GPU layers update");
+    assert.equal(idleCalls, 1, "ArrowUp triggers idle timeout update");
+  });
+
+  it("resolves settings tab from ?tab= query param with hash fallback (E11-REQ-01d)", () => {
+    assert.equal(resolveSettingsTab("services", ""), "services");
+    assert.equal(resolveSettingsTab("storage", "#ai"), "storage");
+    assert.equal(resolveSettingsTab("ai-backend", null), "ai");
+    assert.equal(resolveSettingsTab(null, "#system"), "system");
+    assert.equal(resolveSettingsTab("invalid", "#gpu"), "gpu");
+    assert.equal(resolveSettingsTab("invalid", "#invalid"), null);
+  });
+
+  it("uses canonical 'llama' backend ID for AI rollback (E11-REQ-01a)", async () => {
+    let rolledBackId = "";
+    const mock = createMockApiClient({
+      rollbackService: async (id: string) => {
+        rolledBackId = id;
+        return { status: "running", health: "healthy" } as any;
+      },
+      getRevisions: async () => ({
+        revisions: [
+          {
+            id: 2,
+            service_id: "llama",
+            old_image: "ghcr.io/ggml-org/llama.cpp:server-b4000",
+            new_image: "ghcr.io/ggml-org/llama.cpp:server-b4100",
+            created_at: "2026-10-18T03:00:00Z",
+          },
+        ],
+      }) as any,
+    });
+
+    assert.equal(BACKEND_SERVICE_MAP.ai, "llama");
+
+    const tree = renderComponent(SettingsPage, {
+      apiClientOverride: mock,
+      initialAuthenticated: true,
+      initialLanguage: "en",
+      initialTab: "services",
+      initialRollbackServiceTarget: { id: "ai", name: "Local AI", icon: "⚡" },
+      initialRevisionsMap: {
+        ai: {
+          currentVersion: "server-b4100",
+          previousVersion: "server-b4000",
+          snapshotTimestamp: "2026-10-18T03:00:00Z",
+        },
+      },
+    });
+
+    const confirmBtn = findByTestId(tree, "confirm-rollback-ai");
+    assert.ok(confirmBtn, "Confirm rollback button for AI must exist");
+    await confirmBtn.props.onClick();
+    assert.equal(rolledBackId, "llama", "AI rollback must call backend with canonical 'llama' ID");
+  });
+
+  it("parses dynamic byte counts from HTTP 507 detail with safe fallback (E11-REQ-01n)", () => {
+    const t = translations.en;
+    const avail = 3 * 1024 * 1024 * 1024;
+    const req = 8 * 1024 * 1024 * 1024;
+    const buf = 5 * 1024 * 1024 * 1024;
+    const detail = `insufficient storage space: available ${avail} bytes, required ${req} bytes (including ${buf} bytes safety buffer)`;
+    const msg = formatStorage507Warning(detail, t);
+    assert.ok(msg.includes("8 GB"), `expected 8 GB required in ${msg}`);
+    assert.ok(msg.includes("3 GB"), `expected 3 GB available in ${msg}`);
+    assert.ok(!msg.includes("4.7 GB") && !msg.includes("9.7 GB"), "must not use hardcoded sizes");
+
+    const fallback = formatStorage507Warning("disk full", t);
+    assert.equal(fallback, t.storageWarningFallback);
+  });
+
+  it("persists and reloads generation preset via updateAISettings (E11-REQ-01o / 01o2)", async () => {
+    let submitted: any = null;
+    const mock = createMockApiClient({
+      updateAISettings: async (req: any) => {
+        submitted = req;
+        return { ...defaultSettings, ...req };
+      },
+    });
+
+    const tree = renderComponent(SettingsPage, {
+      apiClientOverride: mock,
+      initialAuthenticated: true,
+      initialLanguage: "en",
+      initialTab: "ai",
+      initialAISettings: { ...defaultSettings, preset: "creative" } as any,
+    });
+
+    function findRadios(node: any, out: any[] = []): any[] {
+      if (!node) return out;
+      if (node.props?.role === "radio") out.push(node);
+      if (typeof node.type === "function") {
+        try {
+          findRadios(renderComponent(node.type, node.props), out);
+        } catch {
+          // ignore
+        }
+      }
+      if (node.props?.children) {
+        const children = Array.isArray(node.props.children) ? node.props.children : [node.props.children];
+        for (const child of children) findRadios(child, out);
+      }
+      return out;
+    }
+
+    const radios = findRadios(tree);
+    const creativeRadio = radios.find((r) => r.props?.children === translations.en.presetCreative);
+    const preciseRadio = radios.find((r) => r.props?.children === translations.en.presetPrecise);
+    assert.ok(creativeRadio && preciseRadio);
+    assert.equal(creativeRadio.props["aria-checked"], true, "reloaded preset 'creative' must be active");
+
+    await preciseRadio.props.onClick();
+    assert.deepEqual(submitted, { preset: "precise" });
+  });
+
+  it("offers SMB and NFS options and forwards selected protocol in StorageSettingsTab (E11-REQ-01p / 01p2)", () => {
+    let selectedProtocol: "smb" | "nfs" = "smb";
+    const html = renderToStaticMarkup(
+      <StorageSettingsTab
+        t={translations.en}
+        disks={[]}
+        storageStatus={null}
+        nasProtocol="nfs"
+        setNasProtocol={(v) => { selectedProtocol = v; }}
+        nasHost="192.168.1.50"
+        setNasHost={() => {}}
+        nasShare="/exports/media"
+        setNasShare={() => {}}
+        nasUsername=""
+        setNasUsername={() => {}}
+        nasPassword=""
+        setNasPassword={() => {}}
+        nasTestStatus="idle"
+        nasTestMessage={null}
+        nasMountStatus="idle"
+        nasMountMessage={null}
+        onTestNAS={() => {}}
+        onMountNAS={() => {}}
+      />
+    );
+    assert.ok(html.includes('data-testid="nas-protocol-select"'));
+    assert.ok(html.includes('value="smb"'));
+    assert.ok(html.includes('value="nfs"'));
+
+    const tree = renderComponent(StorageSettingsTab, {
+      t: translations.en,
+      disks: [],
+      storageStatus: null,
+      nasProtocol: "smb",
+      setNasProtocol: (v: "smb" | "nfs") => { selectedProtocol = v; },
+      nasHost: "192.168.1.50",
+      setNasHost: () => {},
+      nasShare: "/exports/media",
+      setNasShare: () => {},
+      nasUsername: "",
+      setNasUsername: () => {},
+      nasPassword: "",
+      setNasPassword: () => {},
+      nasTestStatus: "idle" as const,
+      nasTestMessage: null,
+      nasMountStatus: "idle" as const,
+      nasMountMessage: null,
+      onTestNAS: () => {},
+      onMountNAS: () => {},
+    });
+    const select = findByTestId(tree, "nas-protocol-select");
+    select.props.onChange({ target: { value: "nfs" } });
+    assert.equal(selectedProtocol, "nfs");
+  });
+
+  it("renders live service statuses in ServicesSettingsTab instead of hardcoded healthy badges (E11-REQ-01q)", () => {
+    const liveServices: any[] = [
+      { id: "jellyfin", name: "Jellyfin", status: "running", health: "degraded", icon: "🎬", category: "video", endpoints: [], compose_file: "" },
+      { id: "navidrome", name: "Navidrome", status: "stopped", health: "stopped", icon: "🎵", category: "audio", endpoints: [], compose_file: "" },
+      { id: "paperless", name: "Paperless", status: "starting", health: "starting", icon: "📑", category: "dms", endpoints: [], compose_file: "" },
+      { id: "llama", name: "Llama", status: "error", health: "unhealthy", icon: "⚡", category: "ai", endpoints: [], compose_file: "" },
+    ];
+    assert.equal(resolveServiceRowStatus("video", liveServices), "degraded");
+    assert.equal(resolveServiceRowStatus("audio", liveServices), "stopped");
+    assert.equal(resolveServiceRowStatus("dms", liveServices), "starting");
+    assert.equal(resolveServiceRowStatus("ai", liveServices), "error");
+
+    const html = renderToStaticMarkup(
+      <ServicesSettingsTab
+        t={translations.en}
+        services={liveServices}
+        onSelectRollbackTarget={() => {}}
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(html.includes('data-status="degraded"'));
+    assert.ok(html.includes('data-status="stopped"'));
+    assert.ok(html.includes('data-status="starting"'));
+    assert.ok(html.includes('data-status="error"'));
+    assert.ok(!html.includes(translations.en.runningHealthy), "must not show hardcoded Running Healthy badges");
+  });
+
+  it("forwards localized factory-reset and preview tokens and redirects to /setup on reset (E11-REQ-01h / 01i / 02a)", async () => {
+    let sentFactoryToken = "";
+    let sentPreviewPayload: Record<string, string> | null = null;
+    let navigatedTo = "";
+    const mock = createMockApiClient({
+      factoryReset: async (token: string) => {
+        sentFactoryToken = token;
+        return { status: "resetting", message: "ok" };
+      },
+      updateSettings: async (settings: Record<string, string>) => {
+        sentPreviewPayload = settings;
+        return { status: "ok" };
+      },
+    });
+
+    const routerOverride = { replace: (url: string) => { navigatedTo = url; } };
+    const resetResult = await executeDestructiveAction({
+      actionType: "factory-reset",
+      confirmationToken: "LÖSCHEN",
+      client: mock,
+      routerOverride,
+    });
+    assert.equal(sentFactoryToken, "LÖSCHEN", "must forward exact localized token");
+    assert.equal(navigatedTo, "/setup", "must navigate to /setup after factory reset");
+    assert.equal(resetResult.redirectedTo, "/setup");
+
+    const previewResult = await executeDestructiveAction({
+      actionType: "preview-channel",
+      confirmationToken: "VORSCHAU",
+      client: mock,
+      routerOverride,
+    });
+    assert.deepEqual(sentPreviewPayload, { update_channel: "preview", confirmation: "VORSCHAU" });
+    assert.equal(previewResult.nextChannel, "preview");
+
+    // Verify localized preview toast copy exists in all 4 locales
+    for (const lang of ["en", "de", "es", "fr"] as Language[]) {
+      assert.ok(translations[lang].previewChannelToastSuccess.length > 0, `${lang} preview toast copy`);
+    }
+  });
+
+  it("formats model modified_at deterministically in UTC ISO date (E11-REQ-01k)", () => {
+    assert.equal(formatIsoDate("2026-10-15T23:59:59Z"), "2026-10-15");
+    assert.equal(formatIsoDate("invalid-date"), "—");
+    assert.equal(formatIsoDate(null), "—");
   });
 });

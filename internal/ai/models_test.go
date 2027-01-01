@@ -576,6 +576,35 @@ func TestModelManager_SettingsTuningAndArbitratorSync(t *testing.T) {
 	if arbStatus.IdleTimeoutSeconds != 600 {
 		t.Errorf("expected arbitrator idle timeout 600, got %d", arbStatus.IdleTimeoutSeconds)
 	}
+
+	// Default preset is balanced
+	if settings.Preset != "balanced" {
+		t.Errorf("expected default preset 'balanced', got %q", settings.Preset)
+	}
+
+	// Persist and reload preset selection
+	creative := "creative"
+	updatedPreset, err := mgr.UpdateSettings(ctx, AISettingsUpdate{Preset: &creative})
+	if err != nil {
+		t.Fatalf("UpdateSettings(preset=creative) failed: %v", err)
+	}
+	if updatedPreset.Preset != "creative" {
+		t.Errorf("expected updated preset 'creative', got %q", updatedPreset.Preset)
+	}
+
+	reloaded, err := mgr.GetSettings(ctx)
+	if err != nil {
+		t.Fatalf("GetSettings reload failed: %v", err)
+	}
+	if reloaded.Preset != "creative" {
+		t.Errorf("expected reloaded preset 'creative', got %q", reloaded.Preset)
+	}
+
+	// Unknown preset rejected
+	bogus := "nonexistent"
+	if _, err := mgr.UpdateSettings(ctx, AISettingsUpdate{Preset: &bogus}); err == nil {
+		t.Errorf("expected error for unknown preset")
+	}
 }
 
 func TestModelManager_ScrubbedInferenceLogs(t *testing.T) {

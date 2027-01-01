@@ -353,4 +353,18 @@ export const en: DashboardTranslations = {
     previewConfirmationPlaceholder: "PREVIEW",
     previewConfirmButton: "Switch to Preview",
     previewChannelPill: "Preview Channel Active",
+
+    // Hardening & UX parity (Story 11.1)
+    dropErrorCategoryMismatch: "This file format does not match the selected category. Please choose the matching library tab and try again.",
+    dropErrorEmptyFile: "This file is empty and cannot be uploaded. Please select a valid media file.",
+    storageWarningDynamic: "Insufficient storage: {requiredSpace} required (including 5 GB safety reserve), but only {availableSpace} available.",
+    storageWarningFallback: "Insufficient storage space to download this model. Free up disk space (at least 5 GB safety reserve required) and try again.",
+    nasProtocolLabel: "Protocol",
+    nasProtocolSMB: "SMB / CIFS",
+    nasProtocolNFS: "NFS",
+    serviceStatusStarting: "Starting",
+    serviceStatusDegraded: "Degraded",
+    serviceStatusStopped: "Stopped",
+    serviceStatusError: "Error",
+    previewChannelToastSuccess: "Switched to the preview release channel.",
 };

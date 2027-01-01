@@ -891,6 +891,118 @@ func TestServer_FactoryReset(t *testing.T) {
 	}
 }
 
+func TestServer_FactoryReset_LocalizedTokensAndFallbacks(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	defer srv.Close()
+
+	cookie := loginTestAdmin(t, srv)
+	relogin := func() *http.Cookie {
+		t.Helper()
+		_ = srv.db.SetSetting(context.Background(), "setup_completed", "true")
+		loginReq := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", strings.NewReader(`{"username":"admin","password":"HouseholdMasterKey2026!"}`))
+		loginReq.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(w, loginReq)
+		if w.Code != http.StatusOK {
+			t.Fatalf("failed to re-login: %d: %s", w.Code, w.Body.String())
+		}
+		for _, c := range w.Result().Cookies() {
+			if c.Name == "sovereign_session" {
+				return c
+			}
+		}
+		t.Fatalf("session cookie not found after re-login")
+		return nil
+	}
+
+	validTokens := []string{
+		"reset", "RESET", "  Reset  ",
+		"delete", "DELETE",
+		"löschen", "LÖSCHEN", "loeschen", "lo\u0308schen", "LO\u0308SCHEN",
+		"zurücksetzen", "ZURÜCKSETZEN", "zuruecksetzen", "zuru\u0308cksetzen",
+		"eliminar", "ELIMINAR",
+		"restablecer", "RESTABLECER",
+		"supprimer", "SUPPRIMER",
+		"réinitialiser", "RÉINITIALISER", "reinitialiser", "re\u0301initialiser",
+	}
+
+	for _, token := range validTokens {
+		_ = srv.db.SetSetting(context.Background(), "setup_completed", "true")
+		payload, _ := json.Marshal(map[string]string{"confirmation": token})
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/system/factory-reset", strings.NewReader(string(payload)))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		rr := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Errorf("expected 200 OK for token %q, got %d: %s", token, rr.Code, rr.Body.String())
+		}
+		if val, _ := srv.db.GetSetting(context.Background(), "setup_completed"); val != "false" {
+			t.Errorf("expected setup_completed='false' for token %q, got %q", token, val)
+		}
+		cookie = relogin()
+	}
+
+	// Header fallback: X-Confirmation-Token
+	_ = srv.db.SetSetting(context.Background(), "setup_completed", "true")
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/system/factory-reset", nil)
+	req.Header.Set("X-Confirmation-Token", "LÖSCHEN")
+	req.AddCookie(cookie)
+	rr := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for X-Confirmation-Token header fallback, got %d: %s", rr.Code, rr.Body.String())
+	}
+	cookie = relogin()
+
+	// Query fallback: ?confirmation=
+	_ = srv.db.SetSetting(context.Background(), "setup_completed", "true")
+	req = httptest.NewRequest(http.MethodPost, "/api/v1/system/factory-reset?confirmation=supprimer", nil)
+	req.AddCookie(cookie)
+	rr = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for query fallback, got %d: %s", rr.Code, rr.Body.String())
+	}
+	cookie = relogin()
+
+	// Missing and unrecognized tokens must return 400 without resetting state
+	invalidCases := []struct {
+		name string
+		body string
+		hdr  string
+		qry  string
+	}{
+		{"empty body", ``, "", ""},
+		{"empty confirmation", `{"confirmation":""}`, "", ""},
+		{"whitespace confirmation", `{"confirmation":"   "}`, "", ""},
+		{"wrong token body", `{"confirmation":"WRONG"}`, "", ""},
+		{"wrong token header", ``, "NOPE", ""},
+		{"wrong token query", ``, "", "NOPE"},
+	}
+
+	for _, tc := range invalidCases {
+		_ = srv.db.SetSetting(context.Background(), "setup_completed", "true")
+		target := "/api/v1/system/factory-reset"
+		if tc.qry != "" {
+			target += "?confirmation=" + tc.qry
+		}
+		req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(tc.body))
+		if tc.hdr != "" {
+			req.Header.Set("X-Confirmation-Token", tc.hdr)
+		}
+		req.AddCookie(cookie)
+		rr := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rr, req)
+		if rr.Code != http.StatusBadRequest {
+			t.Errorf("%s: expected 400 Bad Request, got %d: %s", tc.name, rr.Code, rr.Body.String())
+		}
+		if val, _ := srv.db.GetSetting(context.Background(), "setup_completed"); val != "true" {
+			t.Errorf("%s: expected setup_completed to remain 'true', got %q", tc.name, val)
+		}
+	}
+}
+
 func TestDockerSocket_MissingWarning(t *testing.T) {
 	tempDir := t.TempDir()
 	dataDir := filepath.Join(tempDir, "data")

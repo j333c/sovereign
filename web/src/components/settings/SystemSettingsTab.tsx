@@ -9,6 +9,9 @@ export interface SystemSettingsTabProps {
   t: DashboardTranslations;
   currentChannel?: string;
   currentVersion?: string;
+  hostname?: string;
+  updateWindow?: string;
+  rollbackProtectionActive?: boolean;
   onChannelChange?: (channel: string, confirmation?: string) => Promise<void> | void;
   onOpenDestructiveModal: (state: {
     isOpen: boolean;
@@ -22,6 +25,9 @@ export function SystemSettingsTab({
   t,
   currentChannel = "stable",
   currentVersion,
+  hostname,
+  updateWindow,
+  rollbackProtectionActive,
   onChannelChange,
   onOpenDestructiveModal,
 }: SystemSettingsTabProps) {
@@ -131,15 +137,34 @@ export function SystemSettingsTab({
 
         <div className="py-3 flex justify-between">
           <span className="text-[#64748B]">{t.dailyUpdateWindow}</span>
-          <span className="font-semibold text-[#0F172A]">03:00 AM</span>
+          <span className="font-semibold text-[#0F172A]" data-testid="system-update-window">
+            {updateWindow || "—"}
+          </span>
         </div>
         <div className="py-3 flex justify-between">
           <span className="text-[#64748B]">{t.rollbackProtectionLabel}</span>
-          <span className="font-semibold text-emerald-600">{t.rollbackProtectionActive}</span>
+          <span
+            className={`font-semibold ${
+              rollbackProtectionActive === true
+                ? "text-emerald-600"
+                : rollbackProtectionActive === false
+                ? "text-amber-700"
+                : "text-[#64748B]"
+            }`}
+            data-testid="system-rollback-protection"
+          >
+            {rollbackProtectionActive === true
+              ? t.rollbackProtectionActive
+              : rollbackProtectionActive === false
+              ? t.inactive
+              : "—"}
+          </span>
         </div>
         <div className="py-3 flex justify-between">
           <span className="text-[#64748B]">{t.applianceHostname}</span>
-          <span className="font-mono font-semibold text-[#0F172A]">sovereign.local</span>
+          <span className="font-mono font-semibold text-[#0F172A]" data-testid="system-hostname">
+            {hostname || "—"}
+          </span>
         </div>
         <div className="py-3 flex justify-between items-center">
           <div>

@@ -353,4 +353,18 @@ export const fr: DashboardTranslations = {
     previewConfirmationPlaceholder: "APERÇU",
     previewConfirmButton: "Passer à l'aperçu",
     previewChannelPill: "Canal d'aperçu actif",
+
+    // Hardening & UX parity (Story 11.1)
+    dropErrorCategoryMismatch: "Ce format de fichier ne correspond pas à la catégorie sélectionnée. Veuillez choisir l'onglet correspondant et réessayer.",
+    dropErrorEmptyFile: "Ce fichier est vide et ne peut pas être téléversé. Veuillez sélectionner un fichier multimédia valide.",
+    storageWarningDynamic: "Espace insuffisant : {requiredSpace} requis (dont 5 Go de réserve de sécurité), mais seulement {availableSpace} disponibles.",
+    storageWarningFallback: "Espace de stockage insuffisant pour télécharger ce modèle. Libérez de l'espace (réserve de sécurité minimale de 5 Go) et réessayez.",
+    nasProtocolLabel: "Protocole",
+    nasProtocolSMB: "SMB / CIFS",
+    nasProtocolNFS: "NFS",
+    serviceStatusStarting: "Démarrage",
+    serviceStatusDegraded: "Dégradé",
+    serviceStatusStopped: "Arrêté",
+    serviceStatusError: "Erreur",
+    previewChannelToastSuccess: "Basculement vers le canal de mise à jour d'aperçu effectué.",
 };

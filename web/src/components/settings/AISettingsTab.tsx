@@ -9,6 +9,28 @@ import {
 } from "@/lib/api";
 import { formatBytes, formatSpeed, formatDuration } from "@/lib/format";
 
+export const SLIDER_VALUE_KEYS = new Set([
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+]);
+
+export function isSliderValueKey(key: string): boolean {
+  return SLIDER_VALUE_KEYS.has(key);
+}
+
+export function formatIsoDate(value?: string | null): string {
+  if (!value) return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toISOString().slice(0, 10);
+}
+
 export interface AISettingsTabProps {
   t: DashboardTranslations;
   aiSettings: AISettingsResponse | null;
@@ -366,6 +388,7 @@ export function AISettingsTab({
                   void onGpuLayersChange(val);
                 }}
                 onKeyUp={(e) => {
+                  if (!isSliderValueKey(e.key)) return;
                   const val = parseInt((e.target as HTMLInputElement).value, 10);
                   setSliderGpuLayers(null);
                   void onGpuLayersChange(val);
@@ -422,6 +445,7 @@ export function AISettingsTab({
                   void onIdleTimeoutChange(val);
                 }}
                 onKeyUp={(e) => {
+                  if (!isSliderValueKey(e.key)) return;
                   const val = parseInt((e.target as HTMLInputElement).value, 10);
                   setSliderIdleTimeout(null);
                   void onIdleTimeoutChange(val);
@@ -510,9 +534,7 @@ export function AISettingsTab({
                       {formatBytes(model.size_bytes)}
                     </td>
                     <td className="py-3 px-4 text-[#64748B]">
-                      {model.modified_at
-                        ? new Date(model.modified_at).toLocaleDateString()
-                        : "—"}
+                      {formatIsoDate(model.modified_at)}
                     </td>
                     <td className="py-3 px-4">
                       {model.is_active ? (
