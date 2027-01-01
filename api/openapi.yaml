@@ -458,6 +458,64 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
 
+  /api/v1/storage/nas/shares:
+    post:
+      summary: Discover available network storage shares
+      description: Lists SMB shares or NFS exports offered by the target host using supplied credentials without mounting.
+      operationId: listNASShares
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StorageNASListSharesRequest'
+      security:
+        - SessionCookie: []
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Discovered SMB shares or NFS exports on the host.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageNASListSharesResponse'
+        '400':
+          description: Authentication failed, host unreachable, or invalid configuration.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '401':
+          description: Authentication required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '403':
+          description: Administrative privileges required.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Internal supervisor error discovering network storage shares.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '501':
+          description: Required share discovery client tools (smbclient/showmount) are missing.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '503':
+          description: Authentication subsystem is not initialized or setup authorization state could not be verified.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+
   /api/v1/storage/nas/mount:
     post:
       summary: Save and mount network storage share
@@ -3398,6 +3456,14 @@ components:
         hostname:
           type: string
           example: sovereign.local
+        ips:
+          type: array
+          items:
+            type: string
+          example: ["192.168.1.50"]
+        fallback_url:
+          type: string
+          example: http://192.168.1.50
         routes:
           type: array
           items:
@@ -3566,6 +3632,62 @@ components:
         message:
           type: string
           example: Connection and credentials verified successfully
+
+    StorageNASListSharesRequest:
+      type: object
+      required:
+        - type
+        - host
+      properties:
+        type:
+          type: string
+          enum: [nfs, smb]
+          example: smb
+        host:
+          type: string
+          example: 192.168.1.100
+        username:
+          type: string
+          example: family
+        password:
+          type: string
+          example: secretpass
+
+    StorageNASShareInfo:
+      type: object
+      required:
+        - name
+        - type
+      properties:
+        name:
+          type: string
+          example: media
+        type:
+          type: string
+          enum: [nfs, smb]
+          example: smb
+        comment:
+          type: string
+          example: Family Media Share
+
+    StorageNASListSharesResponse:
+      type: object
+      required:
+        - type
+        - host
+        - shares
+      properties:
+        type:
+          type: string
+          enum: [nfs, smb]
+          example: smb
+        host:
+          type: string
+          example: 192.168.1.100
+        shares:
+          type: array
+          items:
+            $ref: '#/components/schemas/StorageNASShareInfo'
 
     StorageNASMountRequest:
       type: object

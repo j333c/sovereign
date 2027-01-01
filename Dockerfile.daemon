@@ -13,7 +13,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.AppVersion=${APP_V
 FROM alpine:3.20.10
 
 # hadolint ignore=DL3018
-RUN apk --no-cache add ca-certificates tzdata git \
+RUN apk --no-cache add ca-certificates tzdata git cifs-utils samba-client nfs-utils \
     && git config --global --add safe.directory /opt/sovereign
 
 COPY --from=builder /bin/sovereign-daemon /usr/local/bin/sovereign-daemon

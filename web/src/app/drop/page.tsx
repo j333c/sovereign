@@ -67,12 +67,21 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
   const [alert, setAlert] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
+  const [fallbackIp, setFallbackIp] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setIsMounted(true);
     loadHistory();
+    apiClient
+      .getIngressStatus()
+      .then((res) => {
+        if (res.ips && res.ips.length > 0) {
+          setFallbackIp(res.ips[0]);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   async function loadHistory() {
@@ -411,11 +420,16 @@ export default function DropzonePage({ initialLanguage }: DropzonePageProps = {}
                   <code className="font-mono text-[#0F172A] truncate">
                     smb://sovereign.local/drop
                   </code>
+                  {fallbackIp && (
+                    <code className="font-mono text-[11px] text-[#64748B] truncate">
+                      smb://{fallbackIp}/drop
+                    </code>
+                  )}
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleCopyPath("smb://sovereign.local/drop", "smb")}
-                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] hover:bg-white border border-transparent hover:border-[#E5E7EB] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
+                  onClick={() => handleCopyPath(fallbackIp ? `smb://${fallbackIp}/drop` : "smb://sovereign.local/drop", "smb")}
+                  className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md px-3 text-xs font-medium text-[#0F172A] bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:outline-none cursor-pointer"
                   aria-label={t.ariaCopySmbDropPath}
                 >
                   {copiedTarget === "smb" ? `✓ ${t.copied}` : t.copyPath}

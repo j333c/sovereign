@@ -21,6 +21,7 @@ func (s *Server) routes() {
 	s.router.HandleFunc("GET /api/v1/storage/disks", s.handleStorageDisks)
 	s.router.HandleFunc("POST /api/v1/storage/initialize", s.requireSetupOrAdmin(s.handleStorageInitialize))
 	s.router.HandleFunc("POST /api/v1/storage/nas/test", s.requireSetupOrAdmin(s.handleStorageNASTest))
+	s.router.HandleFunc("POST /api/v1/storage/nas/shares", s.requireSetupOrAdmin(s.handleStorageNASShares))
 	s.router.HandleFunc("POST /api/v1/storage/nas/mount", s.requireSetupOrAdmin(s.handleStorageNASMount))
 	s.router.HandleFunc("GET /api/v1/storage/status", s.handleStorageStatus)
 

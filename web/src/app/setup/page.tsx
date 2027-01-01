@@ -7,6 +7,7 @@ import {
   SovereignApiClient,
   DiskInfo,
   ProblemDetailsError,
+  StorageNASShareInfo,
 } from "@/lib/api";
 import { getInitialLanguage, normalizeLanguageTag, persistLanguage } from "@/lib/i18n";
 import { setupTranslations as translations } from "@/lib/i18n/setup";
@@ -67,6 +68,22 @@ export function SetupScreen(props: SetupPageProps) {
 
   // Step 2 state
   const [hostname, setHostname] = useState("sovereign.local");
+  const [fallbackUrl, setFallbackUrl] = useState<string>("");
+
+  useEffect(() => {
+    let active = true;
+    client
+      .getIngressStatus()
+      .then((res) => {
+        if (!active) return;
+        if (res.hostname) setHostname(res.hostname);
+        if (res.fallback_url) setFallbackUrl(res.fallback_url);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [client]);
 
   // Step 3 state
   const [storageMode, setStorageMode] = useState<"local" | "nas">("local");
@@ -85,6 +102,9 @@ export function SetupScreen(props: SetupPageProps) {
   const [nasTesting, setNasTesting] = useState(false);
   const [nasMountSuccess, setNasMountSuccess] = useState(false);
   const [nasMounting, setNasMounting] = useState(false);
+  const [nasShares, setNasShares] = useState<StorageNASShareInfo[]>([]);
+  const [nasBrowsing, setNasBrowsing] = useState(false);
+  const [nasBrowseError, setNasBrowseError] = useState<string | null>(null);
 
   // Step 4 state
   const [features, setFeatures] = useState<{
@@ -143,6 +163,35 @@ export function SetupScreen(props: SetupPageProps) {
       }
     } finally {
       setDiskInitLoading(false);
+    }
+  };
+
+  // Handle NAS share discovery
+  const handleBrowseNASShares = async () => {
+    if (!nasHost.trim()) return;
+    setNasBrowsing(true);
+    setNasBrowseError(null);
+    setNasTestError(null);
+    try {
+      const res = await client.listNASShares({
+        type: nasType,
+        host: nasHost.trim(),
+        username: nasUser,
+        password: nasPass,
+      });
+      setNasShares(res.shares || []);
+      if (!res.shares || res.shares.length === 0) {
+        setNasBrowseError(t.nasNoSharesFound);
+      }
+    } catch (err: unknown) {
+      setNasShares([]);
+      if (err instanceof ProblemDetailsError) {
+        setNasBrowseError(err.detail);
+      } else {
+        setNasBrowseError("Unable to browse shares on this host. Check address and credentials.");
+      }
+    } finally {
+      setNasBrowsing(false);
     }
   };
 
@@ -355,6 +404,17 @@ export function SetupScreen(props: SetupPageProps) {
                   className="w-full rounded-lg border border-[var(--border)] p-3 text-sm font-mono text-[var(--text-primary)] bg-[var(--surface)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
                 />
               </div>
+
+              {fallbackUrl && (
+                <div className="rounded-lg border border-[var(--border)] bg-[var(--canvas)] p-3.5 text-xs">
+                  <span className="block font-medium text-[var(--text-muted)]">
+                    {t.directIpFallbackLabel}
+                  </span>
+                  <span className="mt-1 block font-mono font-semibold text-[var(--text-primary)]">
+                    {fallbackUrl}
+                  </span>
+                </div>
+              )}
             </div>
           )}
 
@@ -453,11 +513,56 @@ export function SetupScreen(props: SetupPageProps) {
                         type="text"
                         placeholder="192.168.1.100"
                         value={nasHost}
-                        onChange={(e) => setNasHost(e.target.value)}
+                        onChange={(e) => {
+                          setNasHost(e.target.value);
+                          setNasMountSuccess(false);
+                        }}
                         className="w-full rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--text-primary)] bg-[var(--surface)]"
                       />
                     </div>
                   </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleBrowseNASShares}
+                      disabled={nasBrowsing || !nasHost.trim()}
+                      className="w-full rounded-lg bg-[var(--action-secondary)] border border-[var(--border-active)] py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--border-subtle)] disabled:opacity-50 cursor-pointer"
+                    >
+                      {nasBrowsing ? t.browsingShares : t.browseSharesBtn}
+                    </button>
+                  </div>
+
+                  {nasShares.length > 0 && (
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--canvas)] p-2.5">
+                      <span className="block text-[11px] font-medium text-[var(--text-muted)] mb-1.5">
+                        {t.nasDiscoveredSharesLabel}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {nasShares.map((s) => (
+                          <button
+                            key={`${s.type}-${s.name}`}
+                            type="button"
+                            onClick={() => {
+                              setNasShare(s.name);
+                              setNasMountSuccess(false);
+                            }}
+                            className={`rounded-md border px-2.5 py-1 text-xs font-mono cursor-pointer ${
+                              nasShare === s.name
+                                ? "border-[var(--accent-blue)] bg-blue-50 text-blue-800 font-semibold"
+                                : "border-[var(--border-active)] bg-white text-[var(--text-primary)] hover:bg-[var(--border-subtle)]"
+                            }`}
+                          >
+                            {s.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {nasBrowseError && (
+                    <p className="text-xs text-red-600 font-medium">▲ {nasBrowseError}</p>
+                  )}
 
                   <div>
                     <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
@@ -467,7 +572,10 @@ export function SetupScreen(props: SetupPageProps) {
                       type="text"
                       placeholder="media"
                       value={nasShare}
-                      onChange={(e) => setNasShare(e.target.value)}
+                      onChange={(e) => {
+                        setNasShare(e.target.value);
+                        setNasMountSuccess(false);
+                      }}
                       className="w-full rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--text-primary)] bg-[var(--surface)]"
                     />
                   </div>

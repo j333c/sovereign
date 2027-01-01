@@ -449,8 +449,9 @@ deploy_sovereign() {
 configure_systemd() {
   log_info "Registering sovereign.service systemd unit..."
 
-  local docker_bin
+  local docker_bin host_ip
   docker_bin="$(command -v docker 2>/dev/null || echo "/usr/bin/docker")"
+  host_ip="$(get_primary_ip)"
 
   mkdir -p "$(dirname "${SYSTEMD_UNIT}")"
   cat << EOF > "${SYSTEMD_UNIT}"
@@ -466,6 +467,7 @@ Type=oneshot
 RemainAfterExit=yes
 WorkingDirectory=${INSTALL_DIR}
 Environment="SOVEREIGN_DATA_DIR=${DATA_DIR}"
+Environment="SOVEREIGN_HOST_IP=${host_ip}"
 ExecStart=${docker_bin} compose -f ${INSTALL_DIR}/docker-compose.yml up -d --remove-orphans
 ExecStop=${docker_bin} compose -f ${INSTALL_DIR}/docker-compose.yml down
 TimeoutStartSec=600
@@ -484,9 +486,10 @@ EOF
 start_services() {
   log_info "Building and launching Sovereign containers via Docker Compose..."
   cd "${INSTALL_DIR}"
-  local app_version
+  local app_version host_ip
   app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo 'v1.0.0-rc.4')"
-  SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_VERSION="${app_version}" docker compose up -d --build --force-recreate
+  host_ip="$(get_primary_ip)"
+  SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_HOST_IP="${host_ip}" SOVEREIGN_VERSION="${app_version}" docker compose up -d --build --force-recreate
   if command -v systemctl >/dev/null 2>&1; then
     systemctl start sovereign.service || true
   fi
@@ -650,10 +653,11 @@ upgrade_sovereign() {
   fi
 
   log_info "Rebuilding and restarting updated containers..."
-  local app_version
+  local app_version host_ip
   app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo "$target_ref")"
+  host_ip="$(get_primary_ip)"
   configure_systemd
-  SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_VERSION="${app_version}" docker compose -f "${INSTALL_DIR}/docker-compose.yml" up -d --build --force-recreate
+  SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_HOST_IP="${host_ip}" SOVEREIGN_VERSION="${app_version}" docker compose -f "${INSTALL_DIR}/docker-compose.yml" up -d --build --force-recreate
   if command -v systemctl >/dev/null 2>&1; then
     systemctl start sovereign.service || true
   fi

@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"os"
 	"sovereign/internal/ingress"
 	"sovereign/internal/store"
 	"sovereign/internal/supervisor"
@@ -34,6 +36,8 @@ type IngressStatusResponse struct {
 	CaddyConnected bool           `json:"caddy_connected"`
 	MDNSActive     bool           `json:"mdns_active"`
 	Hostname       string         `json:"hostname"`
+	IPs            []string       `json:"ips,omitempty"`
+	FallbackURL    string         `json:"fallback_url,omitempty"`
 	Routes         []IngressRoute `json:"routes"`
 }
 
@@ -140,9 +144,26 @@ func (s *Server) handleIngressStatus(w http.ResponseWriter, r *http.Request) {
 
 	mdnsActive := false
 	hostname := "sovereign.local"
+	var ips []string
+	if hostIP := strings.TrimSpace(os.Getenv("SOVEREIGN_HOST_IP")); hostIP != "" {
+		if parsed := net.ParseIP(hostIP); parsed != nil && parsed.To4() != nil && !parsed.IsLoopback() {
+			ips = append(ips, parsed.To4().String())
+		}
+	}
 	if mdnsSvc != nil {
 		mdnsActive = mdnsSvc.IsActive()
 		hostname = mdnsSvc.Hostname()
+		if len(ips) == 0 {
+			for _, ip := range mdnsSvc.IPs() {
+				if parsed := net.ParseIP(ip); parsed != nil && parsed.To4() != nil && !parsed.IsLoopback() {
+					ips = append(ips, parsed.To4().String())
+				}
+			}
+		}
+	}
+	fallbackURL := ""
+	if len(ips) > 0 {
+		fallbackURL = fmt.Sprintf("http://%s", ips[0])
 	}
 
 	overallStatus := "ok"
@@ -177,6 +198,8 @@ func (s *Server) handleIngressStatus(w http.ResponseWriter, r *http.Request) {
 		CaddyConnected: caddyConnected,
 		MDNSActive:     mdnsActive,
 		Hostname:       hostname,
+		IPs:            ips,
+		FallbackURL:    fallbackURL,
 		Routes:         routes,
 	})
 }

@@ -10,6 +10,7 @@ export interface SystemSettingsTabProps {
   currentChannel?: string;
   currentVersion?: string;
   hostname?: string;
+  fallbackUrl?: string;
   updateWindow?: string;
   rollbackProtectionActive?: boolean;
   onChannelChange?: (channel: string, confirmation?: string) => Promise<void> | void;
@@ -26,6 +27,7 @@ export function SystemSettingsTab({
   currentChannel = "stable",
   currentVersion,
   hostname,
+  fallbackUrl,
   updateWindow,
   rollbackProtectionActive,
   onChannelChange,
@@ -178,6 +180,14 @@ export function SystemSettingsTab({
             {hostname || "—"}
           </span>
         </div>
+        {fallbackUrl && (
+          <div className="py-3 flex justify-between">
+            <span className="text-[#64748B]">{t.directIpFallbackLabel}</span>
+            <span className="font-mono font-semibold text-[#0F172A]" data-testid="system-fallback-url">
+              {fallbackUrl}
+            </span>
+          </div>
+        )}
         <div className="py-3 flex justify-between items-center">
           <div>
             <span className="text-sm font-medium text-[#0F172A]">{t.hardwareTitle}</span>

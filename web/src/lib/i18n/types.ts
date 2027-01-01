@@ -197,6 +197,12 @@ export interface DashboardTranslations {
   nasTestConnection: string;
   nasTesting: string;
   nasMountButton: string;
+  nasBrowseShares: string;
+  nasBrowsingShares: string;
+  nasDiscoveredSharesLabel: string;
+  nasNoSharesFound: string;
+  nasBrowseFailed: string;
+  directIpFallbackLabel: string;
   nasMounting: string;
   nasTestSuccess: string;
   nasMountSuccess: string;

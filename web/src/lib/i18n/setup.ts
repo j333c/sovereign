@@ -22,6 +22,7 @@ export const setupTranslations: Record<
     step2Desc: string;
     networkStatus: string;
     networkStatusDesc: string;
+    directIpFallbackLabel: string;
     hostnameLabel: string;
     // Step 3
     step3Title: string;
@@ -39,6 +40,10 @@ export const setupTranslations: Record<
     testNASBtn: string;
     testingNAS: string;
     nasTestSuccess: string;
+    browseSharesBtn: string;
+    browsingShares: string;
+    nasDiscoveredSharesLabel: string;
+    nasNoSharesFound: string;
     mountNASBtn: string;
     mountingNAS: string;
     nasMounted: string;
@@ -85,6 +90,7 @@ export const setupTranslations: Record<
     step2Desc: "Your server is connected to your local network and ready for household access.",
     networkStatus: "Local Network Connected",
     networkStatusDesc: "mDNS discovery broadcast active at sovereign.local",
+    directIpFallbackLabel: "Direct IP address (always works if mDNS is unavailable)",
     hostnameLabel: "Server Hostname",
     step3Title: "Storage Configuration",
     step3Desc: "Choose where your family photos, videos, and documents will be securely stored.",
@@ -101,6 +107,10 @@ export const setupTranslations: Record<
     testNASBtn: "Test Connection",
     testingNAS: "Testing Connection...",
     nasTestSuccess: "NAS connection verified successfully.",
+    browseSharesBtn: "Browse Shares",
+    browsingShares: "Scanning Shares...",
+    nasDiscoveredSharesLabel: "Available shares (click to select)",
+    nasNoSharesFound: "No shares were returned by this host.",
     mountNASBtn: "Mount Network Storage",
     mountingNAS: "Mounting...",
     nasMounted: "Network storage share mounted successfully.",
@@ -144,6 +154,7 @@ export const setupTranslations: Record<
     step2Desc: "Ihr Server ist mit dem Heimnetzwerk verbunden und für alle Geräte erreichbar.",
     networkStatus: "Heimnetzwerk verbunden",
     networkStatusDesc: "mDNS-Erkennung aktiv unter sovereign.local",
+    directIpFallbackLabel: "Direkte IP-Adresse (funktioniert immer, falls mDNS nicht erreichbar ist)",
     hostnameLabel: "Server-Hostname",
     step3Title: "Speicherkonfiguration",
     step3Desc: "Wählen Sie, wo Ihre Familienfotos, Videos und Dokumente sicher gespeichert werden.",
@@ -160,6 +171,10 @@ export const setupTranslations: Record<
     testNASBtn: "Verbindung testen",
     testingNAS: "Verbindung wird getestet...",
     nasTestSuccess: "NAS-Verbindung erfolgreich bestätigt.",
+    browseSharesBtn: "Freigaben durchsuchen",
+    browsingShares: "Suche Freigaben...",
+    nasDiscoveredSharesLabel: "Verfügbare Freigaben (zum Auswählen anklicken)",
+    nasNoSharesFound: "Auf diesem Host wurden keine Freigaben gefunden.",
     mountNASBtn: "Netzwerkspeicher einbinden",
     mountingNAS: "Wird eingebunden...",
     nasMounted: "Netzwerkspeicher erfolgreich eingebunden.",
@@ -203,6 +218,7 @@ export const setupTranslations: Record<
     step2Desc: "Su servidor está conectado a la red local y listo para usarse.",
     networkStatus: "Red local conectada",
     networkStatusDesc: "Descubrimiento mDNS activo en sovereign.local",
+    directIpFallbackLabel: "Dirección IP directa (funciona siempre si mDNS no está disponible)",
     hostnameLabel: "Nombre del servidor",
     step3Title: "Configuración de almacenamiento",
     step3Desc: "Elija dónde se guardarán sus fotos familiares, vídeos y documentos.",
@@ -219,6 +235,10 @@ export const setupTranslations: Record<
     testNASBtn: "Probar conexión",
     testingNAS: "Probando conexión...",
     nasTestSuccess: "Conexión NAS verificada con éxito.",
+    browseSharesBtn: "Explorar recursos",
+    browsingShares: "Buscando recursos...",
+    nasDiscoveredSharesLabel: "Recursos disponibles (haga clic para seleccionar)",
+    nasNoSharesFound: "Este host no devolvió ningún recurso compartido.",
     mountNASBtn: "Montar almacenamiento de red",
     mountingNAS: "Montando...",
     nasMounted: "Almacenamiento de red montado con éxito.",
@@ -262,6 +282,7 @@ export const setupTranslations: Record<
     step2Desc: "Votre serveur est connecté au réseau local et accessible aux appareils.",
     networkStatus: "Réseau local connecté",
     networkStatusDesc: "Diffusion mDNS active sur sovereign.local",
+    directIpFallbackLabel: "Adresse IP directe (fonctionne toujours si mDNS est indisponible)",
     hostnameLabel: "Nom d'hôte du serveur",
     step3Title: "Configuration du stockage",
     step3Desc: "Choisissez où vos photos, vidéos et documents de famille seront stockés.",
@@ -278,6 +299,10 @@ export const setupTranslations: Record<
     testNASBtn: "Tester la connexion",
     testingNAS: "Test en cours...",
     nasTestSuccess: "Connexion NAS vérifiée avec succès.",
+    browseSharesBtn: "Parcourir les partages",
+    browsingShares: "Recherche des partages...",
+    nasDiscoveredSharesLabel: "Partages disponibles (cliquez pour sélectionner)",
+    nasNoSharesFound: "Aucun partage n'a été retourné par cet hôte.",
     mountNASBtn: "Monter le stockage réseau",
     mountingNAS: "Montage...",
     nasMounted: "Partage réseau monté avec succès.",

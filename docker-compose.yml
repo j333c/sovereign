@@ -28,6 +28,8 @@ services:
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_add:
+      - SYS_ADMIN
     volumes:
       # Privileged control boundary: Docker socket mounted exclusively in supervisor daemon
       - /var/run/docker.sock:/var/run/docker.sock
@@ -39,6 +41,7 @@ services:
       - SOVEREIGN_DATA_DIR=/data
       - SOVEREIGN_REPO_DIR=/opt/sovereign
       - SOVEREIGN_CADDY_URL=unix:///run/caddy/admin.sock
+      - SOVEREIGN_HOST_IP=${SOVEREIGN_HOST_IP:-}
     ports:
       - "127.0.0.1:8080:8080"
     networks:

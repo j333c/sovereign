@@ -195,7 +195,13 @@ func NewServer(cfg Config) (*Server, error) {
 	}
 
 	if cfg.MDNSService == nil {
-		cfg.MDNSService = ingress.NewMDNSService(ingress.DefaultMDNSConfig(cfg.Logger))
+		mdnsCfg := ingress.DefaultMDNSConfig(cfg.Logger)
+		if hostIP := strings.TrimSpace(os.Getenv("SOVEREIGN_HOST_IP")); hostIP != "" {
+			if parsed := net.ParseIP(hostIP); parsed != nil && parsed.To4() != nil && !parsed.IsLoopback() {
+				mdnsCfg.IPs = []string{parsed.To4().String()}
+			}
+		}
+		cfg.MDNSService = ingress.NewMDNSService(mdnsCfg)
 	}
 
 	if cfg.StorageEngine == nil {

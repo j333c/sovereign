@@ -11,6 +11,9 @@ export type StorageInitializeRequest = components["schemas"]["StorageInitializeR
 export type StorageInitializeResponse = components["schemas"]["StorageInitializeResponse"];
 export type StorageNASTestRequest = components["schemas"]["StorageNASTestRequest"];
 export type StorageNASTestResponse = components["schemas"]["StorageNASTestResponse"];
+export type StorageNASListSharesRequest = components["schemas"]["StorageNASListSharesRequest"];
+export type StorageNASShareInfo = components["schemas"]["StorageNASShareInfo"];
+export type StorageNASListSharesResponse = components["schemas"]["StorageNASListSharesResponse"];
 export type StorageNASMountRequest = components["schemas"]["StorageNASMountRequest"];
 export type StorageNASMountResponse = components["schemas"]["StorageNASMountResponse"];
 export type StorageLocalPool = components["schemas"]["StorageLocalPool"];
@@ -225,6 +228,17 @@ export class SovereignApiClient {
    */
   async testNAS(request: StorageNASTestRequest): Promise<StorageNASTestResponse> {
     return this.request<StorageNASTestResponse>("/api/v1/storage/nas/test", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+    });
+  }
+
+  /**
+   * Discover available SMB shares or NFS exports on a network storage host.
+   */
+  async listNASShares(request: StorageNASListSharesRequest): Promise<StorageNASListSharesResponse> {
+    return this.request<StorageNASListSharesResponse>("/api/v1/storage/nas/shares", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(request),

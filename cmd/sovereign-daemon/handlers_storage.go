@@ -79,6 +79,25 @@ func (s *Server) handleStorageInitialize(w http.ResponseWriter, r *http.Request)
 	s.writeJSON(w, http.StatusOK, res)
 }
 
+func (s *Server) writeNASProblem(w http.ResponseWriter, r *http.Request, title string, err error) {
+	switch {
+	case errors.Is(err, storage.ErrNASUnreachable):
+		s.writeProblem(w, http.StatusBadRequest, title, "Network storage host is unreachable. Please check the host address and network connection.", r.URL.Path)
+	case errors.Is(err, storage.ErrNASAuthFailed):
+		s.writeProblem(w, http.StatusBadRequest, title, "Sign-in to the network share failed. Please verify the username and password.", r.URL.Path)
+	case errors.Is(err, storage.ErrNASShareNotFound):
+		s.writeProblem(w, http.StatusNotFound, title, "The requested share was not found on this host. Use Browse Shares to pick an available share.", r.URL.Path)
+	case errors.Is(err, storage.ErrInvalidNASConfig):
+		s.writeProblem(w, http.StatusBadRequest, title, "Please provide a valid protocol (SMB or NFS), host address, and share name.", r.URL.Path)
+	case errors.Is(err, storage.ErrNASPermissionDenied):
+		s.writeProblem(w, http.StatusInternalServerError, title, "The appliance does not have permission to mount network shares. Ensure the daemon container runs with SYS_ADMIN capability.", r.URL.Path)
+	case errors.Is(err, storage.ErrNASToolMissing):
+		s.writeProblem(w, http.StatusNotImplemented, title, "Required network storage client tools (smbclient/cifs-utils/nfs-utils) are missing in the daemon image.", r.URL.Path)
+	default:
+		s.writeProblem(w, http.StatusInternalServerError, title, "Unable to complete the network storage operation. Please check the share settings and server logs.", r.URL.Path)
+	}
+}
+
 func (s *Server) handleStorageNASTest(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	storageEng := s.storageEngine
@@ -97,16 +116,34 @@ func (s *Server) handleStorageNASTest(w http.ResponseWriter, r *http.Request) {
 
 	res, err := storageEng.TestNAS(r.Context(), req)
 	if err != nil {
-		s.logger.Warn("NAS test connection failed", "host", req.Host, "error", err)
-		msg := "Unable to connect to the network share. Please verify the address and credentials."
-		if errors.Is(err, storage.ErrNASUnreachable) {
-			msg = "Network storage host is unreachable. Please check the address and network connection."
-		} else if errors.Is(err, storage.ErrNASAuthFailed) {
-			msg = "Sign-in to the network share failed. Please verify the username and password."
-		} else if errors.Is(err, storage.ErrInvalidNASConfig) {
-			msg = "Please provide valid network share details and try again."
-		}
-		s.writeProblem(w, http.StatusBadRequest, "NAS Connection Failed", msg, r.URL.Path)
+		s.logger.Warn("NAS test connection failed", "host", req.Host, "share", req.Share, "error", err)
+		s.writeNASProblem(w, r, "NAS Connection Failed", err)
+		return
+	}
+
+	s.writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleStorageNASShares(w http.ResponseWriter, r *http.Request) {
+	s.mu.RLock()
+	storageEng := s.storageEngine
+	s.mu.RUnlock()
+
+	if storageEng == nil {
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Storage engine is not initialized", r.URL.Path)
+		return
+	}
+
+	var req storage.NASListSharesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request", "Malformed JSON request payload", r.URL.Path)
+		return
+	}
+
+	res, err := storageEng.ListNASShares(r.Context(), req)
+	if err != nil {
+		s.logger.Warn("NAS share discovery failed", "host", req.Host, "type", req.Type, "error", err)
+		s.writeNASProblem(w, r, "Share Discovery Failed", err)
 		return
 	}
 
@@ -131,21 +168,8 @@ func (s *Server) handleStorageNASMount(w http.ResponseWriter, r *http.Request) {
 
 	res, err := storageEng.MountNAS(r.Context(), req)
 	if err != nil {
-		if errors.Is(err, storage.ErrInvalidNASConfig) ||
-			errors.Is(err, storage.ErrNASAuthFailed) ||
-			errors.Is(err, storage.ErrNASUnreachable) {
-			s.logger.Warn("NAS mount configuration error", "host", req.Host, "error", err)
-			msg := "Please check the network share settings and try again."
-			if errors.Is(err, storage.ErrNASUnreachable) {
-				msg = "Network storage host is unreachable. Please check the address and network connection."
-			} else if errors.Is(err, storage.ErrNASAuthFailed) {
-				msg = "Sign-in to the network share failed. Please verify the username and password."
-			}
-			s.writeProblem(w, http.StatusBadRequest, "NAS Configuration Error", msg, r.URL.Path)
-			return
-		}
-		s.logger.Error("NAS mount failed", "host", req.Host, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Mount Failed", "Failed to mount network storage share", r.URL.Path)
+		s.logger.Error("NAS mount failed", "host", req.Host, "share", req.Share, "error", err)
+		s.writeNASProblem(w, r, "Mount Failed", err)
 		return
 	}
 

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { DashboardTranslations } from "@/lib/i18n";
-import { DiskInfo, StorageStatusResponse } from "@/lib/api";
+import { DiskInfo, StorageNASShareInfo, StorageStatusResponse } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
 
 export interface StorageSettingsTabProps {
@@ -23,6 +23,10 @@ export interface StorageSettingsTabProps {
   nasTestMessage: string | null;
   nasMountStatus: "idle" | "mounting" | "success" | "error";
   nasMountMessage: string | null;
+  nasDiscoveredShares?: StorageNASShareInfo[];
+  nasBrowseStatus?: "idle" | "browsing" | "success" | "error";
+  nasBrowseMessage?: string | null;
+  onBrowseNASShares?: () => void;
   onTestNAS: () => void;
   onMountNAS: () => void;
 }
@@ -45,6 +49,10 @@ export function StorageSettingsTab({
   nasTestMessage,
   nasMountStatus,
   nasMountMessage,
+  nasDiscoveredShares = [],
+  nasBrowseStatus = "idle",
+  nasBrowseMessage = null,
+  onBrowseNASShares,
   onTestNAS,
   onMountNAS,
 }: StorageSettingsTabProps) {
@@ -207,7 +215,46 @@ export function StorageSettingsTab({
           </div>
         </div>
 
+        {/* Discovered Shares Picker */}
+        {nasDiscoveredShares.length > 0 && (
+          <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5" data-testid="nas-discovered-shares">
+            <span className="block text-xs font-medium text-[#334155] mb-2">
+              {t.nasDiscoveredSharesLabel}
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {nasDiscoveredShares.map((s) => (
+                <button
+                  key={`${s.type}-${s.name}`}
+                  type="button"
+                  onClick={() => setNasShare(s.name)}
+                  className={`min-h-[36px] rounded-lg border px-3 py-1.5 text-xs font-mono font-medium transition-colors cursor-pointer ${
+                    nasShare === s.name
+                      ? "border-blue-600 bg-blue-50 text-blue-800"
+                      : "border-[#CBD5E1] bg-white text-[#0F172A] hover:bg-[#F1F5F9]"
+                  }`}
+                >
+                  {s.name}
+                  {s.comment ? <span className="ml-1.5 font-sans text-[#64748B]">({s.comment})</span> : null}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* NAS Action Feedback */}
+        {nasBrowseMessage && (
+          <div
+            className={`mt-4 rounded-xl border p-3.5 text-xs ${
+              nasBrowseStatus === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                : "border-rose-200 bg-rose-50 text-rose-800"
+            }`}
+            role="alert"
+            data-testid="nas-browse-feedback"
+          >
+            {nasBrowseMessage}
+          </div>
+        )}
         {nasTestMessage && (
           <div
             className={`mt-4 rounded-xl border p-3.5 text-xs ${
@@ -236,6 +283,17 @@ export function StorageSettingsTab({
         )}
 
         <div className="mt-5 flex flex-wrap gap-3">
+          {onBrowseNASShares && (
+            <button
+              type="button"
+              onClick={onBrowseNASShares}
+              disabled={nasBrowseStatus === "browsing" || !nasHost}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#F8FAFC] transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              data-testid="nas-browse-btn"
+            >
+              {nasBrowseStatus === "browsing" ? t.nasBrowsingShares : t.nasBrowseShares}
+            </button>
+          )}
           <button
             type="button"
             onClick={onTestNAS}

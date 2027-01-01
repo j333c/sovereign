@@ -67,6 +67,13 @@
   --status-green: #10B981;
   --status-amber: #F59E0B;
   --status-red: #EF4444;
+  --action-primary: #0F172A;
+  --action-primary-hover: #1E293B;
+  --action-primary-fg: #FFFFFF;
+  --action-secondary: #F8F9FA;
+  --action-secondary-hover: #F1F5F9;
+  --action-secondary-fg: #0F172A;
+  --focus-ring: #2563EB;
 }
 
 body {

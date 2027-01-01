@@ -38,10 +38,13 @@ const (
 )
 
 var (
-	ErrInvalidNASConfig = errors.New("invalid network storage configuration: host, share, and valid type (nfs/smb) are required")
-	ErrNASAuthFailed    = errors.New("authentication failed: unable to verify credentials with network storage share")
-	ErrNASUnreachable   = errors.New("network storage host is unreachable: check host address and network connectivity")
-	ErrNASMountFailed   = errors.New("failed to mount network storage share to target directory")
+	ErrInvalidNASConfig    = errors.New("invalid network storage configuration: host, share, and valid type (nfs/smb) are required")
+	ErrNASAuthFailed       = errors.New("authentication failed: unable to verify credentials with network storage share")
+	ErrNASShareNotFound    = errors.New("network storage share was not found on the host")
+	ErrNASUnreachable      = errors.New("network storage host is unreachable: check host address and network connectivity")
+	ErrNASMountFailed      = errors.New("failed to mount network storage share to target directory")
+	ErrNASPermissionDenied = errors.New("insufficient mount permissions: daemon requires CAP_SYS_ADMIN and cifs-utils/nfs-utils")
+	ErrNASToolMissing      = errors.New("required network storage client tool is not installed in the daemon container")
 )
 
 // NASConfig holds persisted configuration for a mounted network storage share.
@@ -70,6 +73,28 @@ type NASTestRequest struct {
 type NASTestResponse struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
+}
+
+// NASListSharesRequest is the payload for discovering available shares/exports on a NAS host.
+type NASListSharesRequest struct {
+	Type     string `json:"type"`
+	Host     string `json:"host"`
+	Username string `json:"username,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+// NASShareInfo represents one discovered SMB share or NFS export.
+type NASShareInfo struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Comment string `json:"comment,omitempty"`
+}
+
+// NASListSharesResponse reports discovered shares/exports for a host.
+type NASListSharesResponse struct {
+	Type   string         `json:"type"`
+	Host   string         `json:"host"`
+	Shares []NASShareInfo `json:"shares"`
 }
 
 // NASMountRequest is the payload for saving and mounting a NAS share.
@@ -109,6 +134,7 @@ type StorageNASStatus struct {
 // NASOps abstracts low-level network and mount operations.
 type NASOps interface {
 	TestConnection(ctx context.Context, req NASTestRequest) error
+	ListShares(ctx context.Context, req NASListSharesRequest) ([]NASShareInfo, error)
 	MountShare(ctx context.Context, cfg NASConfig) error
 	UnmountShare(ctx context.Context, mountPoint string) error
 	CheckAccessibility(ctx context.Context, cfg NASConfig) error
@@ -209,6 +235,10 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 	}
 	host, port := parseHostAndPort(req.Host, defaultPort)
 
+	if strings.ContainsAny(req.Host+req.Share+req.Username+req.Password+req.Options, "\r\n\x00") {
+		return ErrInvalidNASConfig
+	}
+
 	dialer := net.Dialer{Timeout: 3 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
@@ -217,7 +247,308 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 	}
 	conn.Close()
 
+	// Verify credentials & share existence (never return green on TCP-open alone)
+	checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	if reqType == NASTypeSMB {
+		share := normalizeSMBShare(host, req.Share)
+		if share == "" {
+			return ErrInvalidNASConfig
+		}
+		smbBin, err := exec.LookPath("smbclient")
+		if err != nil {
+			n.logger.Warn("smbclient not available for credential verification", "error", err)
+			return ErrNASToolMissing
+		}
+		unc := fmt.Sprintf("//%s/%s", host, share)
+		args := []string{unc, "-p", port, "-c", "exit"}
+		if strings.TrimSpace(req.Username) != "" || req.Password != "" {
+			authFile, cleanup, err := writeSMBAuthFile(req.Username, req.Password)
+			if err != nil {
+				return fmt.Errorf("failed to prepare SMB auth file: %w", err)
+			}
+			defer cleanup()
+			args = append(args, "-A", authFile)
+		} else {
+			args = append(args, "-N")
+		}
+		cmd := exec.CommandContext(checkCtx, smbBin, args...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			classified := classifySMBOutput(string(out))
+			n.logger.Warn("SMB verification failed", "host", host, "share", share, "error", err, "output", strings.TrimSpace(string(out)))
+			return classified
+		}
+		return nil
+	}
+
+	// NFS: verify export exists when showmount is available
+	if showmountBin, err := exec.LookPath("showmount"); err == nil {
+		cmd := exec.CommandContext(checkCtx, showmountBin, "-e", "--no-headers", host)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			n.logger.Warn("NFS showmount check failed", "host", host, "error", err, "output", strings.TrimSpace(string(out)))
+			return classifyMountOutput(string(out))
+		}
+		exports := parseNFSExports(string(out))
+		if len(exports) > 0 {
+			want := strings.TrimSpace(req.Share)
+			if !strings.HasPrefix(want, "/") {
+				want = "/" + want
+			}
+			found := false
+			for _, exp := range exports {
+				if exp.Name == want || strings.HasPrefix(want, strings.TrimRight(exp.Name, "/")+"/") {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return ErrNASShareNotFound
+			}
+		}
+	}
+
 	return nil
+}
+
+// ListShares discovers available SMB shares or NFS exports on a host.
+func (n *DefaultNASOps) ListShares(ctx context.Context, req NASListSharesRequest) ([]NASShareInfo, error) {
+	reqType := strings.ToLower(strings.TrimSpace(req.Type))
+	if reqType != NASTypeNFS && reqType != NASTypeSMB {
+		return nil, ErrInvalidNASConfig
+	}
+	if strings.TrimSpace(req.Host) == "" {
+		return nil, ErrInvalidNASConfig
+	}
+	if strings.ContainsAny(req.Host+req.Username+req.Password, "\r\n\x00") {
+		return nil, ErrInvalidNASConfig
+	}
+
+	n.mu.RLock()
+	safe := n.safeMode
+	mockReach := n.mockReachable
+	mockAuth := n.mockAuthSuccess
+	n.mu.RUnlock()
+
+	if !mockReach {
+		return nil, ErrNASUnreachable
+	}
+	if !mockAuth {
+		return nil, ErrNASAuthFailed
+	}
+
+	if safe {
+		return []NASShareInfo{
+			{Name: "media", Type: reqType, Comment: "Media library"},
+			{Name: "documents", Type: reqType, Comment: "Documents archive"},
+		}, nil
+	}
+
+	defaultPort := "445"
+	if reqType == NASTypeNFS {
+		defaultPort = "2049"
+	}
+	host, port := parseHostAndPort(req.Host, defaultPort)
+
+	dialer := net.Dialer{Timeout: 3 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
+	if err != nil {
+		n.logger.Warn("network storage host unreachable while listing shares", "host", host, "port", port, "error", err)
+		return nil, ErrNASUnreachable
+	}
+	conn.Close()
+
+	listCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	if reqType == NASTypeSMB {
+		smbBin, err := exec.LookPath("smbclient")
+		if err != nil {
+			n.logger.Warn("smbclient not available for share discovery", "error", err)
+			return nil, ErrNASToolMissing
+		}
+		args := []string{"-L", "//" + host, "-p", port, "-g"}
+		if strings.TrimSpace(req.Username) != "" || req.Password != "" {
+			authFile, cleanup, err := writeSMBAuthFile(req.Username, req.Password)
+			if err != nil {
+				return nil, fmt.Errorf("failed to prepare SMB auth file: %w", err)
+			}
+			defer cleanup()
+			args = append(args, "-A", authFile)
+		} else {
+			args = append(args, "-N")
+		}
+		cmd := exec.CommandContext(listCtx, smbBin, args...)
+		out, err := cmd.CombinedOutput()
+		shares := parseSMBShares(string(out))
+		if err != nil && len(shares) == 0 {
+			n.logger.Warn("SMB share listing failed", "host", host, "error", err, "output", strings.TrimSpace(string(out)))
+			return nil, classifySMBOutput(string(out))
+		}
+		return shares, nil
+	}
+
+	showmountBin, err := exec.LookPath("showmount")
+	if err != nil {
+		n.logger.Warn("showmount not available for NFS export discovery", "error", err)
+		return nil, ErrNASToolMissing
+	}
+	cmd := exec.CommandContext(listCtx, showmountBin, "-e", "--no-headers", host)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		n.logger.Warn("NFS export listing failed", "host", host, "error", err, "output", strings.TrimSpace(string(out)))
+		return nil, classifyMountOutput(string(out))
+	}
+	return parseNFSExports(string(out)), nil
+}
+
+// normalizeSMBShare strips leading slashes or redundant //host/ prefixes from SMB share names.
+func normalizeSMBShare(host, share string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(share, "\\", "/"))
+	s = strings.TrimPrefix(s, "//")
+	if host != "" {
+		lowerS := strings.ToLower(s)
+		lowerH := strings.ToLower(host)
+		if strings.HasPrefix(lowerS, lowerH+"/") {
+			s = s[len(host)+1:]
+		}
+	}
+	return strings.Trim(s, "/")
+}
+
+func writeSMBAuthFile(username, password string) (string, func(), error) {
+	credFile, err := os.CreateTemp("", "sovereign-smbcred-*")
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup := func() { _ = os.Remove(credFile.Name()) }
+	if err := os.Chmod(credFile.Name(), 0600); err != nil {
+		_ = credFile.Close()
+		cleanup()
+		return "", nil, err
+	}
+	var b strings.Builder
+	if strings.TrimSpace(username) != "" {
+		b.WriteString("username=" + username + "\n")
+	}
+	if password != "" {
+		b.WriteString("password=" + password + "\n")
+	}
+	if _, err := credFile.WriteString(b.String()); err != nil {
+		_ = credFile.Close()
+		cleanup()
+		return "", nil, err
+	}
+	_ = credFile.Close()
+	return credFile.Name(), cleanup, nil
+}
+
+func parseSMBShares(output string) []NASShareInfo {
+	var shares []NASShareInfo
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		parts := strings.SplitN(line, "|", 3)
+		if len(parts) < 2 || !strings.EqualFold(parts[0], "Disk") {
+			continue
+		}
+		name := strings.TrimSpace(parts[1])
+		if name == "" || strings.HasSuffix(name, "$") || seen[name] {
+			continue
+		}
+		seen[name] = true
+		comment := ""
+		if len(parts) == 3 {
+			comment = strings.TrimSpace(parts[2])
+		}
+		shares = append(shares, NASShareInfo{
+			Name:    name,
+			Type:    NASTypeSMB,
+			Comment: comment,
+		})
+	}
+	return shares
+}
+
+func parseNFSExports(output string) []NASShareInfo {
+	var shares []NASShareInfo
+	seen := make(map[string]bool)
+	for _, line := range strings.Split(output, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
+			continue
+		}
+		path := fields[0]
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		comment := ""
+		if len(fields) > 1 {
+			comment = strings.Join(fields[1:], " ")
+		}
+		shares = append(shares, NASShareInfo{
+			Name:    path,
+			Type:    NASTypeNFS,
+			Comment: comment,
+		})
+	}
+	return shares
+}
+
+func classifySMBOutput(out string) error {
+	lower := strings.ToLower(out)
+	switch {
+	case strings.Contains(lower, "nt_status_logon_failure"),
+		strings.Contains(lower, "nt_status_wrong_password"),
+		strings.Contains(lower, "nt_status_access_denied"),
+		strings.Contains(lower, "nt_status_account_locked_out"),
+		strings.Contains(lower, "nt_status_no_such_user"),
+		strings.Contains(lower, "nt_status_logon_type_not_granted"):
+		return ErrNASAuthFailed
+	case strings.Contains(lower, "nt_status_bad_network_name"),
+		strings.Contains(lower, "nt_status_object_name_not_found"),
+		strings.Contains(lower, "tree connect failed"):
+		return ErrNASShareNotFound
+	case strings.Contains(lower, "nt_status_connection_refused"),
+		strings.Contains(lower, "nt_status_host_unreachable"),
+		strings.Contains(lower, "nt_status_network_unreachable"),
+		strings.Contains(lower, "nt_status_io_timeout"),
+		strings.Contains(lower, "connection failed"):
+		return ErrNASUnreachable
+	default:
+		return ErrNASAuthFailed
+	}
+}
+
+func classifyMountOutput(out string) error {
+	lower := strings.ToLower(out)
+	switch {
+	case strings.Contains(lower, "mount error(13)"),
+		strings.Contains(lower, "nt_status_logon_failure"),
+		strings.Contains(lower, "access denied"):
+		return ErrNASAuthFailed
+	case strings.Contains(lower, "are you root"),
+		strings.Contains(lower, "operation not permitted"),
+		strings.Contains(lower, "permission denied"):
+		return ErrNASPermissionDenied
+	case strings.Contains(lower, "mount error(2)"),
+		strings.Contains(lower, "no such file or directory"),
+		strings.Contains(lower, "bad network name"),
+		strings.Contains(lower, "no export"):
+		return ErrNASShareNotFound
+	case strings.Contains(lower, "mount error(111)"),
+		strings.Contains(lower, "mount error(112)"),
+		strings.Contains(lower, "mount error(113)"),
+		strings.Contains(lower, "host is down"),
+		strings.Contains(lower, "unable to receive"),
+		strings.Contains(lower, "connection refused"):
+		return ErrNASUnreachable
+	default:
+		return ErrNASMountFailed
+	}
 }
 
 // parseHostAndPort extracts host and port, falling back to defaultPort if unspecified.
@@ -267,37 +598,19 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	var cmd *exec.Cmd
 	if strings.ToLower(cfg.Type) == NASTypeSMB {
 		host, _ := parseHostAndPort(cfg.Host, "445")
-		unc := fmt.Sprintf("//%s/%s", host, strings.TrimPrefix(cfg.Share, "/"))
+		unc := fmt.Sprintf("//%s/%s", host, normalizeSMBShare(host, cfg.Share))
 		opts := []string{"-t", "cifs", unc, cfg.MountPoint}
 
 		// Use temporary credentials file (0600) for CIFS credentials to avoid command-line leaks
-		if cfg.Username != "" || cfg.Password != "" {
-			credFile, err := os.CreateTemp("", "sovereign-smbcred-*")
+		if strings.TrimSpace(cfg.Username) != "" || cfg.Password != "" {
+			credPath, cleanup, err := writeSMBAuthFile(cfg.Username, cfg.Password)
 			if err != nil {
-				return fmt.Errorf("failed to create temporary credentials file: %w", err)
+				return fmt.Errorf("failed to prepare temporary credentials file: %w", err)
 			}
-			defer os.Remove(credFile.Name())
-
-			if err := os.Chmod(credFile.Name(), 0600); err != nil {
-				_ = credFile.Close()
-				return fmt.Errorf("failed to set credentials file permissions: %w", err)
-			}
-
-			var credContent strings.Builder
-			if cfg.Username != "" {
-				credContent.WriteString("username=" + cfg.Username + "\n")
-			}
-			if cfg.Password != "" {
-				credContent.WriteString("password=" + cfg.Password + "\n")
-			}
-
-			if _, err := credFile.WriteString(credContent.String()); err != nil {
-				_ = credFile.Close()
-				return fmt.Errorf("failed to write temporary credentials file: %w", err)
-			}
-			_ = credFile.Close()
-
-			opts = append(opts, "-o", "credentials="+credFile.Name())
+			defer cleanup()
+			opts = append(opts, "-o", "credentials="+credPath)
+		} else {
+			opts = append(opts, "-o", "guest")
 		}
 
 		if cfg.Options != "" {
@@ -318,7 +631,7 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		n.logger.Error("mount command failed", "error", err, "output", string(out))
-		return ErrNASMountFailed
+		return classifyMountOutput(string(out))
 	}
 
 	return nil

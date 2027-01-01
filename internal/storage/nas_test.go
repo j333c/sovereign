@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -573,3 +574,57 @@ func TestStorageEngine_PersistenceRestorationOnRestart(t *testing.T) {
 	}
 }
 
+
+func TestNASShareDiscoveryAndClassification(t *testing.T) {
+	t.Run("safe mode ListShares returns sample shares", func(t *testing.T) {
+		ops := NewDefaultNASOps(nil)
+		ops.SetSafeMode(true)
+		shares, err := ops.ListShares(context.Background(), NASListSharesRequest{
+			Type: NASTypeSMB,
+			Host: "192.168.1.50",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(shares) == 0 {
+			t.Fatalf("expected sample shares in safe mode")
+		}
+	})
+
+	t.Run("SMB and NFS share parsing and normalization", func(t *testing.T) {
+		if got := normalizeSMBShare("storage.crins", "//storage.crins/daten/"); got != "daten" {
+			t.Errorf("expected 'daten', got %q", got)
+		}
+		if got := normalizeSMBShare("storage.crins", `\media\`); got != "media" {
+			t.Errorf("expected 'media', got %q", got)
+		}
+		smbOut := "Sharename|Type|Comment\nDisk|daten|Main Data\nDisk|IPC$|Hidden\nDisk|media|Movies\nPrinter|PR1|Print\n"
+		smbShares := parseSMBShares(smbOut)
+		if len(smbShares) != 2 || smbShares[0].Name != "daten" || smbShares[1].Name != "media" {
+			t.Errorf("unexpected SMB shares: %+v", smbShares)
+		}
+		nfsOut := "/srv/media 192.168.0.0/24\n/srv/docs *\n"
+		nfsShares := parseNFSExports(nfsOut)
+		if len(nfsShares) != 2 || nfsShares[0].Name != "/srv/media" || nfsShares[1].Name != "/srv/docs" {
+			t.Errorf("unexpected NFS shares: %+v", nfsShares)
+		}
+	})
+
+	t.Run("SMB and mount error classification", func(t *testing.T) {
+		if err := classifySMBOutput("session setup failed: NT_STATUS_LOGON_FAILURE"); !errors.Is(err, ErrNASAuthFailed) {
+			t.Errorf("expected ErrNASAuthFailed, got %v", err)
+		}
+		if err := classifySMBOutput("tree connect failed: NT_STATUS_BAD_NETWORK_NAME"); !errors.Is(err, ErrNASShareNotFound) {
+			t.Errorf("expected ErrNASShareNotFound, got %v", err)
+		}
+		if err := classifyMountOutput("mount: permission denied (are you root?)"); !errors.Is(err, ErrNASPermissionDenied) {
+			t.Errorf("expected ErrNASPermissionDenied, got %v", err)
+		}
+		if err := classifyMountOutput("mount error(13): Permission denied"); !errors.Is(err, ErrNASAuthFailed) {
+			t.Errorf("expected ErrNASAuthFailed for mount error(13), got %v", err)
+		}
+		if err := classifyMountOutput("mount error(2): No such file or directory"); !errors.Is(err, ErrNASShareNotFound) {
+			t.Errorf("expected ErrNASShareNotFound, got %v", err)
+		}
+	})
+}

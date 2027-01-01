@@ -244,6 +244,22 @@ func (e *Engine) TestNAS(ctx context.Context, req NASTestRequest) (*NASTestRespo
 	}, nil
 }
 
+// ListNASShares discovers available SMB shares or NFS exports on the target NAS host.
+func (e *Engine) ListNASShares(ctx context.Context, req NASListSharesRequest) (*NASListSharesResponse, error) {
+	shares, err := e.nasOps.ListShares(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	if shares == nil {
+		shares = []NASShareInfo{}
+	}
+	return &NASListSharesResponse{
+		Type:   strings.ToLower(strings.TrimSpace(req.Type)),
+		Host:   strings.TrimSpace(req.Host),
+		Shares: shares,
+	}, nil
+}
+
 // MountNAS mounts a verified network share and persists configuration in SQLite.
 func (e *Engine) MountNAS(ctx context.Context, req NASMountRequest) (*NASMountResponse, error) {
 	e.mu.Lock()

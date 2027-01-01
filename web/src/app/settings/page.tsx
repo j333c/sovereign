@@ -23,6 +23,7 @@ import {
   AISettingsResponse,
   AIInferenceLogEntry,
   ProblemDetailsError,
+  StorageNASShareInfo,
   DiskInfo,
   StorageStatusResponse,
   ServiceStatus,
@@ -193,6 +194,9 @@ export default function SettingsPage({
   const [nasTestMessage, setNasTestMessage] = useState<string | null>(null);
   const [nasMountStatus, setNasMountStatus] = useState<"idle" | "mounting" | "success" | "error">("idle");
   const [nasMountMessage, setNasMountMessage] = useState<string | null>(null);
+  const [nasDiscoveredShares, setNasDiscoveredShares] = useState<StorageNASShareInfo[]>([]);
+  const [nasBrowseStatus, setNasBrowseStatus] = useState<"idle" | "browsing" | "success" | "error">("idle");
+  const [nasBrowseMessage, setNasBrowseMessage] = useState<string | null>(null);
 
   const loadStorageState = useCallback(async () => {
     try {
@@ -226,6 +230,32 @@ export default function SettingsPage({
       void loadServicesState();
     }
   }, [activeTab, isAuthenticated, loadStorageState, loadServicesState]);
+
+  const handleBrowseNASShares = async () => {
+    if (!nasHost.trim()) return;
+    setNasBrowseStatus("browsing");
+    setNasBrowseMessage(null);
+    setNasTestMessage(null);
+    try {
+      const res = await client.listNASShares({
+        type: nasProtocol,
+        host: nasHost.trim(),
+        username: nasUsername,
+        password: nasPassword,
+      });
+      setNasDiscoveredShares(res.shares || []);
+      if (!res.shares || res.shares.length === 0) {
+        setNasBrowseStatus("error");
+        setNasBrowseMessage(t.nasNoSharesFound);
+      } else {
+        setNasBrowseStatus("idle");
+      }
+    } catch (err: any) {
+      setNasDiscoveredShares([]);
+      setNasBrowseStatus("error");
+      setNasBrowseMessage(err.detail || err.message || t.nasBrowseFailed);
+    }
+  };
 
   const handleTestNAS = async () => {
     if (!nasHost || !nasShare) return;
@@ -277,6 +307,7 @@ export default function SettingsPage({
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
   const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.4");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
+  const [fallbackUrl, setFallbackUrl] = useState<string | undefined>(undefined);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);
   const [rollbackProtectionActive, setRollbackProtectionActive] = useState<boolean | undefined>(
     initialRollbackProtectionActive
@@ -301,6 +332,9 @@ export default function SettingsPage({
     const resolvedHostname = settingsRes?.hostname || ingressRes?.hostname;
     if (resolvedHostname) {
       setHostname(resolvedHostname);
+    }
+    if (ingressRes?.fallback_url) {
+      setFallbackUrl(ingressRes.fallback_url);
     }
     const settingsRecord = settingsRes as Record<string, unknown> | null;
     const bootRecord = bootRes as Record<string, unknown> | null;
@@ -1047,6 +1081,10 @@ export default function SettingsPage({
               nasTestMessage={nasTestMessage}
               nasMountStatus={nasMountStatus}
               nasMountMessage={nasMountMessage}
+              nasDiscoveredShares={nasDiscoveredShares}
+              nasBrowseStatus={nasBrowseStatus}
+              nasBrowseMessage={nasBrowseMessage}
+              onBrowseNASShares={handleBrowseNASShares}
               onTestNAS={handleTestNAS}
               onMountNAS={handleMountNAS}
             />
@@ -1062,6 +1100,7 @@ export default function SettingsPage({
               currentChannel={updateChannel}
               currentVersion={currentVersion}
               hostname={hostname}
+              fallbackUrl={fallbackUrl}
               updateWindow={updateWindow}
               rollbackProtectionActive={rollbackProtectionActive}
               onChannelChange={handleChannelChange}

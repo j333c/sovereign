@@ -311,6 +311,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/storage/nas/shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discover available network storage shares
+         * @description Lists SMB shares or NFS exports offered by the target host using supplied credentials without mounting.
+         */
+        post: operations["listNASShares"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/storage/nas/mount": {
         parameters: {
             query?: never;
@@ -1603,6 +1623,14 @@ export interface components {
             mdns_active: boolean;
             /** @example sovereign.local */
             hostname: string;
+            /**
+             * @example [
+             *       "192.168.1.50"
+             *     ]
+             */
+            ips?: string[];
+            /** @example http://192.168.1.50 */
+            fallback_url?: string;
             routes: components["schemas"]["IngressRoute"][];
         };
         IngressRoute: {
@@ -1690,6 +1718,40 @@ export interface components {
             success: boolean;
             /** @example Connection and credentials verified successfully */
             message: string;
+        };
+        StorageNASListSharesRequest: {
+            /**
+             * @example smb
+             * @enum {string}
+             */
+            type: "nfs" | "smb";
+            /** @example 192.168.1.100 */
+            host: string;
+            /** @example family */
+            username?: string;
+            /** @example secretpass */
+            password?: string;
+        };
+        StorageNASShareInfo: {
+            /** @example media */
+            name: string;
+            /**
+             * @example smb
+             * @enum {string}
+             */
+            type: "nfs" | "smb";
+            /** @example Family Media Share */
+            comment?: string;
+        };
+        StorageNASListSharesResponse: {
+            /**
+             * @example smb
+             * @enum {string}
+             */
+            type: "nfs" | "smb";
+            /** @example 192.168.1.100 */
+            host: string;
+            shares: components["schemas"]["StorageNASShareInfo"][];
         };
         StorageNASMountRequest: {
             /**
@@ -3657,6 +3719,84 @@ export interface operations {
             };
             /** @description Internal supervisor error testing network storage. */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication subsystem is not initialized or setup authorization state could not be verified. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    listNASShares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StorageNASListSharesRequest"];
+            };
+        };
+        responses: {
+            /** @description Discovered SMB shares or NFS exports on the host. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageNASListSharesResponse"];
+                };
+            };
+            /** @description Authentication failed, host unreachable, or invalid configuration. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Administrative privileges required. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal supervisor error discovering network storage shares. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Required share discovery client tools (smbclient/showmount) are missing. */
+            501: {
                 headers: {
                     [name: string]: unknown;
                 };
