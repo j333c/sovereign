@@ -10,8 +10,8 @@ services:
       - "443:443"
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./data/caddy/data:/data
-      - ./data/caddy/config:/config
+      - ${SOVEREIGN_DATA_DIR:-/data}/caddy/data:/data
+      - ${SOVEREIGN_DATA_DIR:-/data}/caddy/config:/config
       - caddy-admin:/run/caddy
     networks:
       - sovereign-ingress
@@ -21,6 +21,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.daemon
+      args:
+        APP_VERSION: "${SOVEREIGN_VERSION:-v1.0.0-rc.3}"
     image: sovereign-daemon:1.0.0-rc.3
     container_name: sovereign-daemon
     restart: unless-stopped
@@ -29,7 +31,7 @@ services:
     volumes:
       # Privileged control boundary: Docker socket mounted exclusively in supervisor daemon
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./data:/data
+      - ${SOVEREIGN_DATA_DIR:-/data}:/data
       - .:/opt/sovereign
       - caddy-admin:/run/caddy
     environment:
@@ -70,7 +72,7 @@ services:
       - no-new-privileges:true
     command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
     volumes:
-      - ./data/redis:/data
+      - ${SOVEREIGN_DATA_DIR:-/data}/redis:/data
     networks:
       - sovereign-control
 

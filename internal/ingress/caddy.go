@@ -338,10 +338,15 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 	if adminListen == "" {
 		adminListen = "127.0.0.1:2019"
 	}
+	adminCfg := map[string]any{
+		"listen": adminListen,
+	}
+	if strings.HasPrefix(adminListen, "unix/") {
+		adminCfg["origins"] = []string{"localhost", "127.0.0.1"}
+	}
+
 	return map[string]any{
-		"admin": map[string]any{
-			"listen": adminListen,
-		},
+		"admin": adminCfg,
 		"apps": map[string]any{
 			"http": map[string]any{
 				"servers": servers,

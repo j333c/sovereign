@@ -539,6 +539,10 @@ func TestCaddyClient_AdminListenIsolation(t *testing.T) {
 	if !ok || adminBlock["listen"] != "unix//run/caddy/admin.sock" {
 		t.Errorf("expected unix//run/caddy/admin.sock, got %v", unixCfg["admin"])
 	}
+	origins, ok := adminBlock["origins"].([]string)
+	if !ok || len(origins) < 2 || origins[0] != "localhost" || origins[1] != "127.0.0.1" {
+		t.Errorf("expected unix admin origins [localhost 127.0.0.1], got %v", adminBlock["origins"])
+	}
 
 	// HTTP client must default to loopback, never 0.0.0.0:2019
 	httpClient := NewCaddyClient("http://caddy:2019", nil)

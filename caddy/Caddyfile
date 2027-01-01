@@ -1,7 +1,9 @@
 # Global configuration
 {
 	# Enable Admin API exclusively over a Unix socket shared with sovereign-daemon
-	admin unix//run/caddy/admin.sock
+	admin unix//run/caddy/admin.sock {
+		origins localhost 127.0.0.1
+	}
 
 	# Prevent automatic HTTP->HTTPS redirect loops for local IP / mDNS addresses
 	auto_https disable_redirects
