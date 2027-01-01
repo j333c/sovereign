@@ -391,13 +391,13 @@ func TestCaddyClient_AudioRoutes_MusicAndAudiobooks(t *testing.T) {
 		t.Errorf("expected music route id route-spoke-music, got %v", musicRoute["@id"])
 	}
 	musicHandles, ok := musicRoute["handle"].([]map[string]any)
-	if !ok || len(musicHandles) < 2 {
-		t.Fatalf("expected 2 handles in music route")
+	if !ok || len(musicHandles) != 1 {
+		t.Fatalf("expected 1 handle (no strip_path_prefix) in music route for ND_BASEURL=/music, got %d", len(musicHandles))
 	}
-	if musicHandles[0]["handler"] != "rewrite" || musicHandles[0]["strip_path_prefix"] != "/music" {
-		t.Errorf("expected rewrite with strip_path_prefix /music, got %v", musicHandles[0])
+	if musicHandles[0]["handler"] != "reverse_proxy" {
+		t.Errorf("expected reverse_proxy handler in music route, got %v", musicHandles[0])
 	}
-	musicProxyUpstreams := musicHandles[1]["upstreams"].([]map[string]any)
+	musicProxyUpstreams := musicHandles[0]["upstreams"].([]map[string]any)
 	if musicProxyUpstreams[0]["dial"] != "sovereign-navidrome:4533" {
 		t.Errorf("expected dial sovereign-navidrome:4533, got %v", musicProxyUpstreams[0]["dial"])
 	}

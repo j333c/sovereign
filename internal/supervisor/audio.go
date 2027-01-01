@@ -140,6 +140,7 @@ func (p *AudioProvisioner) ProvisionNavidrome(ctx context.Context) (*AudioProvis
 		"ND_MUSICFOLDER":  "/music",
 		"ND_DATAFOLDER":   "/data",
 		"ND_PORT":         "4533",
+		"ND_BASEURL":      "/music",
 		"ND_LOGLEVEL":     "info",
 		"ND_SCANINTERVAL": "1m",
 	}

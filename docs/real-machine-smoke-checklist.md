@@ -59,15 +59,15 @@ Only actions that require `sudo` password, real credentials, physical access, or
 4. **Jellyfin Setup Wizard & Real Media Playback**
    - [x] Click **Video Streaming** on the dashboard (should land directly on `/media/web/`).
    - [x] Complete Jellyfin's setup wizard (admin user creation succeeds without HTTP `403`, add `/data/media/movies` or `/data/media/tv`).
-   - [ ] Confirm real files from `storage.crins/Daten` appear inside Jellyfin and play smoothly. *(Currently blocked by stale CIFS mount `Host is down` / FFmpeg exit 144 — re-test after remount.)*
+   - [x] Confirm real files from `storage.crins/Daten` appear inside Jellyfin and play smoothly. *(Verified on `v1.0.0-rc.17`.)*
 
-5. **Image Pull UX Check (Next Newly Pulled Spoke)**
-   - [ ] Activate one spoke that isn't cached yet (e.g. Navidrome `/music/`) and confirm the `"may take a few minutes"` banner and live progress bar appear and read clearly.
+5. **Image Pull UX & Service Controls Check**
+   - [x] Activate one spoke that isn't cached yet (Navidrome `/music/`) and confirm the `"may take a few minutes"` banner, live progress bar, **Auto-start** toggle, and Jellyfin restart persistence work cleanly. *(Follow-up: Navidrome redirected to `/app` due to missing `ND_BASEURL=/music`.)*
 
-6. **Physical / Destructive Final Gate (Before `v1.0.0`)**
-   - [ ] Temporarily disconnect internet/WAN and confirm dashboard + Jellyfin playback continue uninterrupted.
-   - [ ] Perform one hard reboot / power-cycle of `debjens` and confirm Sovereign + `sovereign-mdns.service` + Jellyfin auto-recover cleanly.
-   - [ ] Execute factory reset (`LÖSCHEN`/`RESET`) and verify redirect to `/setup`, then run `sudo /opt/sovereign/install.sh --uninstall` (check `/data` preserved) and `--uninstall --purge` (clean removal) if testing fresh-install teardown.
+6. **Physical / Destructive Final Gate (Deferred Before `v1.0.0`)**
+   - [ ] Temporarily disconnect internet/WAN and confirm dashboard + Jellyfin playback continue uninterrupted. *(Deferred)*
+   - [ ] Perform one hard reboot / power-cycle of `debjens` and confirm Sovereign + `sovereign-mdns.service` + Jellyfin auto-recover cleanly. *(Deferred)*
+   - [ ] Execute factory reset (`LÖSCHEN`/`RESET`) and verify redirect to `/setup`, then run `sudo /opt/sovereign/install.sh --uninstall` (check `/data` preserved) and `--uninstall --purge` (clean removal) if testing fresh-install teardown. *(Deferred)*
 
 ---
 

@@ -220,35 +220,39 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 			matchPaths = []string{cleanSubpath + "/*"}
 		}
 
+		// Navidrome runs with ND_BASEURL=/music and expects the /music prefix intact.
+		spokeHandles := make([]map[string]any, 0, 2)
+		if cleanSubpath != "/music" {
+			spokeHandles = append(spokeHandles, map[string]any{
+				"handler":           "rewrite",
+				"strip_path_prefix": cleanSubpath,
+			})
+		}
+		spokeHandles = append(spokeHandles, map[string]any{
+			"handler": "reverse_proxy",
+			"upstreams": []map[string]any{
+				{"dial": upstreamDial},
+			},
+			"headers": map[string]any{
+				"request": map[string]any{
+					"set": map[string][]string{
+						"Host":               {"{http.request.host}"},
+						"X-Real-IP":          {"{http.request.remote.host}"},
+						"X-Forwarded-For":    {"{http.request.remote.host}"},
+						"X-Forwarded-Proto":  {"{http.request.scheme}"},
+						"X-Forwarded-Host":   {"{http.request.host}"},
+						"X-Forwarded-Prefix": {cleanSubpath},
+					},
+				},
+			},
+		})
+
 		caddyRoutes = append(caddyRoutes, map[string]any{
 			"@id": fmt.Sprintf("route-spoke-%s", trimmed),
 			"match": []map[string]any{
 				{"path": matchPaths},
 			},
-			"handle": []map[string]any{
-				{
-					"handler":           "rewrite",
-					"strip_path_prefix": cleanSubpath,
-				},
-				{
-					"handler": "reverse_proxy",
-					"upstreams": []map[string]any{
-						{"dial": upstreamDial},
-					},
-					"headers": map[string]any{
-						"request": map[string]any{
-							"set": map[string][]string{
-								"Host":               {"{http.request.host}"},
-								"X-Real-IP":          {"{http.request.remote.host}"},
-								"X-Forwarded-For":    {"{http.request.remote.host}"},
-								"X-Forwarded-Proto":  {"{http.request.scheme}"},
-								"X-Forwarded-Host":   {"{http.request.host}"},
-								"X-Forwarded-Prefix": {cleanSubpath},
-							},
-						},
-					},
-				},
-			},
+			"handle": spokeHandles,
 		})
 	}
 
