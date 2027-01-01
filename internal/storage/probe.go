@@ -1,8 +1,13 @@
 package storage
 
 import (
+	"bufio"
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +29,17 @@ const (
 	PoolTypeNone   = "none"
 )
 
+// MountedVolume describes an active filesystem mount relevant to Sovereign storage.
+type MountedVolume struct {
+	MountPoint     string `json:"mount_point"`
+	Source         string `json:"source"`
+	FSType         string `json:"fs_type"`
+	IsNetwork      bool   `json:"is_network"`
+	TotalBytes     uint64 `json:"total_bytes,omitempty"`
+	AvailableBytes uint64 `json:"available_bytes,omitempty"`
+	UsedBytes      uint64 `json:"used_bytes,omitempty"`
+}
+
 // StorageStatusResponse represents the complete storage telemetry and status payload.
 type StorageStatusResponse struct {
 	Status         string            `json:"status"` // "ok", "degraded", "not_configured"
@@ -34,6 +50,7 @@ type StorageStatusResponse struct {
 	UsedBytes      uint64            `json:"used_bytes"`
 	LocalPool      *StorageLocalPool `json:"local_pool,omitempty"`
 	NAS            *StorageNASStatus `json:"nas,omitempty"`
+	Mounts         []MountedVolume   `json:"mounts,omitempty"`
 }
 
 // StorageProbe monitors the health of storage pools and mounted network shares.
@@ -261,6 +278,7 @@ func (p *StorageProbe) ProbeOnce(ctx context.Context) StorageStatusResponse {
 	if err != nil {
 		p.logger.Debug("unable to retrieve disk usage", "dir", p.dataDir, "error", err)
 	}
+	mounts := discoverMountedVolumes(p.dataDir, nasDegraded, p.diskOps)
 
 	p.mu.Lock()
 	p.currentStatus = StorageStatusResponse{
@@ -272,11 +290,78 @@ func (p *StorageProbe) ProbeOnce(ctx context.Context) StorageStatusResponse {
 		UsedBytes:      used,
 		LocalPool:      localPool,
 		NAS:            nasStatus,
+		Mounts:         mounts,
 	}
 	res := p.currentStatus
 	p.mu.Unlock()
 
 	return res
+}
+
+func isNetworkFSType(fsType string) bool {
+	switch strings.ToLower(strings.TrimSpace(fsType)) {
+	case "cifs", "smb", "smb3", "nfs", "nfs4", "sshfs", "fuse.sshfs":
+		return true
+	default:
+		return false
+	}
+}
+
+func unescapeMountField(s string) string {
+	r := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	return r.Replace(s)
+}
+
+func discoverMountedVolumes(dataDir string, nasDegraded bool, diskOps DiskOps) []MountedVolume {
+	f, err := os.Open("/proc/mounts")
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+
+	cleanData := filepath.Clean(dataDir)
+	prefix := cleanData + string(filepath.Separator)
+	byMount := make(map[string]MountedVolume)
+
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) < 3 {
+			continue
+		}
+		src := unescapeMountField(fields[0])
+		mp := filepath.Clean(unescapeMountField(fields[1]))
+		fsType := fields[2]
+		if mp != cleanData && !strings.HasPrefix(mp, prefix) && mp != "/" {
+			continue
+		}
+		byMount[mp] = MountedVolume{
+			MountPoint: mp,
+			Source:     src,
+			FSType:     fsType,
+			IsNetwork:  isNetworkFSType(fsType),
+		}
+	}
+
+	keys := make([]string, 0, len(byMount))
+	for k := range byMount {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make([]MountedVolume, 0, len(keys))
+	for _, k := range keys {
+		mv := byMount[k]
+		if diskOps != nil && !(mv.IsNetwork && nasDegraded) {
+			if t, a, u, uErr := diskOps.GetDiskUsage(mv.MountPoint); uErr == nil {
+				mv.TotalBytes = t
+				mv.AvailableBytes = a
+				mv.UsedBytes = u
+			}
+		}
+		out = append(out, mv)
+	}
+	return out
 }
 
 // GetStatus returns the current storage telemetry snapshot.

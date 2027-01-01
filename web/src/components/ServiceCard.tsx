@@ -197,7 +197,9 @@ export function ServiceCard({
     : isAmber
     ? t.attentionRequired
     : isStoppedOrInactive
-    ? `${t.stoppedError} (${t.inactive})`
+    ? imageDownloaded === false
+      ? t.notInstalled
+      : t.inactive
     : t.stoppedError;
 
   // Reassurance microcopy filtering: strictly eliminate raw exit codes or terminal traces

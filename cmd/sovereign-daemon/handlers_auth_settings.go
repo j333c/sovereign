@@ -260,22 +260,31 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if updateChannel == "" {
 		updateChannel = supervisor.ChannelStable
 	}
+	gpuJellyfin, _ := dbHandle.GetSetting(ctx, "gpu_jellyfin_device")
+	gpuLlama, _ := dbHandle.GetSetting(ctx, "gpu_llama_device")
+	gpuTranscode, _ := dbHandle.GetSetting(ctx, "gpu_transcode_device")
 
 	s.writeJSON(w, http.StatusOK, map[string]any{
-		"language":       lang,
-		"admin_email":    email,
-		"hostname":       hostname,
-		"features":       features,
-		"update_channel": updateChannel,
+		"language":             lang,
+		"admin_email":          email,
+		"hostname":             hostname,
+		"features":             features,
+		"update_channel":       updateChannel,
+		"gpu_jellyfin_device":  gpuJellyfin,
+		"gpu_llama_device":     gpuLlama,
+		"gpu_transcode_device": gpuTranscode,
 	})
 }
 
 var allowedUserSettings = map[string]bool{
-	"language":       true,
-	"admin_email":    true,
-	"hostname":       true,
-	"features":       true,
-	"update_channel": true,
+	"language":             true,
+	"admin_email":          true,
+	"hostname":             true,
+	"features":             true,
+	"update_channel":       true,
+	"gpu_jellyfin_device":  true,
+	"gpu_llama_device":     true,
+	"gpu_transcode_device": true,
 }
 
 func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +343,20 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 
 		toPersist["update_channel"] = newChannel
+	}
+
+	for _, gpuKey := range []string{"gpu_jellyfin_device", "gpu_llama_device", "gpu_transcode_device"} {
+		if rawVal, ok := toPersist[gpuKey]; ok {
+			if !supervisor.ValidateGPUDeviceOverride(rawVal) {
+				s.writeProblem(w, http.StatusBadRequest, "Invalid GPU Device", "GPU device assignment must be empty, 'auto', or a valid /dev/dri/renderD* or /dev/nvidia* path.", r.URL.Path)
+				return
+			}
+			v := strings.TrimSpace(rawVal)
+			if strings.EqualFold(v, "auto") {
+				v = ""
+			}
+			toPersist[gpuKey] = v
+		}
 	}
 
 	ctx := r.Context()

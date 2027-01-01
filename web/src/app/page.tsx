@@ -171,6 +171,9 @@ function HomeScreenContent({
   const [serviceStates, setServiceStates] = useState<
     Record<string, ServiceStateOverride>
   >(initialServices);
+  const [servicesLoaded, setServicesLoaded] = useState<boolean>(
+    Object.keys(initialServices).length > 0
+  );
   const [aiStatus, setAIStatus] = useState<AIStatusResponse | null>(initialAIStatus);
   const [opticalStatus, setOpticalStatus] = useState<OpticalStatusResponse | null>(null);
   const [isEjectingOptical, setIsEjectingOptical] = useState(false);
@@ -312,15 +315,24 @@ function HomeScreenContent({
           const prevDownloaded = downloadedByCard[cardId] ?? true;
           downloadedByCard[cardId] = prevDownloaded && Boolean(s.image_downloaded);
           if (!existing || (rank[status] || 0) > (rank[existing] || 0)) {
-            updates[cardId] = { status, imageDownloaded: downloadedByCard[cardId] };
+            updates[cardId] = {
+              status,
+              imageDownloaded: downloadedByCard[cardId],
+              reassuranceMessage: s.reassurance_message || updates[cardId]?.reassuranceMessage,
+            };
           } else {
-            updates[cardId] = { ...updates[cardId], imageDownloaded: downloadedByCard[cardId] };
+            updates[cardId] = {
+              ...updates[cardId],
+              imageDownloaded: downloadedByCard[cardId],
+              reassuranceMessage: s.reassurance_message || updates[cardId]?.reassuranceMessage,
+            };
           }
         }
         setServiceStates((prev) => ({ ...prev, ...updates }));
+        setServicesLoaded(true);
       })
       .catch(() => {
-        // Fallback to telemetry/default state
+        if (isMounted) setServicesLoaded(true);
       });
 
     // Attempt to load AI status for CPU-optimized mode and warming up states
@@ -623,14 +635,31 @@ function HomeScreenContent({
     telemetry?.nas_status === "degraded" ||
     telemetry?.nas_status === "disconnected";
 
+  const fallbackBootStatus: StatusLevel = servicesLoaded
+    ? nasIsDegraded
+      ? "degraded"
+      : "healthy"
+    : "starting";
+
+  const dmsStatus = (serviceStates.dms?.status ?? (servicesLoaded ? "healthy" : "starting")) as StatusLevel;
+  const dmsDescriptor =
+    dmsStatus === "degraded"
+      ? t.dmsDescDisconnected
+      : dmsStatus === "stopped" || dmsStatus === "inactive"
+      ? serviceStates.dms?.imageDownloaded === false
+        ? t.notInstalled
+        : t.dmsDescInactive
+      : dmsStatus === "starting"
+      ? t.checkingStatus
+      : t.dmsDesc;
+
   const services = [
     {
       id: "video",
       name: t.videoTitle,
       techSubtitle: t.videoSubtitle,
       icon: "🎬",
-      status: (serviceStates.video?.status ??
-        (nasIsDegraded ? "degraded" : "healthy")) as StatusLevel,
+      status: (serviceStates.video?.status ?? fallbackBootStatus) as StatusLevel,
       metric: t.videoMetric,
       secondaryDescriptor: t.videoDesc,
       actionUrl: "/media/web/",
@@ -645,8 +674,7 @@ function HomeScreenContent({
       name: t.audioTitle,
       techSubtitle: t.audioSubtitle,
       icon: "🎵",
-      status: (serviceStates.audio?.status ??
-        (nasIsDegraded ? "degraded" : "healthy")) as StatusLevel,
+      status: (serviceStates.audio?.status ?? fallbackBootStatus) as StatusLevel,
       metric: t.audioMetric,
       secondaryDescriptor: t.audioDesc,
       actionUrl: "/music/",
@@ -661,12 +689,9 @@ function HomeScreenContent({
       name: t.dmsTitle,
       techSubtitle: t.dmsSubtitle,
       icon: "📑",
-      status: (serviceStates.dms?.status ?? "healthy") as StatusLevel,
+      status: dmsStatus,
       metric: t.dmsMetric,
-      secondaryDescriptor:
-        serviceStates.dms?.status === "degraded"
-          ? t.dmsDescDisconnected
-          : t.dmsDesc,
+      secondaryDescriptor: dmsDescriptor,
       actionUrl: "/docs/",
       actionLabel: t.dmsAction,
       isRestarting: Boolean(serviceStates.dms?.isRestarting),
@@ -683,7 +708,7 @@ function HomeScreenContent({
       name: t.aiTitle,
       techSubtitle: t.aiSubtitle,
       icon: "⚡",
-      status: (serviceStates.ai?.status ?? (aiStatus?.state === "warming_up" ? "starting" : "healthy")) as StatusLevel,
+      status: (serviceStates.ai?.status ?? (aiStatus?.state === "warming_up" || !servicesLoaded ? "starting" : "healthy")) as StatusLevel,
       metric: t.aiMetric,
       secondaryDescriptor: aiStatus?.cpu_optimized
         ? t.aiCpuOptimized

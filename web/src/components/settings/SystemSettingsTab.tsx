@@ -4,6 +4,8 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { DashboardTranslations } from "@/lib/i18n";
 import { DestructiveActionType } from "@/components/DestructiveModal";
+import type { SystemHardwareReport } from "@/lib/api";
+import { formatBytes } from "@/lib/format";
 
 export interface SystemSettingsTabProps {
   t: DashboardTranslations;
@@ -13,6 +15,7 @@ export interface SystemSettingsTabProps {
   fallbackUrl?: string;
   updateWindow?: string;
   rollbackProtectionActive?: boolean;
+  hardware?: SystemHardwareReport | null;
   onChannelChange?: (channel: string, confirmation?: string) => Promise<void> | void;
   onOpenDestructiveModal: (state: {
     isOpen: boolean;
@@ -30,6 +33,7 @@ export function SystemSettingsTab({
   fallbackUrl,
   updateWindow,
   rollbackProtectionActive,
+  hardware,
   onChannelChange,
   onOpenDestructiveModal,
 }: SystemSettingsTabProps) {
@@ -97,6 +101,14 @@ export function SystemSettingsTab({
       )}
 
       <div className="mt-6 divide-y divide-[#F1F5F9] text-xs">
+        {/* Installed Version */}
+        <div className="py-3 flex justify-between items-center">
+          <span className="text-[#64748B]">{t.installedVersionLabel}</span>
+          <span className="font-mono font-semibold text-[#0F172A]" data-testid="system-version">
+            {currentVersion || hardware?.version || "—"}
+          </span>
+        </div>
+
         {/* Update Channel Selector */}
         <div className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -206,6 +218,59 @@ export function SystemSettingsTab({
           </a>
         </div>
       </div>
+
+      {/* System & Hardware Overview */}
+      {hardware && (
+        <div className="mt-6 pt-5 border-t border-[#F1F5F9]" data-testid="system-hardware-overview">
+          <h2 className="text-sm font-semibold text-[#0F172A]">{t.systemOverviewTitle}</h2>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.osArchLabel}</span>
+              <span className="mt-1 block font-mono font-semibold text-[#0F172A]">
+                {hardware.os} / {hardware.arch}
+              </span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.cpuCoresLabel}</span>
+              <span className="mt-1 block font-semibold text-[#0F172A]">
+                {hardware.cpu_cores}
+              </span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.memoryTotalLabel}</span>
+              <span className="mt-1 block font-semibold text-[#0F172A]">
+                {hardware.mem_total_bytes > 0 ? formatBytes(hardware.mem_total_bytes) : "—"}
+              </span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.gpuModeLabel}</span>
+              <span className="mt-1 block font-semibold text-[#0F172A]">
+                {hardware.gpu_mode === "hybrid"
+                  ? t.gpuModeHybrid
+                  : hardware.gpu_mode === "single"
+                  ? t.gpuModeSingle
+                  : t.gpuModeCpu}
+              </span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.detectedGpusLabel}</span>
+              <span className="mt-1 block font-mono font-semibold text-[#0F172A]">
+                {hardware.gpus.length > 0
+                  ? hardware.gpus.map((g) => `${g.vendor_name} ${g.name}`).join(", ")
+                  : "—"}
+              </span>
+            </div>
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+              <span className="block text-[#64748B]">{t.opticalDriveLabel}</span>
+              <span className="mt-1 block font-semibold text-[#0F172A]">
+                {hardware.optical_devices && hardware.optical_devices.length > 0
+                  ? `${t.opticalDriveDetected} (${hardware.optical_devices.join(", ")})`
+                  : t.opticalDriveNone}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Destructive Controls */}
       <div className="mt-8 pt-6 border-t border-[#F1F5F9]">

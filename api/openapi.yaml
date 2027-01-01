@@ -31,6 +31,19 @@ paths:
               schema:
                 $ref: '#/components/schemas/ProblemDetails'
 
+  /api/v1/system/hardware:
+    get:
+      summary: System hardware and GPU topology report
+      description: Returns daemon version, OS/arch, CPU cores, RAM, optical devices, discovered GPUs, and workload GPU assignments.
+      operationId: getSystemHardware
+      responses:
+        '200':
+          description: System hardware and GPU topology snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemHardwareReport'
+
   /api/v1/system/boot-status:
     get:
       summary: Boot status and diagnostic integrity
@@ -3908,6 +3921,144 @@ components:
           $ref: '#/components/schemas/StorageLocalPool'
         nas:
           $ref: '#/components/schemas/StorageNASStatus'
+        mounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MountedVolume'
+
+    MountedVolume:
+      type: object
+      required:
+        - mount_point
+        - source
+        - fs_type
+        - is_network
+      properties:
+        mount_point:
+          type: string
+          example: /data/media
+        source:
+          type: string
+          example: //storage.crins/Daten
+        fs_type:
+          type: string
+          example: cifs
+        is_network:
+          type: boolean
+          example: true
+        total_bytes:
+          type: integer
+          format: int64
+        available_bytes:
+          type: integer
+          format: int64
+        used_bytes:
+          type: integer
+          format: int64
+
+    GPUDeviceInfo:
+      type: object
+      required:
+        - name
+        - path
+        - vendor_name
+        - pci_depth
+        - boot_vga
+        - role
+        - accel_type
+      properties:
+        name:
+          type: string
+          example: renderD128
+        path:
+          type: string
+          example: /dev/dri/renderD128
+        vendor:
+          type: string
+          example: '0x1002'
+        vendor_name:
+          type: string
+          example: AMD
+        pci_address:
+          type: string
+          example: 0000:0c:00.0
+        pci_depth:
+          type: integer
+          example: 2
+        boot_vga:
+          type: boolean
+          example: true
+        vram_bytes:
+          type: integer
+          format: int64
+        role:
+          type: string
+          enum: [igpu, dgpu, primary]
+        accel_type:
+          type: string
+          enum: [vaapi, qsv, nvenc]
+        assigned_to:
+          type: array
+          items:
+            type: string
+
+    GPUAssignments:
+      type: object
+      properties:
+        jellyfin:
+          type: string
+          example: /dev/dri/renderD128
+        llama:
+          type: string
+          example: /dev/dri/renderD129
+        transcode:
+          type: string
+          example: /dev/dri/renderD129
+
+    SystemHardwareReport:
+      type: object
+      required:
+        - version
+        - os
+        - arch
+        - cpu_cores
+        - mem_total_bytes
+        - is_hybrid
+        - gpu_mode
+        - gpus
+        - assignments
+      properties:
+        version:
+          type: string
+          example: 1.0.0-rc.22
+        os:
+          type: string
+          example: linux
+        arch:
+          type: string
+          example: amd64
+        cpu_cores:
+          type: integer
+          example: 16
+        mem_total_bytes:
+          type: integer
+          format: int64
+        is_hybrid:
+          type: boolean
+          example: true
+        gpu_mode:
+          type: string
+          enum: [hybrid, single, cpu]
+        gpus:
+          type: array
+          items:
+            $ref: '#/components/schemas/GPUDeviceInfo'
+        assignments:
+          $ref: '#/components/schemas/GPUAssignments'
+        optical_devices:
+          type: array
+          items:
+            type: string
 
     SetupStatusResponse:
       type: object
@@ -4044,6 +4195,15 @@ components:
           type: string
           enum: [stable, security-only, preview]
           example: stable
+        gpu_jellyfin_device:
+          type: string
+          example: /dev/dri/renderD128
+        gpu_llama_device:
+          type: string
+          example: /dev/dri/renderD129
+        gpu_transcode_device:
+          type: string
+          example: /dev/dri/renderD129
 
     SettingsUpdateRequest:
       type: object
@@ -4065,6 +4225,15 @@ components:
           type: string
           enum: [stable, security-only, preview]
           example: stable
+        gpu_jellyfin_device:
+          type: string
+          example: /dev/dri/renderD128
+        gpu_llama_device:
+          type: string
+          example: /dev/dri/renderD129
+        gpu_transcode_device:
+          type: string
+          example: /dev/dri/renderD129
         confirmation:
           type: string
           description: Localized confirmation token required when switching update_channel to preview (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU).

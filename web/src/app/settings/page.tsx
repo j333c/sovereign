@@ -27,6 +27,7 @@ import {
   DiskInfo,
   StorageStatusResponse,
   ServiceStatus,
+  SystemHardwareReport,
 } from "@/lib/api";
 
 export { formatBytes, formatSpeed, formatDuration };
@@ -382,22 +383,40 @@ export default function SettingsPage({
   const [rollbackProtectionActive, setRollbackProtectionActive] = useState<boolean | undefined>(
     initialRollbackProtectionActive
   );
+  const [systemHardware, setSystemHardware] = useState<SystemHardwareReport | null>(null);
+  const [gpuJellyfinDevice, setGpuJellyfinDevice] = useState<string>("");
+  const [gpuLlamaDevice, setGpuLlamaDevice] = useState<string>("");
+  const [gpuTranscodeDevice, setGpuTranscodeDevice] = useState<string>("");
   const [channelToast, setChannelToast] = useState<string | null>(null);
   const channelToastTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const loadSystemMetaState = useCallback(async () => {
-    const [settingsRes, healthRes, ingressRes, bootRes, revisionsRes] = await Promise.all([
+    const [settingsRes, healthRes, ingressRes, bootRes, revisionsRes, hardwareRes] = await Promise.all([
       client.getSettings().catch(() => null),
       client.getHealth().catch(() => null),
       client.getIngressStatus().catch(() => null),
       client.getBootStatus().catch(() => null),
       client.getRevisions().catch(() => null),
+      typeof client.getSystemHardware === "function"
+        ? client.getSystemHardware().catch(() => null)
+        : Promise.resolve(null),
     ]);
     if (settingsRes?.update_channel) {
       setUpdateChannel(settingsRes.update_channel);
     }
+    if (settingsRes) {
+      setGpuJellyfinDevice(settingsRes.gpu_jellyfin_device || "");
+      setGpuLlamaDevice(settingsRes.gpu_llama_device || "");
+      setGpuTranscodeDevice(settingsRes.gpu_transcode_device || "");
+    }
     if (healthRes?.version) {
       setCurrentVersion(healthRes.version);
+    }
+    if (hardwareRes) {
+      setSystemHardware(hardwareRes);
+      if (!healthRes?.version && hardwareRes.version) {
+        setCurrentVersion(hardwareRes.version);
+      }
     }
     const resolvedHostname = settingsRes?.hostname || ingressRes?.hostname;
     if (resolvedHostname) {
@@ -429,6 +448,21 @@ export default function SettingsPage({
   const handleChannelChange = async (newChannel: string) => {
     await client.updateSettings({ update_channel: newChannel });
     setUpdateChannel(newChannel);
+  };
+
+  const handleSaveGPUAssignments = async (assignments: {
+    gpu_jellyfin_device: string;
+    gpu_llama_device: string;
+    gpu_transcode_device: string;
+  }) => {
+    await client.updateSettings(assignments);
+    setGpuJellyfinDevice(assignments.gpu_jellyfin_device);
+    setGpuLlamaDevice(assignments.gpu_llama_device);
+    setGpuTranscodeDevice(assignments.gpu_transcode_device);
+    if (typeof client.getSystemHardware === "function") {
+      const updated = await client.getSystemHardware().catch(() => null);
+      if (updated) setSystemHardware(updated);
+    }
   };
 
   // Destructive Actions State
@@ -1170,7 +1204,16 @@ export default function SettingsPage({
           )}
 
           {/* TAB: Smart Hardware Sharing */}
-          {activeTab === "gpu" && <HardwareSharingTab t={t} />}
+          {activeTab === "gpu" && (
+            <HardwareSharingTab
+              t={t}
+              hardware={systemHardware}
+              gpuJellyfinDevice={gpuJellyfinDevice}
+              gpuLlamaDevice={gpuLlamaDevice}
+              gpuTranscodeDevice={gpuTranscodeDevice}
+              onSaveGPUAssignments={handleSaveGPUAssignments}
+            />
+          )}
 
           {/* TAB: System & Hardware */}
           {activeTab === "system" && (
@@ -1182,6 +1225,7 @@ export default function SettingsPage({
               fallbackUrl={fallbackUrl}
               updateWindow={updateWindow}
               rollbackProtectionActive={rollbackProtectionActive}
+              hardware={systemHardware}
               onChannelChange={handleChannelChange}
               onOpenDestructiveModal={openDestructiveModal}
             />

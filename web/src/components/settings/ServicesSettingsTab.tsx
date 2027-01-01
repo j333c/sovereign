@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import { DashboardTranslations } from "@/lib/i18n";
 import { DestructiveActionType } from "@/components/DestructiveModal";
 import type { ServiceStatus } from "@/lib/api";
@@ -51,14 +52,16 @@ export function resolveServiceRowStatus(
 function resolveServiceRowMeta(
   rowId: string,
   services?: ServiceStatus[]
-): { imageDownloaded: boolean; autoStart: boolean } {
+): { imageDownloaded: boolean; autoStart: boolean; reassuranceMessage?: string } {
   const members = (services || []).filter((svc) => SERVICE_ID_MAP[svc.id] === rowId);
   if (members.length === 0) {
     return { imageDownloaded: false, autoStart: false };
   }
+  const msg = members.find((svc) => Boolean(svc.reassurance_message))?.reassurance_message;
   return {
     imageDownloaded: members.every((svc) => Boolean(svc.image_downloaded)),
     autoStart: members.some((svc) => Boolean(svc.auto_start)),
+    reassuranceMessage: msg,
   };
 }
 
@@ -174,10 +177,14 @@ export function ServicesSettingsTab({
       <div className="mt-6 divide-y divide-[#F1F5F9]">
         {rows.map((row) => {
           const status = resolveServiceRowStatus(row.id, services);
-          const { imageDownloaded, autoStart } = resolveServiceRowMeta(row.id, services);
+          const { imageDownloaded, autoStart, reassuranceMessage } = resolveServiceRowMeta(row.id, services);
           const isBusy = busyServiceId === row.id || status === "starting";
           const isRunning = status === "healthy" || status === "degraded";
           const isStoppedOrMissing = !status || status === "stopped" || status === "error";
+          const isLlamaMissingModel =
+            row.id === "ai" &&
+            !imageDownloaded &&
+            (Boolean(reassuranceMessage?.toLowerCase().includes("model")) || status === "degraded");
 
           return (
             <div key={row.id} className="py-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -200,6 +207,22 @@ export function ServicesSettingsTab({
                   )}
                 </div>
                 <p className="text-xs text-[#64748B] mt-0.5">{row.desc}</p>
+                {(reassuranceMessage || isLlamaMissingModel) && (
+                  <div
+                    className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 flex flex-wrap items-center gap-2"
+                    data-testid={`service-hint-${row.id}`}
+                  >
+                    <span>{isLlamaMissingModel ? t.llamaNeedsModelHint : reassuranceMessage}</span>
+                    {row.id === "ai" && (
+                      <Link
+                        href="/settings?tab=ai"
+                        className="font-semibold text-blue-700 underline hover:text-blue-900"
+                      >
+                        {t.openAISettings} →
+                      </Link>
+                    )}
+                  </div>
+                )}
                 {isBusy && (
                   <div className="mt-1.5 max-w-sm" role="status">
                     <p className="text-xs text-blue-700">

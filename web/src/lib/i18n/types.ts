@@ -455,6 +455,44 @@ export interface DashboardTranslations {
   opticalByoActive: string;
   opticalByoMissing: string;
   opticalDiscInserted: string;
+  llamaNeedsModelHint: string;
+  openAISettings: string;
+  dmsDescInactive: string;
+  checkingStatus: string;
+  mountedVolumesTitle: string;
+  mountPointCol: string;
+  mountSourceCol: string;
+  mountTypeCol: string;
+  mountCapacityCol: string;
+  mountNetworkBadge: string;
+  mountLocalBadge: string;
+  noMountedVolumes: string;
+  installedVersionLabel: string;
+  systemOverviewTitle: string;
+  osArchLabel: string;
+  cpuCoresLabel: string;
+  memoryTotalLabel: string;
+  detectedGpusLabel: string;
+  gpuModeLabel: string;
+  gpuModeHybrid: string;
+  gpuModeSingle: string;
+  gpuModeCpu: string;
+  gpuRoleIGPU: string;
+  gpuRoleDGPU: string;
+  gpuRolePrimary: string;
+  gpuAssignmentsTitle: string;
+  gpuAssignJellyfin: string;
+  gpuAssignLlama: string;
+  gpuAssignTranscode: string;
+  gpuAutoDetect: string;
+  gpuSavedSuccess: string;
+  gpuSaveFailed: string;
+  gpuRestartHint: string;
+  saveChanges: string;
+  saving: string;
+  opticalDriveLabel: string;
+  opticalDriveDetected: string;
+  opticalDriveNone: string;
 }
 
 

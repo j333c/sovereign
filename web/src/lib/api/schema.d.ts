@@ -24,6 +24,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/hardware": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * System hardware and GPU topology report
+         * @description Returns daemon version, OS/arch, CPU cores, RAM, optical devices, discovered GPUs, and workload GPU assignments.
+         */
+        get: operations["getSystemHardware"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/boot-status": {
         parameters: {
             query?: never;
@@ -1890,6 +1910,73 @@ export interface components {
             used_bytes: number;
             local_pool?: components["schemas"]["StorageLocalPool"];
             nas?: components["schemas"]["StorageNASStatus"];
+            mounts?: components["schemas"]["MountedVolume"][];
+        };
+        MountedVolume: {
+            /** @example /data/media */
+            mount_point: string;
+            /** @example //storage.crins/Daten */
+            source: string;
+            /** @example cifs */
+            fs_type: string;
+            /** @example true */
+            is_network: boolean;
+            /** Format: int64 */
+            total_bytes?: number;
+            /** Format: int64 */
+            available_bytes?: number;
+            /** Format: int64 */
+            used_bytes?: number;
+        };
+        GPUDeviceInfo: {
+            /** @example renderD128 */
+            name: string;
+            /** @example /dev/dri/renderD128 */
+            path: string;
+            /** @example 0x1002 */
+            vendor?: string;
+            /** @example AMD */
+            vendor_name: string;
+            /** @example 0000:0c:00.0 */
+            pci_address?: string;
+            /** @example 2 */
+            pci_depth: number;
+            /** @example true */
+            boot_vga: boolean;
+            /** Format: int64 */
+            vram_bytes?: number;
+            /** @enum {string} */
+            role: "igpu" | "dgpu" | "primary";
+            /** @enum {string} */
+            accel_type: "vaapi" | "qsv" | "nvenc";
+            assigned_to?: string[];
+        };
+        GPUAssignments: {
+            /** @example /dev/dri/renderD128 */
+            jellyfin?: string;
+            /** @example /dev/dri/renderD129 */
+            llama?: string;
+            /** @example /dev/dri/renderD129 */
+            transcode?: string;
+        };
+        SystemHardwareReport: {
+            /** @example 1.0.0-rc.22 */
+            version: string;
+            /** @example linux */
+            os: string;
+            /** @example amd64 */
+            arch: string;
+            /** @example 16 */
+            cpu_cores: number;
+            /** Format: int64 */
+            mem_total_bytes: number;
+            /** @example true */
+            is_hybrid: boolean;
+            /** @enum {string} */
+            gpu_mode: "hybrid" | "single" | "cpu";
+            gpus: components["schemas"]["GPUDeviceInfo"][];
+            assignments: components["schemas"]["GPUAssignments"];
+            optical_devices?: string[];
         };
         SetupStatusResponse: {
             /** @example false */
@@ -1975,6 +2062,12 @@ export interface components {
              * @enum {string}
              */
             update_channel?: "stable" | "security-only" | "preview";
+            /** @example /dev/dri/renderD128 */
+            gpu_jellyfin_device?: string;
+            /** @example /dev/dri/renderD129 */
+            gpu_llama_device?: string;
+            /** @example /dev/dri/renderD129 */
+            gpu_transcode_device?: string;
         };
         SettingsUpdateRequest: {
             /** @example en */
@@ -1990,6 +2083,12 @@ export interface components {
              * @enum {string}
              */
             update_channel?: "stable" | "security-only" | "preview";
+            /** @example /dev/dri/renderD128 */
+            gpu_jellyfin_device?: string;
+            /** @example /dev/dri/renderD129 */
+            gpu_llama_device?: string;
+            /** @example /dev/dri/renderD129 */
+            gpu_transcode_device?: string;
             /**
              * @description Localized confirmation token required when switching update_channel to preview (PREVIEW, VORSCHAU, PRELIMINAR, VISTA PREVIA, APERÇU, APERCU).
              * @example PREVIEW
@@ -3219,6 +3318,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    getSystemHardware: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description System hardware and GPU topology snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemHardwareReport"];
                 };
             };
         };

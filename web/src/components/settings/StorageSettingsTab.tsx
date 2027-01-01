@@ -109,6 +109,56 @@ export function StorageSettingsTab({
         </div>
       </section>
 
+      {/* Mounted Volumes Table */}
+      <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-xs" data-testid="mounted-volumes-card">
+        <h2 className="text-base font-semibold text-[#0F172A]">{t.mountedVolumesTitle}</h2>
+        <div className="overflow-x-auto mt-4">
+          <table className="w-full text-left text-xs" data-testid="mounted-volumes-table">
+            <thead>
+              <tr className="border-b border-[#E5E7EB] text-[#64748B] font-semibold">
+                <th className="pb-2.5 pr-4">{t.mountPointCol}</th>
+                <th className="pb-2.5 px-4">{t.mountSourceCol}</th>
+                <th className="pb-2.5 px-4">{t.mountTypeCol}</th>
+                <th className="pb-2.5 pl-4">{t.mountCapacityCol}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {!storageStatus?.mounts || storageStatus.mounts.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center text-[#94A3B8]">
+                    {t.noMountedVolumes}
+                  </td>
+                </tr>
+              ) : (
+                storageStatus.mounts.map((m) => (
+                  <tr key={`${m.mount_point}-${m.source}`} className="hover:bg-[#F8FAFC]">
+                    <td className="py-3 pr-4 font-mono font-medium text-[#0F172A]">{m.mount_point}</td>
+                    <td className="py-3 px-4 font-mono text-[#334155] break-all">{m.source}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          m.is_network
+                            ? "bg-blue-50 text-blue-700 border border-blue-200"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        <span>{m.is_network ? t.mountNetworkBadge : t.mountLocalBadge}</span>
+                        <span className="uppercase opacity-75">({m.fs_type})</span>
+                      </span>
+                    </td>
+                    <td className="py-3 pl-4 font-medium text-[#0F172A] tabular-nums">
+                      {m.total_bytes != null && m.total_bytes > 0
+                        ? `${formatBytes(m.used_bytes ?? 0)} / ${formatBytes(m.total_bytes)}`
+                        : "—"}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
       {/* Detected Physical Disks Table */}
       <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-xs" data-testid="detected-disks-card">
         <h2 className="text-base font-semibold text-[#0F172A]">{t.detectedDisksTitle}</h2>

@@ -7,6 +7,7 @@ import (
 // routes registers HTTP REST handlers.
 func (s *Server) routes() {
 	s.router.HandleFunc("GET /api/v1/health", s.handleHealth)
+	s.router.HandleFunc("GET /api/v1/system/hardware", s.handleSystemHardware)
 	s.router.HandleFunc("GET /api/v1/system/boot-status", s.handleBootStatus)
 	s.router.HandleFunc("POST /api/v1/system/update-status/dismiss", s.requireSetupOrAdmin(s.handleDismissUpdateStatus))
 	s.router.HandleFunc("GET /api/v1/system/ingress", s.handleIngressStatus)

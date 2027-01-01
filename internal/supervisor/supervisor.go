@@ -874,10 +874,12 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 			return nil, fmt.Errorf("failed to provision %s: %w", id, err)
 		}
 		if preLlamaRes.InSafeStub {
+			const safeStubMsg = "Safe Stub Mode: No AI model installed yet. Open Settings → AI Backend & Models to download a model."
 			m.mu.Lock()
 			st.Status = StatusRunning
 			st.Health = HealthDegraded
 			st.ImageDownloaded = false
+			st.ReassuranceMessage = safeStubMsg
 			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 			stCopy := *st
 			m.mu.Unlock()
@@ -889,7 +891,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 					ServiceID: id,
 					Status:    StatusRunning,
 					Health:    HealthDegraded,
-					Detail:    "Safe Stub Mode: No AI model provisioned in /data/models",
+					Detail:    safeStubMsg,
 					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 				})
 			}
@@ -1223,10 +1225,12 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 	if id == ServiceLlama && m.llamaProvisioner != nil {
 		llamaRes, err := m.llamaProvisioner.Provision(ctx)
 		if err == nil && llamaRes != nil && llamaRes.InSafeStub {
+			const safeStubMsg = "Safe Stub Mode: No AI model installed yet. Open Settings → AI Backend & Models to download a model."
 			m.debouncer.Reset(id)
 			m.mu.Lock()
 			st.Status = StatusRunning
 			st.Health = HealthDegraded
+			st.ReassuranceMessage = safeStubMsg
 			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 			stCopy := *st
 			m.mu.Unlock()
@@ -1247,6 +1251,7 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 			m.mu.Lock()
 			st.Status = StatusRunning
 			st.Health = HealthHealthy
+			st.ReassuranceMessage = ""
 			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 			stCopy := *st
 			m.mu.Unlock()

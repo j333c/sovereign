@@ -19,6 +19,10 @@ export type StorageNASMountResponse = components["schemas"]["StorageNASMountResp
 export type StorageLocalPool = components["schemas"]["StorageLocalPool"];
 export type StorageNASStatus = components["schemas"]["StorageNASStatus"];
 export type StorageStatusResponse = components["schemas"]["StorageStatusResponse"];
+export type MountedVolume = components["schemas"]["MountedVolume"];
+export type GPUDeviceInfo = components["schemas"]["GPUDeviceInfo"];
+export type GPUAssignments = components["schemas"]["GPUAssignments"];
+export type SystemHardwareReport = components["schemas"]["SystemHardwareReport"];
 export type SetupStatusResponse = components["schemas"]["SetupStatusResponse"];
 export type SetupRequest = components["schemas"]["SetupRequest"];
 export type AuthSessionResponse = components["schemas"]["AuthSessionResponse"];
@@ -191,6 +195,13 @@ export class SovereignApiClient {
    */
   async getHealth(): Promise<HealthResponse> {
     return this.request<HealthResponse>("/api/v1/health");
+  }
+
+  /**
+   * System hardware, CPU/RAM, GPU topology, and workload assignments.
+   */
+  async getSystemHardware(): Promise<SystemHardwareReport> {
+    return this.request<SystemHardwareReport>("/api/v1/system/hardware");
   }
 
   /**

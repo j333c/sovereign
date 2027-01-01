@@ -67,6 +67,28 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) handleSystemHardware(w http.ResponseWriter, r *http.Request) {
+	overrides := make(map[string]string)
+	s.mu.RLock()
+	dbHandle := s.db
+	s.mu.RUnlock()
+	if dbHandle != nil {
+		ctx := r.Context()
+		for _, k := range []string{"gpu_jellyfin_device", "gpu_llama_device", "gpu_transcode_device"} {
+			if v, err := dbHandle.GetSetting(ctx, k); err == nil && v != "" {
+				overrides[k] = v
+			}
+		}
+	}
+	report := supervisor.ProbeSystemHardware(supervisor.HardwareProbeOptions{
+		DevRoot:   "/dev",
+		SysfsRoot: "/sys",
+		ProcRoot:  "/proc",
+	}, overrides)
+	report.Version = AppVersion
+	s.writeJSON(w, http.StatusOK, report)
+}
+
 func (s *Server) handleBootStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	bootMgr := s.bootMgr

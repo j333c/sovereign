@@ -489,8 +489,9 @@ describe("ServiceCard & StatusBadge Components", () => {
     assert.ok(htmlError.includes("Stopped / Error"));
 
     const htmlStopped = renderToStaticMarkup(<StatusBadge status="stopped" />);
-    assert.ok(htmlStopped.includes("▲"));
-    assert.ok(htmlStopped.includes("Stopped / Error"));
+    assert.ok(htmlStopped.includes("■"));
+    assert.ok(htmlStopped.includes("bg-slate-100 text-slate-700"));
+    assert.ok(htmlStopped.includes("Inactive"));
   });
 
   it("renders primary action button as disabled with loading indicator when starting or restarting", () => {
@@ -713,7 +714,7 @@ describe("ServiceCard & StatusBadge Components", () => {
     );
   });
 
-  it("renders primary action button with inactive suffix and Red ▲ status when stopped or inactive", () => {
+  it("renders primary action button with inactive suffix and neutral ■ status when stopped or inactive", () => {
     const htmlStopped = renderToStaticMarkup(
       <ServiceCard
         id="video"
@@ -731,8 +732,8 @@ describe("ServiceCard & StatusBadge Components", () => {
       />
     );
     assert.ok(htmlStopped.includes("Open Streaming UI (Inactive)"));
-    assert.ok(htmlStopped.includes("Stopped / Error (Inactive)"));
-    assert.ok(htmlStopped.includes("▲"));
+    assert.ok(htmlStopped.includes("Inactive"));
+    assert.ok(htmlStopped.includes("■"));
 
     const htmlInactive = renderToStaticMarkup(
       <ServiceCard
@@ -751,8 +752,8 @@ describe("ServiceCard & StatusBadge Components", () => {
       />
     );
     assert.ok(htmlInactive.includes("Open Streaming UI (Inactive)"));
-    assert.ok(htmlInactive.includes("Stopped / Error (Inactive)"));
-    assert.ok(htmlInactive.includes("▲"));
+    assert.ok(htmlInactive.includes("Inactive"));
+    assert.ok(htmlInactive.includes("■"));
   });
 
   it("triggers onRequireAdmin with action and service ID when clicking overflow restart or rollback unauthenticated", () => {
@@ -1413,8 +1414,8 @@ describe("Central Admin Dashboard Integration & i18n", () => {
       />
     );
     assert.ok(
-      htmlStopped.includes("▲") && htmlStopped.includes(translations.en.stoppedError),
-      "expected stopped service to maintain stopped red/gray status badge"
+      htmlStopped.includes("■") && htmlStopped.includes(translations.en.inactive),
+      "expected stopped service to maintain neutral Inactive status badge"
     );
     assert.ok(
       !htmlStopped.includes(translations.en.attentionRequired),
