@@ -60,3 +60,30 @@ func TestContainerOpticalDriver_DVDRipInvokesDVDBackupAndFFmpeg(t *testing.T) {
 		t.Fatalf("output filename must be sanitized: %q", capturedArgs[4])
 	}
 }
+
+func TestContainerOpticalDriver_EmptyTrayDoesNotClaimAudioCD(t *testing.T) {
+	driver := NewContainerOpticalDriver("/dev/sr0", "/data", func(_ context.Context, cmd []string) (string, string, error) {
+		if len(cmd) >= 2 && cmd[0] == "sh" {
+			// Placeholder sysfs size returned by USB optical drives when empty.
+			return "READY\n2097151\n", "", nil
+		}
+		if len(cmd) > 0 && cmd[0] == "blkid" {
+			return "", "", context.DeadlineExceeded
+		}
+		if len(cmd) > 0 && cmd[0] == "blockdev" {
+			return "", "No medium found", context.DeadlineExceeded
+		}
+		return "", "", nil
+	}, nil, nil)
+
+	st, err := driver.GetDriveStatus(context.Background())
+	if err != nil {
+		t.Fatalf("GetDriveStatus: %v", err)
+	}
+	if !st.DriveReady {
+		t.Fatalf("expected DriveReady=true")
+	}
+	if st.Disc.Inserted || st.Disc.DiscType != DiscTypeNone {
+		t.Fatalf("expected empty tray (no Audio CD false positive), got %+v", st.Disc)
+	}
+}

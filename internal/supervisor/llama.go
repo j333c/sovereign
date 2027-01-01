@@ -207,10 +207,17 @@ func DetectLlamaHardware(opts HardwareProbeOptions) (HardwareDetectResult, bool)
 		}, true
 	}
 
-	// 2. Probe Vulkan / DRI character device nodes
-	renderPath := filepath.Join(opts.DevRoot, "dri", "renderD128")
-	if _, err := os.Stat(renderPath); err == nil {
-		driDevices := []string{fmt.Sprintf("%s:%s", renderPath, renderPath)}
+	// 2. Probe Vulkan / DRI character device nodes via both /dev/dri and /sys/class/drm.
+	// On dual-DRM hosts (e.g. AMD iGPU + Intel Arc dGPU), prefer the secondary discrete node.
+	if nodes := discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot); len(nodes) > 0 {
+		chosen := nodes[0]
+		isHybrid := false
+		if len(nodes) > 1 {
+			chosen = nodes[len(nodes)-1]
+			isHybrid = true
+		}
+		devPath := "/dev/dri/" + chosen.Name
+		driDevices := []string{fmt.Sprintf("%s:%s", devPath, devPath)}
 		cardPath := filepath.Join(opts.DevRoot, "dri", "card0")
 		if _, err := os.Stat(cardPath); err == nil {
 			driDevices = append(driDevices, fmt.Sprintf("%s:%s", cardPath, cardPath))
@@ -219,7 +226,8 @@ func DetectLlamaHardware(opts HardwareProbeOptions) (HardwareDetectResult, bool)
 		return HardwareDetectResult{
 			Type:        HWAccelVAAPI,
 			Devices:     driDevices,
-			VaapiDevice: renderPath,
+			VaapiDevice: devPath,
+			IsHybrid:    isHybrid,
 		}, true
 	}
 

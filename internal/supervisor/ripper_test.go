@@ -91,3 +91,30 @@ func TestDetectOpticalDevicesFromSysfs(t *testing.T) {
 		t.Fatalf("expected matching devices not to trigger recreate")
 	}
 }
+
+func TestDualDRMSysfsDetectionPinsIGPUToJellyfinAndDGPUToLlama(t *testing.T) {
+	devDir := t.TempDir() // Empty /dev simulates container without host /dev mount.
+	sysDir := t.TempDir()
+	for node, vendor := range map[string]string{
+		"renderD128": "0x1002\n", // AMD Vega iGPU
+		"renderD129": "0x8086\n", // Intel Arc A770 dGPU
+	} {
+		dir := filepath.Join(sysDir, "class", "drm", node, "device")
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", dir, err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "vendor"), []byte(vendor), 0644); err != nil {
+			t.Fatalf("write vendor %s: %v", node, err)
+		}
+	}
+
+	opts := HardwareProbeOptions{DevRoot: devDir, SysfsRoot: sysDir, ProcRoot: t.TempDir()}
+	jfHW := DetectHardwareAcceleration(opts)
+	if jfHW.VaapiDevice != "/dev/dri/renderD128" || jfHW.Type != HWAccelVAAPI || !jfHW.IsHybrid {
+		t.Fatalf("expected Jellyfin pinned to AMD iGPU renderD128 (VAAPI, hybrid), got %+v", jfHW)
+	}
+	llamaHW, isGPU := DetectLlamaHardware(opts)
+	if !isGPU || llamaHW.VaapiDevice != "/dev/dri/renderD129" || !llamaHW.IsHybrid {
+		t.Fatalf("expected Llama pinned to Intel Arc dGPU renderD129 (hybrid), got %+v isGPU=%v", llamaHW, isGPU)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // ContainerExecFunc executes a command inside the isolated sovereign-ripper spoke container.
@@ -142,7 +143,9 @@ cat "/sys/class/block/$2/size" 2>/dev/null || echo "0"
 
 	blkidOut, _, blkidErr := d.execFn(ctx, []string{"blkid", "-c", "/dev/null", "-o", "export", d.devicePath})
 	if blkidErr != nil {
-		if sizeBytes > 0 {
+		// USB optical drives can report a placeholder sysfs size even when the tray is empty.
+		// Verify actual media presence before classifying as an Audio CD (CD-DA has no filesystem).
+		if _, _, medErr := d.execFn(ctx, []string{"blockdev", "--getsize64", d.devicePath}); medErr == nil && sizeBytes > 0 {
 			d.mu.Lock()
 			d.trayOpen = false
 			d.mu.Unlock()
@@ -290,7 +293,45 @@ mv "$part" "$final"
 rm -rf "$stage/disc"
 `
 		d.logger.Info("starting DVD backup and MKV remux in sovereign-ripper", "device", d.devicePath, "target", targetMKV)
+		stopPoll := make(chan struct{})
+		pollDone := make(chan struct{})
+		if progressCb != nil && disc.SizeBytes > 0 {
+			go func() {
+				defer close(pollDone)
+				ticker := time.NewTicker(5 * time.Second)
+				defer ticker.Stop()
+				for {
+					select {
+					case <-stopPoll:
+						return
+					case <-ctx.Done():
+						return
+					case <-ticker.C:
+						pCtx, pCancel := context.WithTimeout(ctx, 4*time.Second)
+						out, _, pErr := d.execFn(pCtx, []string{"sh", "-c", `du -sb "$1/disc" 2>/dev/null | cut -f1 || echo 0`, "sh", destDir})
+						pCancel()
+						if pErr != nil {
+							continue
+						}
+						written, nErr := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+						if nErr != nil || written <= 0 {
+							continue
+						}
+						pct := 5.0 + (float64(written)/float64(disc.SizeBytes))*85.0
+						if pct > 92.0 {
+							pct = 92.0
+						}
+						progressCb(pct)
+					}
+				}
+			}()
+		} else {
+			close(pollDone)
+		}
+
 		_, stderr, err := d.execFn(ctx, []string{"sh", "-c", ripScript, "sh", d.devicePath, destDir, partMKV, targetMKV})
+		close(stopPoll)
+		<-pollDone
 		if err != nil {
 			d.logger.Error("container DVD rip failed", "stderr", strings.TrimSpace(stderr), "error", err)
 			return fmt.Errorf("DVD rip failed: %w", err)

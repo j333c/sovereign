@@ -210,8 +210,10 @@ func TestLlamaProvisioner_SuccessCPU(t *testing.T) {
 	createMockGGUFFile(t, modelsDir, "qwen2.5-7b.gguf", 3)
 
 	prov := NewLlamaProvisioner(tmpDir, nil, LlamaProvisionerOptions{
-		NumCPU:  func() int { return 8 }, // 8 cores -> capped at 6 threads
-		DevRoot: filepath.Join(tmpDir, "dev"),
+		NumCPU:    func() int { return 8 }, // 8 cores -> capped at 6 threads
+		DevRoot:   filepath.Join(tmpDir, "dev"),
+		SysfsRoot: filepath.Join(tmpDir, "sys"),
+		ProcRoot:  filepath.Join(tmpDir, "proc"),
 	})
 
 	res, err := prov.Provision(context.Background())

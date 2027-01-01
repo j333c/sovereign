@@ -131,6 +131,8 @@ func IsHybridGPU(opts HardwareProbeOptions) bool {
 	driFound := false
 	if _, err := os.Stat(renderPath); err == nil {
 		driFound = true
+	} else if len(discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot)) > 0 {
+		driFound = true
 	}
 
 	if !nvidiaFound || !driFound {
@@ -225,15 +227,23 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 		}
 	}
 
-	// 2. Probe for specific DRI character device nodes (/dev/dri/renderD128, /dev/dri/card0)
+	// 2. Probe for DRI render nodes via both /dev/dri and /sys/class/drm (sysfs is visible inside containers).
 	driPath := filepath.Join(opts.DevRoot, "dri")
 	renderPath := filepath.Join(driPath, "renderD128")
 	cardPath := filepath.Join(driPath, "card0")
 
 	var driDevices []string
 	vaapiDev := ""
+	effectiveVendor := drmVendor
 
-	if _, err := os.Stat(renderPath); err == nil {
+	if nodes := discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot); len(nodes) > 0 {
+		chosen := nodes[0]
+		driDevices = append(driDevices, fmt.Sprintf("/dev/dri/%s:/dev/dri/%s", chosen.Name, chosen.Name))
+		vaapiDev = "/dev/dri/" + chosen.Name
+		if chosen.Vendor != "" {
+			effectiveVendor = chosen.Vendor
+		}
+	} else if _, err := os.Stat(renderPath); err == nil {
 		driDevices = append(driDevices, "/dev/dri/renderD128:/dev/dri/renderD128")
 		vaapiDev = "/dev/dri/renderD128"
 	}
@@ -247,9 +257,9 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 	// If specific DRI device nodes were found and vendor is not Nvidia
 	if len(driDevices) > 0 {
 		accelType := HWAccelVAAPI
-		if strings.Contains(drmVendor, "8086") {
+		if strings.Contains(effectiveVendor, "8086") {
 			accelType = HWAccelQSV
-		} else if strings.Contains(drmVendor, "1002") {
+		} else if strings.Contains(effectiveVendor, "1002") {
 			accelType = HWAccelVAAPI
 		}
 
@@ -257,6 +267,7 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 			Type:        accelType,
 			Devices:     driDevices,
 			VaapiDevice: vaapiDev,
+			IsHybrid:    len(discoverDRMRenderNodes(opts.DevRoot, opts.SysfsRoot)) > 1,
 		}
 	}
 
@@ -267,6 +278,45 @@ func DetectHardwareAcceleration(opts HardwareProbeOptions) HardwareDetectResult 
 		VaapiDevice:  "",
 		CPUOptimized: true,
 	}
+}
+
+type drmRenderNode struct {
+	Name   string
+	Vendor string
+}
+
+// discoverDRMRenderNodes finds renderD* nodes from /dev/dri and /sys/class/drm (sorted by name)
+// along with their PCI vendor IDs so detection works inside containers without host /dev mounts.
+func discoverDRMRenderNodes(devRoot, sysfsRoot string) []drmRenderNode {
+	seen := make(map[string]bool)
+	if entries, err := os.ReadDir(filepath.Join(devRoot, "dri")); err == nil {
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "renderD") {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	if entries, err := os.ReadDir(filepath.Join(sysfsRoot, "class", "drm")); err == nil {
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "renderD") {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	nodes := make([]drmRenderNode, 0, len(names))
+	for _, name := range names {
+		vendor := ""
+		if raw, err := os.ReadFile(filepath.Join(sysfsRoot, "class", "drm", name, "device", "vendor")); err == nil {
+			vendor = strings.ToLower(strings.TrimSpace(string(raw)))
+		}
+		nodes = append(nodes, drmRenderNode{Name: name, Vendor: vendor})
+	}
+	return nodes
 }
 
 func probeDRMVendor(sysfsRoot string) string {
