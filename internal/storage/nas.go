@@ -52,6 +52,7 @@ type NASConfig struct {
 	Type       string    `json:"type"` // "nfs" or "smb"
 	Host       string    `json:"host"`
 	Share      string    `json:"share"`
+	Subfolder  string    `json:"subfolder,omitempty"`
 	Username   string    `json:"username,omitempty"`
 	Password   string    `json:"password,omitempty"`
 	Options    string    `json:"options,omitempty"`
@@ -61,12 +62,13 @@ type NASConfig struct {
 
 // NASTestRequest is the payload for testing NAS share accessibility and credentials.
 type NASTestRequest struct {
-	Type     string `json:"type"`
-	Host     string `json:"host"`
-	Share    string `json:"share"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	Options  string `json:"options,omitempty"`
+	Type      string `json:"type"`
+	Host      string `json:"host"`
+	Share     string `json:"share"`
+	Subfolder string `json:"subfolder,omitempty"`
+	Username  string `json:"username,omitempty"`
+	Password  string `json:"password,omitempty"`
+	Options   string `json:"options,omitempty"`
 }
 
 // NASTestResponse is the result of non-destructive credential verification.
@@ -102,6 +104,7 @@ type NASMountRequest struct {
 	Type       string `json:"type"`
 	Host       string `json:"host"`
 	Share      string `json:"share"`
+	Subfolder  string `json:"subfolder,omitempty"`
 	Username   string `json:"username,omitempty"`
 	Password   string `json:"password,omitempty"`
 	Options    string `json:"options,omitempty"`
@@ -235,8 +238,12 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 	}
 	host, port := parseHostAndPort(req.Host, defaultPort)
 
-	if strings.ContainsAny(req.Host+req.Share+req.Username+req.Password+req.Options, "\r\n\x00") {
+	if strings.ContainsAny(req.Host+req.Share+req.Subfolder+req.Username+req.Password+req.Options, "\r\n\x00") {
 		return ErrInvalidNASConfig
+	}
+	subfolder, err := sanitizeSubfolder(req.Subfolder)
+	if err != nil {
+		return err
 	}
 
 	dialer := net.Dialer{Timeout: 3 * time.Second}
@@ -262,7 +269,14 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 			return ErrNASToolMissing
 		}
 		unc := fmt.Sprintf("//%s/%s", host, share)
-		args := []string{unc, "-p", port, "-c", "exit"}
+		smbCmd := "exit"
+		if subfolder != "" {
+			if strings.ContainsAny(subfolder, `";|&`) {
+				return ErrInvalidNASConfig
+			}
+			smbCmd = fmt.Sprintf(`cd "%s"; exit`, subfolder)
+		}
+		args := []string{unc, "-p", port, "-c", smbCmd}
 		if strings.TrimSpace(req.Username) != "" || req.Password != "" {
 			authFile, cleanup, err := writeSMBAuthFile(req.Username, req.Password)
 			if err != nil {
@@ -416,6 +430,60 @@ func normalizeSMBShare(host, share string) string {
 		}
 	}
 	return strings.Trim(s, "/")
+}
+
+// sanitizeSubfolder normalizes a relative remote subfolder and rejects traversal segments.
+func sanitizeSubfolder(raw string) (string, error) {
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
+	s = strings.Trim(s, "/")
+	if s == "" {
+		return "", nil
+	}
+	if strings.ContainsAny(s, "\r\n\x00") {
+		return "", ErrInvalidNASConfig
+	}
+	parts := strings.Split(s, "/")
+	cleaned := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" || p == "." {
+			continue
+		}
+		if p == ".." {
+			return "", ErrInvalidNASConfig
+		}
+		cleaned = append(cleaned, p)
+	}
+	return strings.Join(cleaned, "/"), nil
+}
+
+// combineShareAndSubfolder builds the mount path component for SMB or NFS including an optional subfolder.
+func combineShareAndSubfolder(proto, host, share, subfolder string) (string, error) {
+	sub, err := sanitizeSubfolder(subfolder)
+	if err != nil {
+		return "", err
+	}
+	if strings.ToLower(proto) == NASTypeSMB {
+		base := normalizeSMBShare(host, share)
+		if base == "" {
+			return "", ErrInvalidNASConfig
+		}
+		if sub != "" {
+			return base + "/" + sub, nil
+		}
+		return base, nil
+	}
+	base := strings.TrimRight(strings.TrimSpace(share), "/")
+	if base == "" {
+		return "", ErrInvalidNASConfig
+	}
+	if !strings.HasPrefix(base, "/") {
+		base = "/" + base
+	}
+	if sub != "" {
+		return base + "/" + sub, nil
+	}
+	return base, nil
 }
 
 func writeSMBAuthFile(username, password string) (string, func(), error) {
@@ -584,7 +652,7 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	}
 
 	// Reject control characters / newlines that could inject directives into CIFS credentials or mount args.
-	for _, field := range []string{cfg.Host, cfg.Share, cfg.Username, cfg.Password, cfg.Options} {
+	for _, field := range []string{cfg.Host, cfg.Share, cfg.Subfolder, cfg.Username, cfg.Password, cfg.Options} {
 		if strings.ContainsAny(field, "\r\n\x00") {
 			return fmt.Errorf("invalid control character in NAS mount configuration")
 		}
@@ -598,7 +666,11 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	var cmd *exec.Cmd
 	if strings.ToLower(cfg.Type) == NASTypeSMB {
 		host, _ := parseHostAndPort(cfg.Host, "445")
-		unc := fmt.Sprintf("//%s/%s", host, normalizeSMBShare(host, cfg.Share))
+		remotePath, err := combineShareAndSubfolder(NASTypeSMB, host, cfg.Share, cfg.Subfolder)
+		if err != nil {
+			return err
+		}
+		unc := fmt.Sprintf("//%s/%s", host, remotePath)
 		opts := []string{"-t", "cifs", unc, cfg.MountPoint}
 
 		// Use temporary credentials file (0600) for CIFS credentials to avoid command-line leaks
@@ -620,7 +692,11 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	} else {
 		// NFS
 		host, _ := parseHostAndPort(cfg.Host, "2049")
-		nfsPath := fmt.Sprintf("%s:%s", host, cfg.Share)
+		remotePath, err := combineShareAndSubfolder(NASTypeNFS, host, cfg.Share, cfg.Subfolder)
+		if err != nil {
+			return err
+		}
+		nfsPath := fmt.Sprintf("%s:%s", host, remotePath)
 		opts := []string{"-t", "nfs", nfsPath, cfg.MountPoint}
 		if cfg.Options != "" {
 			opts = append(opts, "-o", cfg.Options)

@@ -95,6 +95,8 @@ export function SetupScreen(props: SetupPageProps) {
   const [nasType, setNasType] = useState<"smb" | "nfs">("smb");
   const [nasHost, setNasHost] = useState("");
   const [nasShare, setNasShare] = useState("");
+  const [nasSubfolder, setNasSubfolder] = useState("");
+  const [nasTargetPath, setNasTargetPath] = useState("/data/media");
   const [nasUser, setNasUser] = useState("");
   const [nasPass, setNasPass] = useState("");
   const [nasTestStatus, setNasTestStatus] = useState<string | null>(null);
@@ -205,6 +207,7 @@ export function SetupScreen(props: SetupPageProps) {
         type: nasType,
         host: nasHost,
         share: nasShare,
+        subfolder: nasSubfolder.trim() || undefined,
         username: nasUser,
         password: nasPass,
       });
@@ -233,6 +236,8 @@ export function SetupScreen(props: SetupPageProps) {
         type: nasType,
         host: nasHost,
         share: nasShare,
+        subfolder: nasSubfolder.trim() || undefined,
+        target_path: nasTargetPath,
         username: nasUser,
         password: nasPass,
       });
@@ -579,6 +584,48 @@ export function SetupScreen(props: SetupPageProps) {
                       }}
                       className="w-full rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--text-primary)] bg-[var(--surface)]"
                     />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                        {t.nasSubfolderLabel}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Media/Movies"
+                        value={nasSubfolder}
+                        onChange={(e) => {
+                          setNasSubfolder(e.target.value);
+                          setNasMountSuccess(false);
+                        }}
+                        className="w-full rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--text-primary)] bg-[var(--surface)]"
+                      />
+                      <span className="mt-0.5 block text-[11px] text-[var(--text-muted)]">
+                        {t.nasSubfolderHint}
+                      </span>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[var(--text-muted)] mb-1">
+                        {t.nasTargetLabel}
+                      </label>
+                      <select
+                        value={nasTargetPath}
+                        onChange={(e) => {
+                          setNasTargetPath(e.target.value);
+                          setNasMountSuccess(false);
+                        }}
+                        className="w-full rounded-lg border border-[var(--border)] p-2 text-xs text-[var(--text-primary)] bg-[var(--surface)]"
+                      >
+                        <option value="/data/media">{t.nasTargetAllMedia}</option>
+                        <option value="/data/media/movies">{t.nasTargetMovies}</option>
+                        <option value="/data/media/tv">{t.nasTargetTV}</option>
+                        <option value="/data/media/music">{t.nasTargetMusic}</option>
+                        <option value="/data/media/audiobooks">{t.nasTargetAudiobooks}</option>
+                        <option value="/data/documents">{t.nasTargetDocuments}</option>
+                        <option value="/data/media/staging/discs">{t.nasTargetDiscRips}</option>
+                      </select>
+                    </div>
                   </div>
 
                   {nasType === "smb" && (

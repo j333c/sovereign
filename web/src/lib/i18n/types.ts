@@ -202,6 +202,16 @@ export interface DashboardTranslations {
   nasDiscoveredSharesLabel: string;
   nasNoSharesFound: string;
   nasBrowseFailed: string;
+  nasSubfolderLabel: string;
+  nasSubfolderHint: string;
+  nasTargetLabel: string;
+  nasTargetAllMedia: string;
+  nasTargetMovies: string;
+  nasTargetTV: string;
+  nasTargetMusic: string;
+  nasTargetAudiobooks: string;
+  nasTargetDocuments: string;
+  nasTargetDiscRips: string;
   directIpFallbackLabel: string;
   nasMounting: string;
   nasTestSuccess: string;

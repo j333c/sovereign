@@ -35,6 +35,16 @@ export const setupTranslations: Record<
     nasTypeLabel: string;
     nasHostLabel: string;
     nasShareLabel: string;
+    nasSubfolderLabel: string;
+    nasSubfolderHint: string;
+    nasTargetLabel: string;
+    nasTargetAllMedia: string;
+    nasTargetMovies: string;
+    nasTargetTV: string;
+    nasTargetMusic: string;
+    nasTargetAudiobooks: string;
+    nasTargetDocuments: string;
+    nasTargetDiscRips: string;
     nasUserLabel: string;
     nasPassLabel: string;
     testNASBtn: string;
@@ -102,6 +112,16 @@ export const setupTranslations: Record<
     nasTypeLabel: "Protocol",
     nasHostLabel: "NAS Server Address / IP",
     nasShareLabel: "Share Folder Name",
+    nasSubfolderLabel: "Subfolder inside Share (optional)",
+    nasSubfolderHint: "e.g. Media/Movies — leave blank to mount the share root",
+    nasTargetLabel: "Mount Target on Appliance",
+    nasTargetAllMedia: "All Media (/data/media)",
+    nasTargetMovies: "Movies only (/data/media/movies)",
+    nasTargetTV: "TV Shows only (/data/media/tv)",
+    nasTargetMusic: "Music only (/data/media/music)",
+    nasTargetAudiobooks: "Audiobooks only (/data/media/audiobooks)",
+    nasTargetDocuments: "Documents (/data/documents)",
+    nasTargetDiscRips: "Disc Rips Staging (/data/media/staging/discs)",
     nasUserLabel: "Username",
     nasPassLabel: "Password",
     testNASBtn: "Test Connection",
@@ -166,6 +186,16 @@ export const setupTranslations: Record<
     nasTypeLabel: "Protokoll",
     nasHostLabel: "NAS Serveradresse / IP",
     nasShareLabel: "Freigabename",
+    nasSubfolderLabel: "Unterordner in der Freigabe (optional)",
+    nasSubfolderHint: "z. B. Medien/Filme — leer lassen, um das Stammverzeichnis einzubinden",
+    nasTargetLabel: "Einhängepunkt auf Sovereign",
+    nasTargetAllMedia: "Alle Medien (/data/media)",
+    nasTargetMovies: "Nur Filme (/data/media/movies)",
+    nasTargetTV: "Nur Serien (/data/media/tv)",
+    nasTargetMusic: "Nur Musik (/data/media/music)",
+    nasTargetAudiobooks: "Nur Hörbücher (/data/media/audiobooks)",
+    nasTargetDocuments: "Dokumente (/data/documents)",
+    nasTargetDiscRips: "Disc-Rips (/data/media/staging/discs)",
     nasUserLabel: "Benutzername",
     nasPassLabel: "Passwort",
     testNASBtn: "Verbindung testen",
@@ -230,6 +260,16 @@ export const setupTranslations: Record<
     nasTypeLabel: "Protocolo",
     nasHostLabel: "Dirección / IP del NAS",
     nasShareLabel: "Nombre de la carpeta compartida",
+    nasSubfolderLabel: "Subcarpeta dentro del recurso (opcional)",
+    nasSubfolderHint: "p. ej. Media/Peliculas — dejar vacío para montar la raíz",
+    nasTargetLabel: "Punto de montaje en Sovereign",
+    nasTargetAllMedia: "Todo multimedia (/data/media)",
+    nasTargetMovies: "Solo películas (/data/media/movies)",
+    nasTargetTV: "Solo series (/data/media/tv)",
+    nasTargetMusic: "Solo música (/data/media/music)",
+    nasTargetAudiobooks: "Solo audiolibros (/data/media/audiobooks)",
+    nasTargetDocuments: "Documentos (/data/documents)",
+    nasTargetDiscRips: "Copias de discos (/data/media/staging/discs)",
     nasUserLabel: "Usuario",
     nasPassLabel: "Contraseña",
     testNASBtn: "Probar conexión",
@@ -294,6 +334,16 @@ export const setupTranslations: Record<
     nasTypeLabel: "Protocole",
     nasHostLabel: "Adresse IP / Hôte du NAS",
     nasShareLabel: "Nom du partage",
+    nasSubfolderLabel: "Sous-dossier dans le partage (optionnel)",
+    nasSubfolderHint: "ex. Media/Films — laisser vide pour monter la racine",
+    nasTargetLabel: "Point de montage sur Sovereign",
+    nasTargetAllMedia: "Tous les médias (/data/media)",
+    nasTargetMovies: "Films uniquement (/data/media/movies)",
+    nasTargetTV: "Séries uniquement (/data/media/tv)",
+    nasTargetMusic: "Musique uniquement (/data/media/music)",
+    nasTargetAudiobooks: "Livres audio uniquement (/data/media/audiobooks)",
+    nasTargetDocuments: "Documents (/data/documents)",
+    nasTargetDiscRips: "Extraction de disques (/data/media/staging/discs)",
     nasUserLabel: "Nom d'utilisateur",
     nasPassLabel: "Mot de passe",
     testNASBtn: "Tester la connexion",

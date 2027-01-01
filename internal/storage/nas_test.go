@@ -627,4 +627,18 @@ func TestNASShareDiscoveryAndClassification(t *testing.T) {
 			t.Errorf("expected ErrNASShareNotFound, got %v", err)
 		}
 	})
+
+	t.Run("subfolder sanitization and path combination", func(t *testing.T) {
+		if _, err := sanitizeSubfolder("../secret"); !errors.Is(err, ErrInvalidNASConfig) {
+			t.Errorf("expected ErrInvalidNASConfig for traversal, got %v", err)
+		}
+		gotSMB, err := combineShareAndSubfolder(NASTypeSMB, "storage.crins", "Daten", `\Media\Filme\`)
+		if err != nil || gotSMB != "Daten/Media/Filme" {
+			t.Errorf("expected 'Daten/Media/Filme', got %q (err=%v)", gotSMB, err)
+		}
+		gotNFS, err := combineShareAndSubfolder(NASTypeNFS, "nas.local", "/srv/export/", "movies")
+		if err != nil || gotNFS != "/srv/export/movies" {
+			t.Errorf("expected '/srv/export/movies', got %q (err=%v)", gotNFS, err)
+		}
+	})
 }

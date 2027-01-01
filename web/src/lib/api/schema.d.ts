@@ -1568,7 +1568,7 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "degraded" | "error";
-            /** @example 1.0.0-rc.6 */
+            /** @example 1.0.0-rc.7 */
             version: string;
             /**
              * @example connected
@@ -1706,6 +1706,11 @@ export interface components {
             host: string;
             /** @example media */
             share: string;
+            /**
+             * @description Optional relative subfolder inside the share (for example, Media/Movies).
+             * @example Media/Movies
+             */
+            subfolder?: string;
             /** @example family */
             username?: string;
             /** @example secretpass */
@@ -1763,6 +1768,11 @@ export interface components {
             host: string;
             /** @example media */
             share: string;
+            /**
+             * @description Optional relative subfolder inside the share (for example, Media/Movies).
+             * @example Media/Movies
+             */
+            subfolder?: string;
             /** @example family */
             username?: string;
             /** @example secretpass */
@@ -1811,6 +1821,11 @@ export interface components {
             host?: string;
             /** @example media */
             share?: string;
+            /**
+             * @description Optional relative subfolder inside the share (for example, Media/Movies).
+             * @example Media/Movies
+             */
+            subfolder?: string;
             /** @example family */
             username?: string;
             /** @example *** */

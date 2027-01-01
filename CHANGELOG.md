@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.7] - 2027-01-01
+
+NAS subfolder & mount-target selection plus automatic service activation from Setup Wizard.
+
+### Added
+- **Remote share subfolder support (`internal/storage/nas.go`, `api/openapi.yaml`):** Added optional `subfolder` field to `NASConfig`, `NASTestRequest`, `NASMountRequest`, and `StorageNASStatus` with traversal rejection (`..`), SMB verification via `smbclient -c "cd <subfolder>; exit"`, and combined CIFS/NFS mount paths (`//host/share/subfolder` and `host:/export/subfolder`).
+- **Mount target & subfolder UI (`/setup` Step 3, `StorageSettingsTab`):** Added remote subfolder input and appliance mount-target selector (`/data/media`, `/data/media/movies`, `/data/media/tv`, `/data/media/music`, `/data/media/audiobooks`, `/data/documents`, `/data/media/staging/discs`) with full 4-locale parity (`en`, `de`, `es`, `fr`).
+
+### Fixed
+- **Setup Wizard service auto-activation (`cmd/sovereign-daemon/handlers_auth_settings.go`):** `POST /api/v1/auth/setup` now activates ticked feature services in the background (`video` → `jellyfin`, `audio` → `navidrome`+`audiobookshelf`, `dms` → `paperless`, `ai` → `llama`+`openwebui`).
+- **Dashboard inactive service action (`web/src/app/page.tsx`):** Service restart action now calls `activateService` for stopped services and falls back to `activateService` if `restartService` reports inactive.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.7`.
+
+---
+
 ## [v1.0.0-rc.6] - 2027-01-01
 
 Real-machine CIFS/NFS mount capability fix verified on Debian `forky/sid` AppArmor host.

@@ -188,6 +188,8 @@ export default function SettingsPage({
   const [nasProtocol, setNasProtocol] = useState<"smb" | "nfs">("smb");
   const [nasHost, setNasHost] = useState("");
   const [nasShare, setNasShare] = useState("");
+  const [nasSubfolder, setNasSubfolder] = useState("");
+  const [nasTargetPath, setNasTargetPath] = useState("/data/media");
   const [nasUsername, setNasUsername] = useState("");
   const [nasPassword, setNasPassword] = useState("");
   const [nasTestStatus, setNasTestStatus] = useState<"idle" | "testing" | "success" | "error">("idle");
@@ -266,6 +268,7 @@ export default function SettingsPage({
         type: nasProtocol,
         host: nasHost,
         share: nasShare,
+        subfolder: nasSubfolder.trim() || undefined,
         username: nasUsername,
         password: nasPassword,
       });
@@ -291,6 +294,8 @@ export default function SettingsPage({
         type: nasProtocol,
         host: nasHost,
         share: nasShare,
+        subfolder: nasSubfolder.trim() || undefined,
+        target_path: nasTargetPath,
         username: nasUsername,
         password: nasPassword,
       });
@@ -305,7 +310,7 @@ export default function SettingsPage({
 
   // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
-  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.6");
+  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.7");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
   const [fallbackUrl, setFallbackUrl] = useState<string | undefined>(undefined);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);
@@ -1073,6 +1078,10 @@ export default function SettingsPage({
               setNasHost={setNasHost}
               nasShare={nasShare}
               setNasShare={setNasShare}
+              nasSubfolder={nasSubfolder}
+              setNasSubfolder={setNasSubfolder}
+              nasTargetPath={nasTargetPath}
+              setNasTargetPath={setNasTargetPath}
               nasUsername={nasUsername}
               setNasUsername={setNasUsername}
               nasPassword={nasPassword}

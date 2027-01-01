@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sovereign Core Supervisor API
-  version: 1.0.0-rc.6
+  version: 1.0.0-rc.7
   description: |
     Core control plane API for Sovereign Home Server appliance supervisor.
     Provides health diagnostics, boot lifecycle monitoring, and control boundaries.
@@ -3377,7 +3377,7 @@ components:
           example: ok
         version:
           type: string
-          example: 1.0.0-rc.6
+          example: 1.0.0-rc.7
         database:
           type: string
           enum: [connected, disconnected, error]
@@ -3610,6 +3610,10 @@ components:
         share:
           type: string
           example: media
+        subfolder:
+          type: string
+          description: Optional relative subfolder inside the share (for example, Media/Movies).
+          example: Media/Movies
         username:
           type: string
           example: family
@@ -3706,6 +3710,10 @@ components:
         share:
           type: string
           example: media
+        subfolder:
+          type: string
+          description: Optional relative subfolder inside the share (for example, Media/Movies).
+          example: Media/Movies
         username:
           type: string
           example: family
@@ -3789,6 +3797,10 @@ components:
         share:
           type: string
           example: media
+        subfolder:
+          type: string
+          description: Optional relative subfolder inside the share (for example, Media/Movies).
+          example: Media/Movies
         username:
           type: string
           example: family

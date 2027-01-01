@@ -15,6 +15,10 @@ export interface StorageSettingsTabProps {
   setNasHost: (val: string) => void;
   nasShare: string;
   setNasShare: (val: string) => void;
+  nasSubfolder?: string;
+  setNasSubfolder?: (val: string) => void;
+  nasTargetPath?: string;
+  setNasTargetPath?: (val: string) => void;
   nasUsername: string;
   setNasUsername: (val: string) => void;
   nasPassword: string;
@@ -41,6 +45,10 @@ export function StorageSettingsTab({
   setNasHost,
   nasShare,
   setNasShare,
+  nasSubfolder = "",
+  setNasSubfolder,
+  nasTargetPath = "/data/media",
+  setNasTargetPath,
   nasUsername,
   setNasUsername,
   nasPassword,
@@ -184,6 +192,41 @@ export function StorageSettingsTab({
               className="w-full min-h-[44px] rounded-lg border border-[#CBD5E1] px-3.5 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-blue-600"
               data-testid="nas-share-input"
             />
+          </div>
+          <div>
+            <label htmlFor="nas-subfolder" className="block font-medium text-[#334155] mb-1">
+              {t.nasSubfolderLabel}
+            </label>
+            <input
+              id="nas-subfolder"
+              type="text"
+              value={nasSubfolder}
+              onChange={(e) => setNasSubfolder?.(e.target.value)}
+              placeholder="Media/Movies"
+              className="w-full min-h-[44px] rounded-lg border border-[#CBD5E1] px-3.5 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-blue-600"
+              data-testid="nas-subfolder-input"
+            />
+            <span className="mt-1 block text-[11px] text-[#64748B]">{t.nasSubfolderHint}</span>
+          </div>
+          <div>
+            <label htmlFor="nas-target-path" className="block font-medium text-[#334155] mb-1">
+              {t.nasTargetLabel}
+            </label>
+            <select
+              id="nas-target-path"
+              value={nasTargetPath}
+              onChange={(e) => setNasTargetPath?.(e.target.value)}
+              className="w-full min-h-[44px] rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
+              data-testid="nas-target-select"
+            >
+              <option value="/data/media">{t.nasTargetAllMedia}</option>
+              <option value="/data/media/movies">{t.nasTargetMovies}</option>
+              <option value="/data/media/tv">{t.nasTargetTV}</option>
+              <option value="/data/media/music">{t.nasTargetMusic}</option>
+              <option value="/data/media/audiobooks">{t.nasTargetAudiobooks}</option>
+              <option value="/data/documents">{t.nasTargetDocuments}</option>
+              <option value="/data/media/staging/discs">{t.nasTargetDiscRips}</option>
+            </select>
           </div>
           <div>
             <label htmlFor="nas-username" className="block font-medium text-[#334155] mb-1">

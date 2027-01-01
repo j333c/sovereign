@@ -267,12 +267,13 @@ func (e *Engine) MountNAS(ctx context.Context, req NASMountRequest) (*NASMountRe
 
 	// First perform non-destructive verification
 	testReq := NASTestRequest{
-		Type:     req.Type,
-		Host:     req.Host,
-		Share:    req.Share,
-		Username: req.Username,
-		Password: req.Password,
-		Options:  req.Options,
+		Type:      req.Type,
+		Host:      req.Host,
+		Share:     req.Share,
+		Subfolder: req.Subfolder,
+		Username:  req.Username,
+		Password:  req.Password,
+		Options:   req.Options,
 	}
 	if err := e.nasOps.TestConnection(ctx, testReq); err != nil {
 		return nil, err
@@ -295,6 +296,7 @@ func (e *Engine) MountNAS(ctx context.Context, req NASMountRequest) (*NASMountRe
 		Type:       strings.ToLower(strings.TrimSpace(req.Type)),
 		Host:       strings.TrimSpace(req.Host),
 		Share:      strings.TrimSpace(req.Share),
+		Subfolder:  strings.TrimSpace(req.Subfolder),
 		Username:   req.Username,
 		Password:   req.Password,
 		Options:    req.Options,
