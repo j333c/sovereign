@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.8] - 2027-01-01
+
+Daemon background task lifecycle fix resolving the `v1.0.0-rc.7` CI and Release Pipeline failures.
+
+### Fixed
+- **Setup auto-activation goroutine lifecycle (`cmd/sovereign-daemon/server.go`, `cmd/sovereign-daemon/handlers_auth_settings.go`, `internal/supervisor/supervisor.go`):** Tracked the post-setup feature auto-activation goroutine under a server-scoped cancellable context and `sync.WaitGroup` (`startBackgroundTask`), cancelled and awaited during `Server.Close()`, and added an early `ctx.Err()` check in `ServiceManager.ActivateService`. Eliminates `TempDir RemoveAll cleanup: directory not empty` races and ensures clean shutdown of in-flight activations.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.8`.
+
+---
+
 ## [v1.0.0-rc.7] - 2027-01-01
 
 NAS subfolder & mount-target selection plus automatic service activation from Setup Wizard.
