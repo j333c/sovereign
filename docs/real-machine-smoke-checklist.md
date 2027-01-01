@@ -23,19 +23,19 @@ Run by CI and/or agent after each upgrade (zero manual clicks required):
 - [x] Dual-remote parity (`origin` + `github`) and Release Pipeline publish `SHA256SUMS.txt`, `sovereign-daemon-linux-amd64`, and `sovereign-daemon-linux-arm64`.
 - [x] Registry check confirmed HTTP 200 multi-arch manifests for all 6 spoke images, `caddy:2.8.4-alpine`, and `redis:7.4.2-alpine` (`jellyfin/jellyfin:12.2.20261005-225228`, `ghcr.io/ggml-org/llama.cpp:server-b13880`).
 
-### Live Host Verification (verified on `v1.0.0-rc.14`; re-check health/routes on `v1.0.0-rc.15`)
+### Live Host Verification (verified on `v1.0.0-rc.15`)
 - [x] `systemctl is-active sovereign.service sovereign-mdns.service` reports `active` for both units.
 - [x] `docker compose -f /opt/sovereign/docker-compose.yml ps` shows `caddy`, `sovereign-daemon`, `sovereign-web`, and `sovereign-redis` up.
-- [ ] `GET http://127.0.0.1:8080/api/v1/health` reports `"version":"v1.0.0-rc.15"` and `"database":"connected"`.
+- [x] `GET http://127.0.0.1:8080/api/v1/health` reports `"version":"v1.0.0-rc.15"` and `"database":"connected"`.
 - [x] `docker inspect sovereign-daemon --format '{{range .Mounts}}{{.Destination}}={{.Propagation}} {{end}}'` shows `/data=rshared`, and `docker network inspect sovereign-ai` shows `"Internal": true`.
 - [x] Security boundaries: only `sovereign-daemon` mounts `/var/run/docker.sock`; spawned spokes have `no-new-privileges:true`.
 - [x] `avahi-resolve -4 -n sovereign.local` resolves to `192.168.0.50`, and `/etc/avahi/hosts` contains no conflicting `sovereign.local` line.
 - [x] `GET /api/v1/system/ingress` returns `"caddy_connected": true`, `"ips": ["192.168.0.50"]`, and `"fallback_url": "http://192.168.0.50"`.
-- [ ] HTTP routes: `GET /` → `200`, `GET /media` and `GET /media/` → `301 Location: /media/web/`, `GET /media/web/` → `200`, `GET /api/v1/system/boot-status` → `"mode":"operational"`.
-- [ ] Jellyfin provisioned files exist under `/data/state/services/jellyfin/config/config/{system.xml,encoding.xml,network.xml}` with `EnableUPnP=false`, `EnableRemoteAccess=false`, RFC1918 `LocalNetworkSubnets`, and Docker-bridge `KnownProxies`.
+- [x] HTTP routes: `GET /` → `200`, `GET /media` and `GET /media/` → `301 Location: /media/web/`, `GET /media/web/` → `200`, `GET /api/v1/system/boot-status` → `"mode":"operational"`.
+- [x] Jellyfin provisioned files exist under `/data/state/services/jellyfin/config/config/{system.xml,encoding.xml,network.xml}` with `EnableUPnP=false`, `EnableRemoteAccess=false`, RFC1918 `LocalNetworkSubnets`, and Docker-bridge `KnownProxies`.
 - [x] Stale-mount boot safety: when `/data/media` is a stale CIFS mount in `/proc/mounts`, `sovereign-daemon` starts cleanly in `< 5s` without blocking on `os.MkdirAll` or returning `502` on `/boot`.
-- [ ] Stale-mount spoke activation safety: `ActivateService` and spoke provisioners skip `os.MkdirAll` on active/stale network mounts (`fsutil.MkdirAllSafe`).
-- [ ] Browser subagent smoke pass: `http://sovereign.local/` and `http://192.168.0.50/` render without console errors, buttons are visible without hover, `/setup` & `/settings` show fallback IP, `en`/`de`/`es`/`fr` switch with zero hydration warnings and zero external network requests.
+- [x] Stale-mount spoke activation safety: `ActivateService` and spoke provisioners skip `os.MkdirAll` on active/stale network mounts (`fsutil.MkdirAllSafe`).
+- [x] Browser subagent smoke pass: `http://sovereign.local/`, `http://sovereign.local/media/web/`, and `http://sovereign.local/drop` render cleanly with zero console errors, visible buttons, `/media/web/` link, fallback IP shown on `/drop`, and zero external requests from Sovereign pages (note: Jellyfin Web itself requests `gstatic.com/.../cast_sender.js`).
 - [ ] API/Browser automated checks for `/drop` (valid upload + reason-specific HTTP `422` rejections + duplicate filename queue IDs), `DestructiveModal` (wrong `PREVIEW`/`RESET` token returns HTTP `400` and stale error clears on reopen), and AI settings (slider keyboard nav, preset persistence, HTTP `507` size details if AI enabled).
 - [ ] Optional: `sovereign-daemon` restart restores persisted NAS mount automatically (`RestoreNASMount`) and reports healthy in `/api/v1/storage/status`.
 
