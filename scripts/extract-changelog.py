@@ -21,6 +21,39 @@ import re
 import subprocess
 import argparse
 
+SEMVER_RE = re.compile(r"^[vV]?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+
+
+def strip_single_v_prefix(tag):
+    if tag.startswith(("v", "V")):
+        return tag[1:]
+    return tag
+
+
+def parse_semver(tag):
+    match = SEMVER_RE.match(tag.strip())
+    if not match:
+        return None
+    major, minor, patch = int(match.group(1)), int(match.group(2)), int(match.group(3))
+    prerelease = match.group(4)
+    if prerelease is None:
+        return (major, minor, patch, 1, ())
+    parts = []
+    for part in prerelease.split("."):
+        if part.isdigit():
+            parts.append((0, int(part)))
+        else:
+            parts.append((1, part))
+    return (major, minor, patch, 0, tuple(parts))
+
+
+def strip_trailing_rules(text):
+    lines = text.splitlines()
+    while lines and (not lines[-1].strip() or re.fullmatch(r"-{3,}", lines[-1].strip())):
+        lines.pop()
+    return "\n".join(lines).strip()
+
+
 def extract_section_from_changelog(changelog_path, tag):
     if not os.path.isfile(changelog_path):
         return None
@@ -28,44 +61,73 @@ def extract_section_from_changelog(changelog_path, tag):
     with open(changelog_path, "r", encoding="utf-8") as f:
         content = f.read()
 
-    # Normalize tag (with and without leading 'v')
-    raw_tag = tag.lstrip("v")
-    tag_pattern = rf"##\s*\[(?:v)?{re.escape(raw_tag)}\](?:\s*-\s*([^\n]+))?"
+    # Normalize tag by stripping only a single leading 'v'/'V'
+    raw_tag = strip_single_v_prefix(tag)
+    if raw_tag.startswith(("v", "V")):
+        # Input had multiple leading v/V characters; require exact tag match.
+        tag_pattern = rf"^##\s*\[{re.escape(tag)}\](?:\s*-\s*([^\n]+))?[ \t]*$"
+    else:
+        tag_pattern = rf"^##\s*\[v?{re.escape(raw_tag)}\](?:\s*-\s*([^\n]+))?[ \t]*$"
 
-    match = re.search(tag_pattern, content, re.IGNORECASE)
+    match = re.search(tag_pattern, content, re.IGNORECASE | re.MULTILINE)
     if not match:
         return None
 
     start_idx = match.start()
-    date_str = match.group(1) or ""
 
-    # Find the next section starting with "## ["
+    # Find the next section starting with "## [" at line start
     next_match = re.search(r"\n##\s*\[", content[match.end():])
     if next_match:
         end_idx = match.end() + next_match.start()
-        section_text = content[start_idx:end_idx].strip()
+        section_text = content[start_idx:end_idx]
     else:
-        section_text = content[start_idx:].strip()
+        section_text = content[start_idx:]
 
-    return section_text
+    return strip_trailing_rules(section_text)
+
+
+def resolve_git_cwd(fallback_root):
+    try:
+        top = subprocess.check_output(
+            ["git", "rev-parse", "--show-toplevel"],
+            stderr=subprocess.DEVNULL,
+            text=True
+        ).strip()
+        if top:
+            return top
+    except Exception:
+        pass
+    return fallback_root
+
 
 def generate_git_notes(tag, repo_root):
-    # Find previous tag
+    git_cwd = resolve_git_cwd(repo_root)
+
+    # Find previous tag ordered by SemVer rather than creator date
     try:
         tags_output = subprocess.check_output(
-            ["git", "tag", "--sort=-creatordate"],
-            cwd=repo_root,
+            ["git", "tag", "-l"],
+            cwd=git_cwd,
             stderr=subprocess.DEVNULL,
             text=True
         ).strip().splitlines()
     except Exception:
         tags_output = []
 
-    prev_tag = None
+    target_semver = parse_semver(tag)
+    candidates = []
     for t in tags_output:
-        if t != tag:
-            prev_tag = t
-            break
+        if t == tag:
+            continue
+        parsed = parse_semver(t)
+        if parsed is None:
+            continue
+        if target_semver is not None and parsed >= target_semver:
+            continue
+        candidates.append((parsed, t))
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    prev_tag = candidates[0][1] if candidates else None
 
     if prev_tag:
         rev_range = f"{prev_tag}..HEAD"
@@ -77,7 +139,7 @@ def generate_git_notes(tag, repo_root):
     try:
         log_output = subprocess.check_output(
             ["git", "log", "--no-merges", "--pretty=format:- %s (%h)", rev_range],
-            cwd=repo_root,
+            cwd=git_cwd,
             stderr=subprocess.DEVNULL,
             text=True
         ).strip()
@@ -88,6 +150,7 @@ def generate_git_notes(tag, repo_root):
         log_output = f"- Release {tag}"
 
     return f"## [{tag}]\n\n{header}\n\n{log_output}"
+
 
 def main():
     parser = argparse.ArgumentParser(description="Extract release notes from CHANGELOG.md")
@@ -113,13 +176,17 @@ def main():
 
     lines = section.splitlines()
     if args.subject_only:
-        # First heading line cleaned up
-        title = lines[0].lstrip("#").strip() if lines else f"Release {args.tag}"
+        # First heading line cleaned up without surrounding [...] brackets
+        if lines:
+            title = lines[0].lstrip("#").strip()
+            title = re.sub(r"^\[([^\]]+)\]", r"\1", title)
+        else:
+            title = f"Release {args.tag}"
         print(title)
     elif args.body_only:
-        # Strip the header line
+        # Strip the header line and any trailing horizontal rules
         body_lines = lines[1:] if len(lines) > 1 else []
-        body = "\n".join(body_lines).strip()
+        body = strip_trailing_rules("\n".join(body_lines))
         print(body)
     else:
         print(section)

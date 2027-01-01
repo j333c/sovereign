@@ -9,9 +9,9 @@ set -euo pipefail
 
 # Configuration Defaults
 REPO_URL="https://github.com/j333c/sovereign.git"
-INSTALL_DIR="/opt/sovereign"
-DATA_DIR="/data"
-SYSTEMD_UNIT="/etc/systemd/system/sovereign.service"
+INSTALL_DIR="${INSTALL_DIR:-/opt/sovereign}"
+DATA_DIR="${DATA_DIR:-/data}"
+SYSTEMD_UNIT="${SYSTEMD_UNIT:-/etc/systemd/system/sovereign.service}"
 NON_INTERACTIVE=false
 SKIP_DOCKER=false
 UNINSTALL=false
@@ -150,7 +150,7 @@ parse_args() {
         shift
         ;;
       -h|--help)
-        echo "Usage: curl -fsSL https://raw.githubusercontent.com/j333c/sovereign/main/install.sh | sudo bash [OPTIONS]"
+        echo "Usage: curl -fsSL https://raw.githubusercontent.com/j333c/sovereign/main/install.sh | sudo bash -s -- [OPTIONS]"
         echo ""
         echo "Options:"
         echo "  -y, --yes          Proceed without interactive confirmation prompts"
@@ -170,24 +170,27 @@ parse_args() {
     esac
   done
 
-  # Validate or default release channel
-  if [ -n "$CHANNEL" ]; then
-    case "$CHANNEL" in
-      stable|security-only|preview)
-        ;;
-      *)
-        log_error "Invalid release channel '$CHANNEL'. Must be one of: stable, security-only, preview."
-        exit 1
-        ;;
-    esac
-  else
-    if [ "$UPGRADE" = true ] && [ -f "${DATA_DIR}/state/update_channel" ]; then
-      CHANNEL="$(cat "${DATA_DIR}/state/update_channel" | tr -d '[:space:]')"
-    fi
+  # Validate or default release channel (including values loaded from disk on --upgrade)
+  if [ -z "$CHANNEL" ] && [ "$UPGRADE" = true ] && [ -f "${DATA_DIR}/state/update_channel" ]; then
+    CHANNEL="$(tr -d '[:space:]' < "${DATA_DIR}/state/update_channel")"
     if [ -z "$CHANNEL" ]; then
-      CHANNEL="stable"
+      log_error "Invalid release channel in '${DATA_DIR}/state/update_channel' (file is empty). Must be one of: stable, security-only, preview."
+      exit 1
     fi
   fi
+
+  if [ -z "$CHANNEL" ]; then
+    CHANNEL="stable"
+  fi
+
+  case "$CHANNEL" in
+    stable|security-only|preview)
+      ;;
+    *)
+      log_error "Invalid release channel '$CHANNEL'. Must be one of: stable, security-only, preview."
+      exit 1
+      ;;
+  esac
 }
 
 check_root() {
@@ -446,7 +449,11 @@ deploy_sovereign() {
 configure_systemd() {
   log_info "Registering sovereign.service systemd unit..."
 
-  cat << 'EOF' > "${SYSTEMD_UNIT}"
+  local docker_bin
+  docker_bin="$(command -v docker 2>/dev/null || echo "/usr/bin/docker")"
+
+  mkdir -p "$(dirname "${SYSTEMD_UNIT}")"
+  cat << EOF > "${SYSTEMD_UNIT}"
 [Unit]
 Description=Sovereign Home Server Appliance
 Documentation=https://github.com/j333c/sovereign
@@ -457,9 +464,9 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-WorkingDirectory=/opt/sovereign
-ExecStart=/usr/bin/docker compose -f /opt/sovereign/docker-compose.yml up -d --remove-orphans
-ExecStop=/usr/bin/docker compose -f /opt/sovereign/docker-compose.yml down
+WorkingDirectory=${INSTALL_DIR}
+ExecStart=${docker_bin} compose -f ${INSTALL_DIR}/docker-compose.yml up -d --remove-orphans
+ExecStop=${docker_bin} compose -f ${INSTALL_DIR}/docker-compose.yml down
 TimeoutStartSec=600
 
 [Install]
@@ -495,10 +502,10 @@ configure_firewall() {
 }
 
 get_primary_ip() {
-  local ip
-  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  local ip=""
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
   if [ -z "$ip" ]; then
-    ip="$(ip route get 1.1.1.1 2>/dev/null | awk '{print $7}')"
+    ip="$(ip route get 1.1.1.1 2>/dev/null | awk '{print $7}' || true)"
   fi
   echo "${ip:-127.0.0.1}"
 }
