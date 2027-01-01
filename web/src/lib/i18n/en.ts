@@ -386,4 +386,21 @@ export const en: DashboardTranslations = {
     refreshLabel: "Refresh",
     loadingHistory: "Loading history...",
     idlePowerLabel: "Idle Power",
+
+    // Hardening localization parity (Epic 11 follow-up)
+    gpuLayersZeroCpu: "0 layers (CPU)",
+    gpuLayersCount: "{count} layers",
+    modelCountSingular: "model",
+    modelCountPlural: "models",
+    servicesTabDesc: "Enable or disable sovereign appliance modules without losing stored user data.",
+    logMessage: "Message",
+    nasTestFailed: "Failed to verify NAS connection.",
+    nasMountFailed: "Failed to mount NAS share.",
+    operationFailed: "Operation failed.",
+    rollbackFailedDetail: "An unexpected error occurred while rolling back the service.",
+    restartFailedDetail: "An unexpected error occurred while restarting the service.",
+    switchModelFailed: "Failed to switch model",
+    deleteModelFailed: "Failed to delete model",
+    downloadInitFailed: "Download failed to initiate.",
+    reloadFailed: "Reload failed",
 };

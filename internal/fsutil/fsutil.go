@@ -75,9 +75,9 @@ func DiskFreePercent(path string) (float64, error) {
 
 // DiskUsage returns total, available, and used bytes for the filesystem containing path.
 func DiskUsage(path string) (total uint64, available uint64, used uint64, err error) {
-	var stat syscall.Statfs_t
-	if err := syscall.Statfs(path, &stat); err != nil {
-		return 0, 0, 0, fmt.Errorf("statfs failed for %q: %w", path, err)
+	stat, _, err := statfsExistingParent(path)
+	if err != nil {
+		return 0, 0, 0, err
 	}
 	total = stat.Blocks * uint64(stat.Bsize)
 	available = stat.Bavail * uint64(stat.Bsize)

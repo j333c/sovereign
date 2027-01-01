@@ -192,7 +192,7 @@ export function SetupScreen(props: SetupPageProps) {
       if (err instanceof ProblemDetailsError) {
         setNasTestError(err.detail);
       } else {
-        setNasTestError("Failed to mount network storage.");
+        setNasTestError(t.errNasMountFailed);
       }
     } finally {
       setNasMounting(false);

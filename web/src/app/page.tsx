@@ -365,7 +365,7 @@ function HomeScreenContent({
         await client.restartService(backendId);
       } catch (err: unknown) {
         let title = t.restartFailed;
-        let detail = "An unexpected error occurred while restarting the service.";
+        let detail = t.restartFailedDetail;
         if (err instanceof ProblemDetailsError) {
           title = err.title || title;
           detail = err.detail || detail;
@@ -447,7 +447,7 @@ function HomeScreenContent({
         rollbackToastTimerRef.current = setTimeout(() => setRollbackSuccessMessage(null), 4000);
       } catch (err: unknown) {
         let title = t.rollbackFailed;
-        let detail = "An unexpected error occurred while rolling back the service.";
+        let detail = t.rollbackFailedDetail;
         if (err instanceof ProblemDetailsError) {
           title = err.title || title;
           detail = err.detail || detail;

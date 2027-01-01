@@ -262,10 +262,10 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 
 		if newChannel == supervisor.ChannelPreview {
 			confirmation := payload["confirmation"]
-			if confirmation == "" {
+			if strings.TrimSpace(confirmation) == "" {
 				confirmation = r.Header.Get("X-Confirmation-Token")
 			}
-			if confirmation == "" {
+			if strings.TrimSpace(confirmation) == "" {
 				confirmation = r.URL.Query().Get("confirmation")
 			}
 			if !isValidPreviewConfirmationToken(confirmation) {

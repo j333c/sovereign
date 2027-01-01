@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sovereign/internal/ai"
 	"sovereign/internal/supervisor"
 	"strings"
@@ -1231,6 +1232,11 @@ func TestModelDownload_InsufficientStorage(t *testing.T) {
 	}
 	if prob.Title != "Insufficient Storage" {
 		t.Errorf("expected problem title 'Insufficient Storage', got %q", prob.Title)
+	}
+	for _, pattern := range []string{`available \d+ bytes`, `required \d+ bytes`, `including \d+ bytes`} {
+		if !regexp.MustCompile(pattern).MatchString(prob.Detail) {
+			t.Errorf("expected problem detail %q to match %q", prob.Detail, pattern)
+		}
 	}
 
 	// 6. Assert zero partial files or clutter in models directory

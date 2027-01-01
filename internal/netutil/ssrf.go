@@ -19,6 +19,7 @@ var (
 	prefixAlibabaMeta   = netip.MustParsePrefix("100.100.100.200/32")
 	prefixAWSIPv6Meta   = netip.MustParsePrefix("fd00:ec2::254/128")
 	prefixBroadcastIPv4 = netip.MustParsePrefix("255.255.255.255/32")
+	prefixThisNetwork   = netip.MustParsePrefix("0.0.0.0/8")
 )
 
 // IsBlockedAddr reports whether addr is disallowed under the given RFC1918 policy.
@@ -38,6 +39,7 @@ func IsBlockedAddr(addr netip.Addr, allowRFC1918 bool) bool {
 		addr.IsLinkLocalMulticast() ||
 		addr.IsInterfaceLocalMulticast() ||
 		addr.IsMulticast() ||
+		prefixThisNetwork.Contains(addr) ||
 		prefixAlibabaMeta.Contains(addr) ||
 		prefixAWSIPv6Meta.Contains(addr) ||
 		prefixBroadcastIPv4.Contains(addr) {
@@ -57,11 +59,11 @@ func IsBlockedAddr(addr netip.Addr, allowRFC1918 bool) bool {
 // the validated literal IP address to prevent DNS rebinding.
 // Because Go's http.Client uses the same Transport for HTTP redirects, redirected destinations
 // are validated at dial time before any HTTP bytes are sent.
-func SafeDialContext(allowRFC1918 bool) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	dialer := &net.Dialer{
-		Timeout:   5 * time.Second,
-		KeepAlive: 30 * time.Second,
-	}
+func safeDialContextWithDeps(
+	allowRFC1918 bool,
+	lookupFn func(ctx context.Context, network, host string) ([]netip.Addr, error),
+	dialFn func(ctx context.Context, network, addr string) (net.Conn, error),
+) func(ctx context.Context, network, addr string) (net.Conn, error) {
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
@@ -73,11 +75,11 @@ func SafeDialContext(allowRFC1918 bool) func(ctx context.Context, network, addr 
 			if IsBlockedAddr(ip, allowRFC1918) {
 				return nil, fmt.Errorf("%w: %s", ErrSSRFBlocked, ip.String())
 			}
-			return dialer.DialContext(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
+			return dialFn(ctx, network, net.JoinHostPort(ip.Unmap().String(), port))
 		}
 
 		// Resolve hostname and validate every returned IP (prevents round-robin / dual-stack bypass).
-		addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		addrs, err := lookupFn(ctx, "ip", host)
 		if err != nil {
 			return nil, err
 		}
@@ -90,15 +92,33 @@ func SafeDialContext(allowRFC1918 bool) func(ctx context.Context, network, addr 
 			}
 		}
 
-		// Dial the first validated literal IP to eliminate DNS rebinding.
-		targetIP := addrs[0].Unmap().String()
-		return dialer.DialContext(ctx, network, net.JoinHostPort(targetIP, port))
+		// Dial each validated literal IP in order until one succeeds (eliminates DNS rebinding
+		// while preserving multi-address / dual-stack fallback).
+		var lastErr error
+		for _, ip := range addrs {
+			targetIP := ip.Unmap().String()
+			conn, dialErr := dialFn(ctx, network, net.JoinHostPort(targetIP, port))
+			if dialErr == nil {
+				return conn, nil
+			}
+			lastErr = dialErr
+		}
+		return nil, lastErr
 	}
+}
+
+func SafeDialContext(allowRFC1918 bool) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	dialer := &net.Dialer{
+		Timeout:   5 * time.Second,
+		KeepAlive: 30 * time.Second,
+	}
+	return safeDialContextWithDeps(allowRFC1918, net.DefaultResolver.LookupNetIP, dialer.DialContext)
 }
 
 // NewSafeHTTPClient constructs an *http.Client protected by SafeDialContext.
 func NewSafeHTTPClient(timeout time.Duration, allowRFC1918 bool) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.Proxy = nil
 	transport.DialContext = SafeDialContext(allowRFC1918)
 	return &http.Client{
 		Timeout:   timeout,

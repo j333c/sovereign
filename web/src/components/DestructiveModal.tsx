@@ -36,6 +36,12 @@ export interface DestructiveModalProps {
   actionType: DestructiveActionType;
   serviceName?: string;
   isProcessing?: boolean;
+  /**
+   * Caller-provided error message shown inside the modal. Callers should clear
+   * this prop when opening/closing the modal (e.g. setError(null)); closing the
+   * modal also suppresses the last shown message internally so stale errors are
+   * not flashed on reopen.
+   */
   errorMessage?: string | null;
   onConfirm: (confirmationToken?: string) => Promise<void> | void;
   onClose: () => void;

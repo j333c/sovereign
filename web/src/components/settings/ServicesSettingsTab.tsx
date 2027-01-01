@@ -125,7 +125,7 @@ export function ServicesSettingsTab({
     <section className="rounded-xl border border-[#E5E7EB] bg-white p-6 shadow-xs">
       <h1 className="text-lg font-semibold text-[#0F172A]">{t.tabServices}</h1>
       <p className="mt-1 text-xs text-[#64748B]">
-        Enable or disable sovereign appliance modules without losing stored user data.
+        {t.servicesTabDesc}
       </p>
 
       <div className="mt-6 divide-y divide-[#F1F5F9]">

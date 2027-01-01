@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"sovereign/internal/ai"
+	"sovereign/internal/netutil"
 	"sovereign/internal/supervisor"
 	"strings"
 	"time"
@@ -175,7 +176,8 @@ func (s *Server) handleSetActiveAIPersona(w http.ResponseWriter, r *http.Request
 
 	var req ai.SetActivePersonaRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", fmt.Sprintf("Failed to parse request JSON: %v", err), r.URL.Path)
+		s.logger.Warn("failed to parse set active persona request", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", "The request body could not be parsed as valid JSON.", r.URL.Path)
 		return
 	}
 
@@ -190,7 +192,8 @@ func (s *Server) handleSetActiveAIPersona(w http.ResponseWriter, r *http.Request
 			s.writeProblem(w, http.StatusBadRequest, "Invalid Persona ID", fmt.Sprintf("Unknown persona ID: %s", req.ID), r.URL.Path)
 			return
 		}
-		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", fmt.Sprintf("Failed to activate persona: %v", err), r.URL.Path)
+		s.logger.Error("failed to activate persona", "persona_id", req.ID, "error", err)
+		s.writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "Unable to activate the selected persona right now. Please try again.", r.URL.Path)
 		return
 	}
 
@@ -231,7 +234,8 @@ func (s *Server) handleRAGSearch(w http.ResponseWriter, r *http.Request) {
 
 	var req ai.RAGSearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", fmt.Sprintf("Failed to decode JSON search request: %v", err), r.URL.Path)
+		s.logger.Warn("failed to decode RAG search request", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", "The search request could not be parsed as valid JSON.", r.URL.Path)
 		return
 	}
 
@@ -243,7 +247,7 @@ func (s *Server) handleRAGSearch(w http.ResponseWriter, r *http.Request) {
 	resp, err := engine.Search(r.Context(), req)
 	if err != nil {
 		s.logger.Error("rag search failed", "query", req.Query, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "Document Search Failed", fmt.Sprintf("Failed to execute document search: %v", err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "Document Search Failed", "Unable to search your documents right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -267,7 +271,8 @@ func (s *Server) handleRAGQuery(w http.ResponseWriter, r *http.Request) {
 
 	var req ai.RAGQueryRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", fmt.Sprintf("Failed to decode JSON query request: %v", err), r.URL.Path)
+		s.logger.Warn("failed to decode RAG query request", "error", err)
+		s.writeProblem(w, http.StatusBadRequest, "Invalid Request Body", "The query request could not be parsed as valid JSON.", r.URL.Path)
 		return
 	}
 
@@ -317,7 +322,7 @@ func (s *Server) handleRAGQuery(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.logger.Error("rag query execution failed", "query", req.Query, "error", err)
-		s.writeProblem(w, http.StatusInternalServerError, "RAG Query Failed", fmt.Sprintf("RAG query failed: %v", err), r.URL.Path)
+		s.writeProblem(w, http.StatusInternalServerError, "RAG Query Failed", "Unable to complete your document question right now. Please try again in a moment.", r.URL.Path)
 		return
 	}
 
@@ -424,7 +429,17 @@ func (s *Server) handleDownloadAIModel(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		if errors.Is(err, ai.ErrInsufficientStorageSpace) {
 			s.logger.Warn("insufficient storage for model download", "url", req.URL, "error", err)
-			s.writeProblemWithType(w, "https://sovereign.local/errors/insufficient-storage", http.StatusInsufficientStorage, "Insufficient Storage", "There is not enough free storage space for this model (including the 5 GB safety buffer).", r.URL.Path)
+			detail := "There is not enough free storage space for this model (including the 5 GB safety buffer)."
+			var spaceErr *ai.StorageSpaceError
+			if errors.As(err, &spaceErr) {
+				detail = fmt.Sprintf("There is not enough free storage space for this model: available %d bytes, required %d bytes (including %d bytes safety buffer).", spaceErr.AvailableBytes, spaceErr.RequiredBytes, spaceErr.BufferBytes)
+			}
+			s.writeProblemWithType(w, "https://sovereign.local/errors/insufficient-storage", http.StatusInsufficientStorage, "Insufficient Storage", detail, r.URL.Path)
+			return
+		}
+		if errors.Is(err, netutil.ErrSSRFBlocked) {
+			s.logger.Warn("blocked disallowed model download destination", "url", req.URL, "error", err)
+			s.writeProblem(w, http.StatusBadRequest, "Invalid Download URL", "This download URL points to a restricted network address and cannot be used.", r.URL.Path)
 			return
 		}
 		if errors.Is(err, ai.ErrDownloadInProgress) {

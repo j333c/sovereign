@@ -489,7 +489,11 @@ func (e *EnrichmentEngine) enrichDisc(ctx context.Context, discDirPath string) e
 				e.deferredDiscsMu.Unlock()
 				return fmt.Errorf("metadata enrichment deferred: %w", err)
 			}
-			e.logger.Warn("music metadata query failed; using offline label fallback", "error", err, "title", parsed.Title)
+			if errors.Is(err, ErrExternalMetadataDisabled) {
+				e.logger.Debug("external music metadata disabled; using offline label fallback", "title", parsed.Title)
+			} else {
+				e.logger.Warn("music metadata query failed; using offline label fallback", "error", err, "title", parsed.Title)
+			}
 			artist := parsed.Artist
 			if artist == "" {
 				artist = "Unknown Artist"

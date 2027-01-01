@@ -41,7 +41,7 @@ export interface AISettingsTabProps {
   actionError: { title: string; detail?: string } | null;
   setActionError: (val: { title: string; detail?: string } | null) => void;
   generationPreset: string;
-  onPresetChange: (preset: string) => void;
+  onPresetChange: (preset: "precise" | "balanced" | "creative") => void;
   onContextLengthChange: (len: number) => Promise<void> | void;
   sliderGpuLayers: number | null;
   setSliderGpuLayers: (val: number | null) => void;
@@ -368,8 +368,11 @@ export function AISettingsTab({
                 data-testid="gpu-layers-value"
               >
                 {isCpuOnly
-                  ? "0 layers (CPU)"
-                  : `${sliderGpuLayers ?? aiSettings?.gpu_layers ?? 0} layers`}
+                  ? t.gpuLayersZeroCpu
+                  : t.gpuLayersCount.replace(
+                      "{count}",
+                      String(sliderGpuLayers ?? aiSettings?.gpu_layers ?? 0)
+                    )}
               </span>
             </div>
 
@@ -491,7 +494,7 @@ export function AISettingsTab({
             {t.installedModelsTitle}
           </h2>
           <span className="text-xs text-[#64748B]">
-            {models.length} {models.length === 1 ? "model" : "models"}
+            {models.length} {models.length === 1 ? t.modelCountSingular : t.modelCountPlural}
           </span>
         </div>
 

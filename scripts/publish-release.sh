@@ -223,12 +223,12 @@ fi
 # 5. Extract or Generate Release Notes
 RELEASE_NOTES=""
 if [ -f "$REPO_ROOT/scripts/extract-changelog.py" ]; then
-  if python3 "$REPO_ROOT/scripts/extract-changelog.py" "$TAG" >/dev/null 2>&1; then
-    RELEASE_NOTES="$(python3 "$REPO_ROOT/scripts/extract-changelog.py" "$TAG")"
+  if python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$TARGET_REPO/CHANGELOG.md" "$TAG" >/dev/null 2>&1; then
+    RELEASE_NOTES="$(python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$TARGET_REPO/CHANGELOG.md" "$TAG")"
     log_ok "Loaded release notes for '${TAG}' from CHANGELOG.md"
   else
     log_warn "Tag '${TAG}' not found in CHANGELOG.md. Falling back to git commit log."
-    RELEASE_NOTES="$(python3 "$REPO_ROOT/scripts/extract-changelog.py" --fallback-git "$TAG")"
+    RELEASE_NOTES="$(python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$TARGET_REPO/CHANGELOG.md" --fallback-git "$TAG")"
   fi
 fi
 

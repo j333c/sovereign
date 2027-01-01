@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { DashboardTranslations } from "@/lib/i18n";
 import { DestructiveActionType } from "@/components/DestructiveModal";
@@ -33,10 +33,19 @@ export function SystemSettingsTab({
 }: SystemSettingsTabProps) {
   const [selectedChannel, setSelectedChannel] = useState<string>(currentChannel);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     setSelectedChannel(currentChannel);
   }, [currentChannel]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleChannelSelect = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const nextChannel = e.target.value;
@@ -55,7 +64,10 @@ export function SystemSettingsTab({
       try {
         await onChannelChange(nextChannel);
         setToastMessage(t.channelToastSuccess);
-        setTimeout(() => setToastMessage(null), 4000);
+        if (toastTimerRef.current) {
+          clearTimeout(toastTimerRef.current);
+        }
+        toastTimerRef.current = setTimeout(() => setToastMessage(null), 4000);
       } catch {
         setSelectedChannel(currentChannel);
       }

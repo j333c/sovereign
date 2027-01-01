@@ -65,9 +65,9 @@ def extract_section_from_changelog(changelog_path, tag):
     raw_tag = strip_single_v_prefix(tag)
     if raw_tag.startswith(("v", "V")):
         # Input had multiple leading v/V characters; require exact tag match.
-        tag_pattern = rf"^##\s*\[{re.escape(tag)}\](?:\s*-\s*([^\n]+))?[ \t]*$"
+        tag_pattern = rf"^##[ \t]*\[{re.escape(tag)}\](?:[ \t]*-[ \t]*([^\n]+))?[ \t]*$"
     else:
-        tag_pattern = rf"^##\s*\[v?{re.escape(raw_tag)}\](?:\s*-\s*([^\n]+))?[ \t]*$"
+        tag_pattern = rf"^##[ \t]*\[v?{re.escape(raw_tag)}\](?:[ \t]*-[ \t]*([^\n]+))?[ \t]*$"
 
     match = re.search(tag_pattern, content, re.IGNORECASE | re.MULTILINE)
     if not match:
@@ -76,7 +76,7 @@ def extract_section_from_changelog(changelog_path, tag):
     start_idx = match.start()
 
     # Find the next section starting with "## [" at line start
-    next_match = re.search(r"\n##\s*\[", content[match.end():])
+    next_match = re.search(r"\n##[ \t]*\[", content[match.end():])
     if next_match:
         end_idx = match.end() + next_match.start()
         section_text = content[start_idx:end_idx]
@@ -163,7 +163,7 @@ def main():
     args = parser.parse_args()
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    changelog_path = args.file or os.path.join(repo_root, "CHANGELOG.md")
+    changelog_path = args.file or os.path.join(resolve_git_cwd(repo_root), "CHANGELOG.md")
 
     section = extract_section_from_changelog(changelog_path, args.tag)
 

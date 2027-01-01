@@ -400,6 +400,23 @@ export interface DashboardTranslations {
   refreshLabel: string;
   loadingHistory: string;
   idlePowerLabel: string;
+
+  // Hardening localization parity (Epic 11 follow-up)
+  gpuLayersZeroCpu: string;
+  gpuLayersCount: string;
+  modelCountSingular: string;
+  modelCountPlural: string;
+  servicesTabDesc: string;
+  logMessage: string;
+  nasTestFailed: string;
+  nasMountFailed: string;
+  operationFailed: string;
+  rollbackFailedDetail: string;
+  restartFailedDetail: string;
+  switchModelFailed: string;
+  deleteModelFailed: string;
+  downloadInitFailed: string;
+  reloadFailed: string;
 }
 
 

@@ -60,6 +60,26 @@ func TestModelDownloader_BlocksSSRFAndRedirect(t *testing.T) {
 	}
 }
 
+func TestModelDownloader_StartDownloadFailsFastOnSSRF(t *testing.T) {
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir: t.TempDir(),
+	})
+
+	prog, err := mgr.StartDownload(context.Background(), AIModelDownloadRequest{
+		URL:      "http://127.0.0.1:8080/blocked-model.gguf",
+		Filename: "blocked-model.gguf",
+	})
+	if !errors.Is(err, netutil.ErrSSRFBlocked) {
+		t.Fatalf("expected StartDownload to return ErrSSRFBlocked, got %v", err)
+	}
+	if prog != nil {
+		t.Fatalf("expected nil progress when SSRF blocks download, got %+v", prog)
+	}
+	if downloads := mgr.ListDownloads(); len(downloads) != 0 {
+		t.Fatalf("expected no background download job created, found %d", len(downloads))
+	}
+}
+
 func TestModelManager_NoFabricatedMetricsOrLogs(t *testing.T) {
 	dir := t.TempDir()
 	modelPath := filepath.Join(dir, "test.gguf")

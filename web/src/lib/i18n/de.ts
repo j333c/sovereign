@@ -386,4 +386,21 @@ export const de: DashboardTranslations = {
     refreshLabel: "Aktualisieren",
     loadingHistory: "Verlauf wird geladen...",
     idlePowerLabel: "Ruheverbrauch",
+
+    // Hardening localization parity (Epic 11 follow-up)
+    gpuLayersZeroCpu: "0 Schichten (CPU)",
+    gpuLayersCount: "{count} Schichten",
+    modelCountSingular: "Modell",
+    modelCountPlural: "Modelle",
+    servicesTabDesc: "Aktivieren oder deaktivieren Sie Sovereign-Module ohne Verlust gespeicherter Benutzerdaten.",
+    logMessage: "Meldung",
+    nasTestFailed: "NAS-Verbindung konnte nicht überprüft werden.",
+    nasMountFailed: "NAS-Freigabe konnte nicht eingebunden werden.",
+    operationFailed: "Vorgang fehlgeschlagen.",
+    rollbackFailedDetail: "Beim Zurücksetzen des Dienstes ist ein unerwarteter Fehler aufgetreten.",
+    restartFailedDetail: "Beim Neustarten des Dienstes ist ein unerwarteter Fehler aufgetreten.",
+    switchModelFailed: "Modellwechsel fehlgeschlagen",
+    deleteModelFailed: "Modell konnte nicht gelöscht werden",
+    downloadInitFailed: "Download konnte nicht gestartet werden.",
+    reloadFailed: "Neuladen fehlgeschlagen",
 };

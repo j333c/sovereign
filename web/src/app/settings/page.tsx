@@ -21,7 +21,6 @@ import {
   AIModelInfo,
   AIModelDownloadProgress,
   AISettingsResponse,
-  AISettingsUpdateRequest,
   AIInferenceLogEntry,
   ProblemDetailsError,
   DiskInfo,
@@ -245,11 +244,11 @@ export default function SettingsPage({
         setNasTestMessage(t.nasTestSuccess);
       } else {
         setNasTestStatus("error");
-        setNasTestMessage(res.message || "Failed to verify NAS connection");
+        setNasTestMessage(res.message || t.nasTestFailed);
       }
     } catch (err: any) {
       setNasTestStatus("error");
-      setNasTestMessage(err.detail || err.message || "Failed to test NAS connection");
+      setNasTestMessage(err.detail || err.message || t.nasTestFailed);
     }
   };
 
@@ -270,7 +269,7 @@ export default function SettingsPage({
       void loadStorageState();
     } catch (err: any) {
       setNasMountStatus("error");
-      setNasMountMessage(err.detail || err.message || "Failed to mount NAS share");
+      setNasMountMessage(err.detail || err.message || t.nasMountFailed);
     }
   };
 
@@ -387,7 +386,7 @@ export default function SettingsPage({
         void loadServicesState();
       }
     } catch (err: any) {
-      setDestructiveError(err.detail || err.message || "Operation failed");
+      setDestructiveError(err.detail || err.message || t.operationFailed);
     } finally {
       setIsDestructiveProcessing(false);
     }
@@ -409,7 +408,7 @@ export default function SettingsPage({
   const [showLogsModal, setShowLogsModal] = useState<boolean>(false);
   const [modelToDelete, setModelToDelete] = useState<string | null>(null);
   const [generationPreset, setGenerationPreset] = useState<string>(
-    (initialAISettings as (AISettingsResponse & { preset?: string }) | null)?.preset || "balanced"
+    initialAISettings?.preset || "balanced"
   );
   const [actionError, setActionError] = useState<{ title: string; detail?: string } | null>(initialActionError);
   const [sliderGpuLayers, setSliderGpuLayers] = useState<number | null>(null);
@@ -479,7 +478,16 @@ export default function SettingsPage({
   const selectTab = (tabId: string) => {
     setActiveTab(tabId);
     if (typeof window !== "undefined") {
-      window.location.hash = tabId === "ai" ? "ai" : tabId;
+      const nextHash = `#${tabId}`;
+      const params = new URLSearchParams(window.location.search);
+      if (params.has("tab")) {
+        params.delete("tab");
+        const query = params.toString();
+        const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}${nextHash}`;
+        window.history.replaceState(null, "", nextUrl);
+      } else {
+        window.location.hash = tabId;
+      }
     }
   };
 
@@ -510,9 +518,8 @@ export default function SettingsPage({
 
       if (settingsRes) {
         setAiSettings(settingsRes);
-        const persistedPreset = (settingsRes as AISettingsResponse & { preset?: string }).preset;
-        if (persistedPreset) {
-          setGenerationPreset(persistedPreset);
+        if (settingsRes.preset) {
+          setGenerationPreset(settingsRes.preset);
         }
       }
       if (modelsRes) {
@@ -629,7 +636,7 @@ export default function SettingsPage({
     } catch (err: unknown) {
       setRollbackServiceTarget(null);
       let title = t.rollbackFailed;
-      let detail = "An unexpected error occurred while rolling back the service.";
+      let detail = t.rollbackFailedDetail;
       if (err instanceof ProblemDetailsError) {
         title = err.title || title;
         detail = err.detail || detail;
@@ -653,7 +660,7 @@ export default function SettingsPage({
       if (err instanceof ProblemDetailsError) {
         setActionError({ title: err.title, detail: err.detail });
       } else if (err instanceof Error) {
-        setActionError({ title: "Failed to switch model", detail: err.message });
+        setActionError({ title: t.switchModelFailed, detail: err.message });
       }
     } finally {
       setActivatingModel(null);
@@ -672,7 +679,7 @@ export default function SettingsPage({
       if (err instanceof ProblemDetailsError) {
         setActionError({ title: err.title, detail: err.detail });
       } else if (err instanceof Error) {
-        setActionError({ title: "Failed to delete model", detail: err.message });
+        setActionError({ title: t.deleteModelFailed, detail: err.message });
       }
     }
   };
@@ -707,7 +714,7 @@ export default function SettingsPage({
       } else if (err instanceof Error) {
         setDownloadError(err.message);
       } else {
-        setDownloadError("Download failed to initiate");
+        setDownloadError(t.downloadInitFailed);
       }
     } finally {
       setIsStartingDownload(false);
@@ -770,16 +777,15 @@ export default function SettingsPage({
     }
   };
 
-  const handlePresetChange = async (preset: string) => {
+  const handlePresetChange = async (preset: "precise" | "balanced" | "creative") => {
     const previousPreset = generationPreset;
     setGenerationPreset(preset);
     try {
       setActionError(null);
-      const updated = await client.updateAISettings({ preset } as AISettingsUpdateRequest & { preset: string });
+      const updated = await client.updateAISettings({ preset });
       setAiSettings(updated);
-      const persistedPreset = (updated as AISettingsResponse & { preset?: string })?.preset;
-      if (persistedPreset) {
-        setGenerationPreset(persistedPreset);
+      if (updated?.preset) {
+        setGenerationPreset(updated.preset);
       }
     } catch (err: unknown) {
       setGenerationPreset(previousPreset);
@@ -803,7 +809,7 @@ export default function SettingsPage({
       if (err instanceof ProblemDetailsError) {
         setActionError({ title: err.title, detail: err.detail });
       } else if (err instanceof Error) {
-        setActionError({ title: "Reload failed", detail: err.message });
+        setActionError({ title: t.reloadFailed, detail: err.message });
       }
     } finally {
       setIsReloading(false);
@@ -1108,7 +1114,7 @@ export default function SettingsPage({
                     <tr className="border-b border-[#E5E7EB] text-[#64748B] font-semibold">
                       <th className="pb-2 pr-3">{t.logTimestamp}</th>
                       <th className="pb-2 px-3">{t.logStatus}</th>
-                      <th className="pb-2 px-3">Message</th>
+                      <th className="pb-2 px-3">{t.logMessage}</th>
                       <th className="pb-2 px-3">{t.logCompletionTokens}</th>
                       <th className="pb-2 px-3">{t.logLatency}</th>
                       <th className="pb-2 pl-3">{t.logSpeed}</th>

@@ -386,4 +386,21 @@ export const fr: DashboardTranslations = {
     refreshLabel: "Actualiser",
     loadingHistory: "Chargement de l'historique...",
     idlePowerLabel: "Consommation au repos",
+
+    // Hardening localization parity (Epic 11 follow-up)
+    gpuLayersZeroCpu: "0 couches (CPU)",
+    gpuLayersCount: "{count} couches",
+    modelCountSingular: "modèle",
+    modelCountPlural: "modèles",
+    servicesTabDesc: "Activez ou désactivez les modules Sovereign sans perdre les données enregistrées.",
+    logMessage: "Message",
+    nasTestFailed: "Impossible de vérifier la connexion NAS.",
+    nasMountFailed: "Impossible de monter le partage NAS.",
+    operationFailed: "L'opération a échoué.",
+    rollbackFailedDetail: "Une erreur inattendue s'est produite lors de la restauration du service.",
+    restartFailedDetail: "Une erreur inattendue s'est produite lors du redémarrage du service.",
+    switchModelFailed: "Impossible de changer de modèle",
+    deleteModelFailed: "Impossible de supprimer le modèle",
+    downloadInitFailed: "Impossible de démarrer le téléchargement.",
+    reloadFailed: "Échec du rechargement",
 };

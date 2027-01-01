@@ -122,14 +122,22 @@ test_publish_release_loads_changelog_notes() {
   git init -q -b main
   git config user.name "Test User"
   git config user.email "test@example.com"
-  cp "$REPO_ROOT/CHANGELOG.md" "$repo/"
+  cat << 'EOF' > "$repo/CHANGELOG.md"
+# Changelog
+
+## [v98.76.54] - 2027-02-01
+
+### Added
+- Fixture-only changelog entry for isolated release lookup test
+EOF
   cp "$REPO_ROOT/scripts/extract-changelog.py" "$repo/scripts/"
   git add CHANGELOG.md scripts/extract-changelog.py
   git commit -q -m "init"
 
   local output
-  output="$(SOVEREIGN_DIR="$repo" "$PUBLISH_SCRIPT" --dry-run --skip-tests --allow-dirty v1.0.0-rc.2 2>&1)"
-  echo "$output" | grep -q "Loaded release notes for 'v1.0.0-rc.2' from CHANGELOG.md"
+  output="$(SOVEREIGN_DIR="$repo" "$PUBLISH_SCRIPT" --dry-run --skip-tests --allow-dirty v98.76.54 2>&1)"
+  echo "$output" | grep -q "Loaded release notes for 'v98.76.54' from CHANGELOG.md" &&
+    echo "$output" | grep -q "Fixture-only changelog entry for isolated release lookup test"
 }
 
 test_changelog_anchored_heading_and_cleanup() {
@@ -138,6 +146,9 @@ test_changelog_anchored_heading_and_cleanup() {
 # Changelog
 
 See notes inline about ## [v9.9.9] and ### [v1.2.3].
+
+##
+[v8.8.8] - 2026-12-05
 
 ## [v1.2.3] - 2026-12-01
 
@@ -157,6 +168,12 @@ EOF
   # Inline mention must NOT match
   if python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$fixture" v9.9.9 >/dev/null 2>&1; then
     echo "Inline mention v9.9.9 matched unexpectedly" >&2
+    return 1
+  fi
+
+  # Multiline heading split across lines must NOT match
+  if python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$fixture" v8.8.8 >/dev/null 2>&1; then
+    echo "Multiline heading ##\\n[v8.8.8] matched unexpectedly" >&2
     return 1
   fi
 
