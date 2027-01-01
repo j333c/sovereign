@@ -332,10 +332,10 @@ else
     printf "  GitHub ahead: ${YELLOW}%s${RESET} commit(s)\n" "$GITHUB_AHEAD"
 
     if [ "$ORIGIN_AHEAD" != "0" ] && [ "$GITHUB_AHEAD" = "0" ]; then
-      printf "\n${BOLD}Remedy:${RESET} Push pending commits to the public distribution remote:\n"
+      printf "\n%bRemedy:%b Push pending commits to the public distribution remote:\n" "$BOLD" "$RESET"
       printf "  git push github %s\n" "$BRANCH"
     elif [ "$GITHUB_AHEAD" != "0" ] && [ "$ORIGIN_AHEAD" = "0" ]; then
-      printf "\n${BOLD}Remedy:${RESET} Reconcile public distribution commits with internal origin:\n"
+      printf "\n%bRemedy:%b Reconcile public distribution commits with internal origin:\n" "$BOLD" "$RESET"
       printf "  git push origin refs/remotes/github/%s:%s\n" "$BRANCH" "$BRANCH"
     else
       printf "\n${BOLD}Remedy:${RESET} Remotes have diverged. Inspect git log between 'refs/remotes/origin/%s' and 'refs/remotes/github/%s'.\n" "$BRANCH" "$BRANCH"

@@ -22,7 +22,7 @@ run_test() {
   echo -n "Running test: $name ... "
   # Run in isolated subshell
   local result=0
-  output="$(( "$@" ) 2>&1)" || result=$?
+  output="$( ( "$@" ) 2>&1 )" || result=$?
 
   if [ "$result" -eq 0 ]; then
     if echo "$output" | grep -q "^SKIP:"; then
@@ -177,7 +177,7 @@ EOF
     local output
     output="$(OS_RELEASE_FILE="$os_file" bash "$INSTALLER" --dry-run 2>&1)"
     if ! echo "$output" | grep -q "$expected_str"; then
-      echo "Failed OS detection for $distro: expected '$expected_str', got output:\n$output" >&2
+      printf "Failed OS detection for %s: expected '%s', got output:\n%s\n" "$distro" "$expected_str" "$output" >&2
       return 1
     fi
   done

@@ -173,7 +173,7 @@ EOF
 
   # Multiline heading split across lines must NOT match
   if python3 "$REPO_ROOT/scripts/extract-changelog.py" -f "$fixture" v8.8.8 >/dev/null 2>&1; then
-    echo "Multiline heading ##\\n[v8.8.8] matched unexpectedly" >&2
+    printf 'Multiline heading ##\\n[v8.8.8] matched unexpectedly\n' >&2
     return 1
   fi
 

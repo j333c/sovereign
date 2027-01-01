@@ -38,12 +38,10 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   CYAN="\033[0;36m"
   RESET="\033[0m"
 else
-  BOLD=""
   GREEN=""
   BLUE=""
   YELLOW=""
   RED=""
-  CYAN=""
   RESET=""
 fi
 
@@ -163,7 +161,6 @@ fi
 
 # Audit tracking
 ERRORS=0
-WARNINGS=0
 TOTAL_CHECKED=0
 
 # Validate an image tag

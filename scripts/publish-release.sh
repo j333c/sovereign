@@ -39,7 +39,6 @@ else
   BLUE=""
   YELLOW=""
   RED=""
-  CYAN=""
   RESET=""
 fi
 
@@ -143,14 +142,9 @@ cd "$TARGET_REPO"
 STABLE_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+$'
 PREVIEW_PATTERN='^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$'
 
-IS_STABLE=false
-IS_PREVIEW=false
-
 if [[ "$TAG" =~ $STABLE_PATTERN ]]; then
-  IS_STABLE=true
   log_info "Release Channel: ${GREEN}${BOLD}Stable${RESET} (${TAG})"
 elif [[ "$TAG" =~ $PREVIEW_PATTERN ]]; then
-  IS_PREVIEW=true
   log_info "Release Channel: ${YELLOW}${BOLD}Preview${RESET} (${TAG})"
 else
   log_error "Release tag '${TAG}' is invalid."
@@ -239,9 +233,9 @@ fi
 # 6. Handle Dry-Run Mode
 if [ "$DRY_RUN" = true ]; then
   log_ok "Dry-run validation successful for release tag ${BOLD}${TAG}${RESET}."
-  printf "\n${BOLD}Release Notes:${RESET}\n"
+  printf "\n%bRelease Notes:%b\n" "$BOLD" "$RESET"
   echo "$RELEASE_NOTES"
-  printf "\n${BOLD}Planned Actions (skipped due to --dry-run):${RESET}\n"
+  printf "\n%bPlanned Actions (skipped due to --dry-run):%b\n" "$BOLD" "$RESET"
   printf "  1. git tag -a '%s' -m <release-notes>\n" "$TAG"
   printf "  2. git push origin '%s'\n" "$TAG"
   printf "  3. git push github '%s'\n" "$TAG"
@@ -281,11 +275,11 @@ fi
 
 log_ok "Release ${BOLD}${TAG}${RESET} successfully published and verified across both remotes!"
 
-printf "\n${BOLD}${GREEN}==============================================================================${RESET}\n"
-printf "${BOLD}${GREEN}  Release %s Successfully Published & Verified!${RESET}\n" "$TAG"
-printf "${BOLD}${GREEN}==============================================================================${RESET}\n"
-printf "  • Dual-Remote Tag Parity: ${GREEN}VERIFIED${RESET} (origin & github)\n"
-printf "  • GitHub Actions Pipeline: ${BLUE}TRIGGERED${RESET}\n"
+printf "\n%b%b==============================================================================%b\n" "$BOLD" "$GREEN" "$RESET"
+printf "%b%b  Release %s Successfully Published & Verified!%b\n" "$BOLD" "$GREEN" "$TAG" "$RESET"
+printf "%b%b==============================================================================%b\n" "$BOLD" "$GREEN" "$RESET"
+printf "  • Dual-Remote Tag Parity: %bVERIFIED%b (origin & github)\n" "$GREEN" "$RESET"
+printf "  • GitHub Actions Pipeline: %bTRIGGERED%b\n" "$BLUE" "$RESET"
 printf "    ↳ Workflow: https://github.com/j333c/sovereign/actions?query=workflow%%3A%%22Release+Pipeline%%22\n"
 printf "    ↳ Automated on GitHub:\n"
 printf "      - Full verification test suite execution\n"
@@ -293,5 +287,5 @@ printf "      - Multi-architecture daemon cross-compilation (linux/amd64, linux/
 printf "      - SHA256SUMS generation\n"
 printf "      - Official GitHub Release creation with release notes & assets\n"
 printf "  • Appliance Discovery: Active appliances will discover %s over Smart HTTP\n" "$TAG"
-printf "${BOLD}${GREEN}==============================================================================${RESET}\n\n"
+printf "%b%b==============================================================================%b\n\n" "$BOLD" "$GREEN" "$RESET"
 
