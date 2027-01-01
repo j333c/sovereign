@@ -34,6 +34,8 @@ var RequiredDataSubdirectories = []string{
 }
 
 // EnsureDataLayout verifies and recursively creates missing subdirectories under the given data root.
+// Subdirectories that are active network mount points (e.g. CIFS/NFS shares under /data/media)
+// are skipped so a temporarily unreachable NAS never blocks or crash-loops daemon startup.
 func EnsureDataLayout(dataRoot string) error {
 	if dataRoot == "" {
 		return fmt.Errorf("data root directory path cannot be empty")
@@ -41,6 +43,9 @@ func EnsureDataLayout(dataRoot string) error {
 
 	for _, sub := range RequiredDataSubdirectories {
 		dir := filepath.Join(dataRoot, sub)
+		if isNetworkMountActive(dir) || isUnderNetworkMount(dir) {
+			continue
+		}
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			return fmt.Errorf("failed to create data directory %q: %w", dir, err)
 		}
@@ -381,14 +386,39 @@ func isNetworkMountActive(mountPoint string) bool {
 		if len(fields) < 3 {
 			continue
 		}
-		if filepath.Clean(fields[1]) == cleanTarget {
-			fstype := strings.ToLower(fields[2])
-			if fstype == "cifs" || fstype == "nfs" || fstype == "nfs4" || fstype == "smb3" {
-				return true
-			}
+		if filepath.Clean(fields[1]) == cleanTarget && isNetworkFSType(fields[2]) {
+			return true
 		}
 	}
 	return false
+}
+
+func isUnderNetworkMount(path string) bool {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	cleanPath := filepath.Clean(path)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 || !isNetworkFSType(fields[2]) {
+			continue
+		}
+		mp := filepath.Clean(fields[1])
+		if cleanPath == mp || strings.HasPrefix(cleanPath, mp+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+func isNetworkFSType(fstype string) bool {
+	switch strings.ToLower(fstype) {
+	case "cifs", "nfs", "nfs4", "smb3":
+		return true
+	default:
+		return false
+	}
 }
 
 // StartProbing starts the background health monitoring loop.
