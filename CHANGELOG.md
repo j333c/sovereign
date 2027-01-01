@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.11] - 2027-01-01
+
+Direct `/media/web/` Jellyfin redirect, Avahi daemon restart fix, and shared NAS mount propagation with startup auto-remount.
+
+### Fixed
+- **Jellyfin `/media/web/` redirect (`internal/ingress/caddy.go`, `web/src/app/page.tsx`):** Redirected `/media` and `/media/` directly to `/media/web/` (HTTP 301) and updated the dashboard Video Streaming link to `/media/web/`, bypassing Jellyfin's relative `302 Location: web/` response that caused aborted browser navigations.
+- **Avahi alias restart (`install.sh`):** Changed `systemctl reload avahi-daemon` to `systemctl restart avahi-daemon` in `configure_avahi_alias` and `remove_avahi_alias` so `/etc/avahi/hosts` updates take effect immediately.
+- **NAS mount propagation & auto-remount (`docker-compose.yml`, `internal/supervisor/docker.go`, `internal/storage/storage.go`, `cmd/sovereign-daemon/server.go`):** Mounted `${SOVEREIGN_DATA_DIR:-/data}:/data:rshared` on `sovereign-daemon`, added `:rslave` bind propagation on spoke `/media` mounts so mounted shares are visible inside Jellyfin/Navidrome/Audiobookshelf, and added `RestoreNASMount` during daemon startup to automatically remount persisted NAS shares.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.11`.
+
+---
+
 ## [v1.0.0-rc.10] - 2027-01-01
 
 Subpath trailing-slash redirects, Jellyfin config layout fix, image pull progress UI, and Avahi `sovereign.local` host alias.
