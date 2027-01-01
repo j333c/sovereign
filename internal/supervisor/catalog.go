@@ -91,5 +91,24 @@ func DefaultServiceCatalog() map[string]ServiceDef {
 				"state/services/openwebui:/app/backend/data",
 			},
 		},
+		ServiceRipper: {
+			ID:                  ServiceRipper,
+			Name:                "Disc Ripper",
+			Description:         "Optical Disc Ripping",
+			Image:               ImageRipper,
+			MemLimitBytes:       MemLimitRipper,
+			MemReservationBytes: MemReservationRipper,
+			Port:                0,
+			Subpath:             "",
+			VolumeTemplates: []string{
+				"media/movies:/data/media/movies",
+				"media/tv:/data/media/tv",
+				"media/music:/data/media/music",
+				"media/staging/discs:/data/media/staging/discs",
+				"state/services/ripper:/data/state/ripper",
+				"state/services/ripper/lib:/opt/ripper/lib:ro",
+				"state/keys:/data/state/keys:ro",
+			},
+		},
 	}
 }

@@ -58,8 +58,8 @@ func TestSupervisor_InitialListServices_InactiveAndNotDownloaded(t *testing.T) {
 		t.Fatalf("ListServices failed: %v", err)
 	}
 
-	if len(services) != 6 {
-		t.Fatalf("expected 6 services, got %d", len(services))
+	if len(services) != 7 {
+		t.Fatalf("expected 7 services, got %d", len(services))
 	}
 
 	expectedIDs := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI}

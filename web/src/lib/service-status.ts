@@ -14,6 +14,10 @@ export const SERVICE_ID_MAP: Record<string, string> = {
   "llama-server": "ai",
   llama: "ai",
   ai: "ai",
+  ripper: "optical",
+  optical: "optical",
+  dvd: "optical",
+  "disc-ripper": "optical",
 };
 
 export const BACKEND_SERVICE_MAP: Record<string, string> = {
@@ -21,6 +25,7 @@ export const BACKEND_SERVICE_MAP: Record<string, string> = {
   audio: "navidrome",
   dms: "paperless",
   ai: "llama",
+  optical: "ripper",
 };
 
 export function mapServiceStatus(status?: string, health?: string): StatusLevel {

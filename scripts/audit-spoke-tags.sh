@@ -154,7 +154,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$DOCKERFILES_CUSTOM" = false ]; then
-  DOCKERFILES=("$REPO_ROOT/Dockerfile.daemon" "$REPO_ROOT/web/Dockerfile")
+  DOCKERFILES=("$REPO_ROOT/Dockerfile.daemon" "$REPO_ROOT/Dockerfile.ripper" "$REPO_ROOT/web/Dockerfile")
 fi
 
 # Audit tracking
@@ -394,6 +394,13 @@ if [ -d "$SUPERVISOR_DIR" ]; then
   if [ -f "$LLAMA_GO" ]; then
     LLAMA_IMG="$(grep -E 'ImageLlama\s*=\s*' "$LLAMA_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
     [ -n "$LLAMA_IMG" ] && { validate_image_pin "llama" "$LLAMA_IMG" "$LLAMA_GO" || true; }
+  fi
+
+  # Scan ripper.go
+  RIPPER_GO="$SUPERVISOR_DIR/ripper.go"
+  if [ -f "$RIPPER_GO" ]; then
+    RIPPER_IMG="$(grep -E 'ImageRipper\s*=\s*' "$RIPPER_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+    [ -n "$RIPPER_IMG" ] && { validate_image_pin "ripper" "$RIPPER_IMG" "$RIPPER_GO" || true; }
   fi
 else
   log_warn "Supervisor directory not found at $SUPERVISOR_DIR (skipping)"

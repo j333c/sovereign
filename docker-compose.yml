@@ -81,6 +81,29 @@ services:
     networks:
       - sovereign-control
 
+  # Optional optical disc ripping & remuxing add-on (no libdvdcss bundled).
+  # Build locally on hosts with an optical drive: docker compose --profile optical build sovereign-ripper
+  sovereign-ripper:
+    profiles: ["optical"]
+    build:
+      context: .
+      dockerfile: Dockerfile.ripper
+    image: sovereign-ripper:1.0.0-rc.18
+    container_name: sovereign-ripper
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${SOVEREIGN_DATA_DIR:-/data}/media/movies:/data/media/movies
+      - ${SOVEREIGN_DATA_DIR:-/data}/media/tv:/data/media/tv
+      - ${SOVEREIGN_DATA_DIR:-/data}/media/music:/data/media/music
+      - ${SOVEREIGN_DATA_DIR:-/data}/media/staging/discs:/data/media/staging/discs
+      - ${SOVEREIGN_DATA_DIR:-/data}/state/services/ripper:/data/state/ripper
+      - ${SOVEREIGN_DATA_DIR:-/data}/state/services/ripper/lib:/opt/ripper/lib:ro
+      - ${SOVEREIGN_DATA_DIR:-/data}/state/keys:/data/state/keys:ro
+    networks:
+      - sovereign-control
+
 volumes:
   caddy-admin:
 

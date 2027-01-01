@@ -430,4 +430,7 @@ export const es: DashboardTranslations = {
     manageServices: "Gestionar servicios",
     restartShort: "Reiniciar",
     activateFailed: "No se pudo iniciar este servicio en este momento.",
+    opticalTitle: "Ripeador de discos",
+    opticalSubtitle: "Complemento opcional",
+    opticalDesc: "Módulo aislado para leer y remultiplexar discos ópticos (sin bibliotecas de descifrado incluidas).",
 };

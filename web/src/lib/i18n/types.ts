@@ -444,6 +444,9 @@ export interface DashboardTranslations {
   manageServices: string;
   restartShort: string;
   activateFailed: string;
+  opticalTitle: string;
+  opticalSubtitle: string;
+  opticalDesc: string;
 }
 
 

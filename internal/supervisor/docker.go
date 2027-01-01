@@ -196,11 +196,12 @@ func (d *DockerEngine) IsImagePresent(ctx context.Context, image string) (bool, 
 func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) error {
 	cName := containerName(spec.Name)
 
-	// First inspect if container exists; recreate it if the target image changed.
+	// First inspect if container exists; recreate it if the target image or required routing env changed.
 	existing, existingConfigImage, err := d.inspectContainerDetail(ctx, cName)
 	if err == nil && existing != nil {
 		imageMatches := spec.Image == "" || existingConfigImage == "" || existingConfigImage == spec.Image
-		if imageMatches {
+		envMatches := !requiredEnvMismatch(existing.Spec.Env, spec.Env)
+		if imageMatches && envMatches {
 			if existing.Running {
 				return nil
 			}
@@ -481,7 +482,8 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 		Name   string `json:"Name"`
 		Image  string `json:"Image"`
 		Config struct {
-			Image string `json:"Image"`
+			Image string   `json:"Image"`
+			Env   []string `json:"Env"`
 		} `json:"Config"`
 		State struct {
 			Running bool   `json:"Running"`
@@ -493,13 +495,37 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 		return nil, "", err
 	}
 
+	envMap := make(map[string]string, len(data.Config.Env))
+	for _, entry := range data.Config.Env {
+		if k, v, ok := strings.Cut(entry, "="); ok {
+			envMap[k] = v
+		}
+	}
+
 	return &ContainerInfo{
 		ID:      data.ID,
 		Name:    strings.TrimPrefix(data.Name, "/"),
 		Image:   data.Image,
 		Running: data.State.Running,
 		Status:  data.State.Status,
+		Spec:    ContainerSpec{Env: envMap},
 	}, data.Config.Image, nil
+}
+
+// requiredEnvKeys lists routing environment keys that force a container recreate if drifted on upgrade.
+var requiredEnvKeys = []string{"ND_BASEURL"}
+
+func requiredEnvMismatch(existing, desired map[string]string) bool {
+	for _, key := range requiredEnvKeys {
+		want, ok := desired[key]
+		if !ok {
+			continue
+		}
+		if existing == nil || existing[key] != want {
+			return true
+		}
+	}
+	return false
 }
 
 // ProbeHealth checks if the container is healthy by inspecting running state.

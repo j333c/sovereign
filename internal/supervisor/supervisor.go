@@ -175,6 +175,7 @@ type ServiceManagerConfig struct {
 	PaperlessProvisioner *PaperlessProvisioner
 	LlamaProvisioner     *LlamaProvisioner
 	OpenWebUIProvisioner *OpenWebUIProvisioner
+	RipperProvisioner    *RipperProvisioner
 	RevisionStore        RevisionStore
 	Store                RevisionStore
 	StateStore           ServiceStateStore
@@ -201,6 +202,7 @@ type ServiceManager struct {
 	paperlessProvisioner *PaperlessProvisioner
 	llamaProvisioner     *LlamaProvisioner
 	openwebuiProvisioner *OpenWebUIProvisioner
+	ripperProvisioner    *RipperProvisioner
 	revisionStore        RevisionStore
 	stateStore           ServiceStateStore
 	alertNotifier        AlertNotifier
@@ -276,6 +278,11 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 		owp = NewOpenWebUIProvisioner(cfg.DataDir, cfg.Logger)
 	}
 
+	rp := cfg.RipperProvisioner
+	if rp == nil {
+		rp = NewRipperProvisioner(cfg.DataDir, cfg.Logger)
+	}
+
 	timeFunc := cfg.WatchdogConfig.TimeFunc
 	if timeFunc == nil {
 		timeFunc = time.Now
@@ -326,6 +333,7 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 		paperlessProvisioner: pp,
 		llamaProvisioner:     lp,
 		openwebuiProvisioner: owp,
+		ripperProvisioner:    rp,
 		revisionStore:        rs,
 		stateStore:           cfg.StateStore,
 		alertNotifier:        cfg.AlertNotifier,
@@ -491,7 +499,7 @@ func (m *ServiceManager) SetServiceAutoStart(ctx context.Context, id string, ena
 // recognized (and routed through Caddy), updates image_downloaded flags, and auto-starts any service
 // whose persisted auto_start preference is enabled.
 func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
-	order := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI}
+	order := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI, ServiceRipper}
 	var toAutoStart []string
 
 	for _, id := range order {
@@ -522,6 +530,28 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 		}
 
 		if info != nil && info.Running {
+			// Auto-recreate Navidrome if an older container is missing ND_BASEURL=/music.
+			if id == ServiceNavidrome && info.Spec.Env != nil && info.Spec.Env["ND_BASEURL"] != "/music" && m.audioProvisioner != nil {
+				m.logger.Info("recreating running navidrome container to apply ND_BASEURL=/music")
+				if navRes, pErr := m.audioProvisioner.ProvisionNavidrome(ctx); pErr == nil {
+					m.mu.RLock()
+					navDef := m.definitions[id]
+					m.mu.RUnlock()
+					spec := ContainerSpec{
+						Name:                   navDef.ID,
+						Image:                  navDef.Image,
+						MemoryLimitBytes:       navDef.MemLimitBytes,
+						MemoryReservationBytes: navDef.MemReservationBytes,
+						Ports:                  map[int]int{navDef.Port: navDef.Port},
+						Volumes:                resolveVolumes(m.dataDir, navDef.VolumeTemplates),
+						Networks:               []string{"sovereign-ingress", "sovereign-control"},
+						Env:                    navRes.Env,
+					}
+					if sErr := m.engine.StartContainer(ctx, spec); sErr != nil {
+						m.logger.Warn("failed to recreate navidrome container with ND_BASEURL=/music", "error", sErr)
+					}
+				}
+			}
 			// Adopt already-running container into in-memory state immediately.
 			if !hasSavedPref {
 				autoStart = true
@@ -649,8 +679,8 @@ func (m *ServiceManager) ListServices(ctx context.Context) ([]ServiceStatus, err
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	// Ordered list for deterministic responses: jellyfin, navidrome, audiobookshelf, paperless, llama, openwebui
-	order := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI}
+	// Ordered list for deterministic responses: jellyfin, navidrome, audiobookshelf, paperless, llama, openwebui, ripper
+	order := []string{ServiceJellyfin, ServiceNavidrome, ServiceAudiobookshelf, ServicePaperless, ServiceLlama, ServiceOpenWebUI, ServiceRipper}
 	result := make([]ServiceStatus, 0, len(order))
 
 	for _, id := range order {
@@ -683,6 +713,8 @@ func (m *ServiceManager) resolveID(id string) string {
 		return ServiceLlama
 	case "chat", "open-webui", "openwebui":
 		return ServiceOpenWebUI
+	case "optical", "dvd", "disc-ripper", "ripper":
+		return ServiceRipper
 	default:
 		return id
 	}
@@ -846,6 +878,22 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 	// 1. On-Demand Image Pull if not present
 	present, _ := m.engine.IsImagePresent(ctx, def.Image)
 	if !present {
+		if id == ServiceRipper {
+			m.logger.Warn("optical ripper local image not built yet", "image", def.Image)
+			m.mu.Lock()
+			st.Status = StatusInactive
+			st.Health = HealthUnknown
+			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+			m.mu.Unlock()
+			if m.broadcaster != nil {
+				m.broadcaster("service.error", ServiceError{
+					ServiceID: id,
+					Message:   "The optional Disc Ripper add-on image is not built yet. Run 'docker compose --profile optical build sovereign-ripper' on the host and try again.",
+					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+				})
+			}
+			return nil, fmt.Errorf("%w: local image %s not built (run docker compose --profile optical build sovereign-ripper)", ErrPullFailed, def.Image)
+		}
 		m.logger.Info("pulling service image on-demand", "service", id, "image", def.Image)
 		progressCb := func(percent float64, status string) {
 			if m.broadcaster != nil {
@@ -919,6 +967,15 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		}
 		env = paperlessRes.Env
 		devices = paperlessRes.Devices
+	} else if id == ServiceRipper && m.ripperProvisioner != nil {
+		ripperRes, err := m.ripperProvisioner.Provision(ctx)
+		if err != nil {
+			m.logger.Error("failed to provision ripper specialized environment", "service", id, "error", err)
+			emitError("Unable to prepare the Disc Ripper add-on right now. Please try again shortly.")
+			return nil, fmt.Errorf("failed to provision %s: %w", id, err)
+		}
+		env = ripperRes.Env
+		devices = ripperRes.Devices
 	}
 
 	// 3. Synthesize Compose specification
@@ -935,12 +992,16 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		}
 		containerSpec = webuiRes.ContainerSpec
 	} else {
+		var ports map[int]int
+		if def.Port > 0 {
+			ports = map[int]int{def.Port: def.Port}
+		}
 		containerSpec = ContainerSpec{
 			Name:                   def.ID,
 			Image:                  def.Image,
 			MemoryLimitBytes:       def.MemLimitBytes,
 			MemoryReservationBytes: def.MemReservationBytes,
-			Ports:                  map[int]int{def.Port: def.Port},
+			Ports:                  ports,
 			UDPPorts:               udpPorts,
 			Devices:                devices,
 			Volumes:                volumes,

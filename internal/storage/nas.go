@@ -771,7 +771,7 @@ func (n *DefaultNASOps) CheckAccessibility(ctx context.Context, cfg NASConfig) e
 	}
 	host, port := parseHostAndPort(cfg.Host, defaultPort)
 
-	dialCtx, dialCancel := context.WithTimeout(ctx, 2*time.Second)
+	dialCtx, dialCancel := context.WithTimeout(ctx, 4*time.Second)
 	defer dialCancel()
 
 	dialer := net.Dialer{}
@@ -805,7 +805,7 @@ func (n *DefaultNASOps) CheckAccessibility(ctx context.Context, cfg NASConfig) e
 			return ErrNASUnreachable
 		}
 		return nil
-	case <-time.After(2 * time.Second):
+	case <-time.After(4 * time.Second):
 		return ErrNASUnreachable
 	case <-ctx.Done():
 		return ctx.Err()

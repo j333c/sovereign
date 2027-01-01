@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -105,19 +106,28 @@ func (d *LinuxOpticalDriver) GetDriveStatus(ctx context.Context) (DriveStatus, e
 		TrayOpen:   d.trayOpen,
 	}
 
+	const dvdMaxBytes int64 = 10 * 1024 * 1024 * 1024 // ~10 GiB separates dual-layer DVD-9 from BD-25
+
+	devName := filepath.Base(d.devicePath)
+	var discSizeBytes int64
+	if rawSize, sErr := os.ReadFile(fmt.Sprintf("/sys/class/block/%s/size", devName)); sErr == nil {
+		if sectors, pErr := strconv.ParseInt(strings.TrimSpace(string(rawSize)), 10, 64); pErr == nil && sectors > 0 {
+			discSizeBytes = sectors * 512
+		}
+	}
+
 	// Probe disc presence using blkid with boundary protection
 	cmd := exec.CommandContext(ctx, "blkid", "-c", "/dev/null", "-o", "export", d.devicePath)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		// blkid returned non-zero. Check sysfs to see if an Audio CD (CD-DA with no filesystem) is present
-		devName := filepath.Base(d.devicePath)
-		sizeBytes, sErr := os.ReadFile(fmt.Sprintf("/sys/class/block/%s/size", devName))
-		if sErr == nil && strings.TrimSpace(string(sizeBytes)) != "0" && strings.TrimSpace(string(sizeBytes)) != "" {
+		if discSizeBytes > 0 {
 			disc := DiscInfo{
-				Inserted: true,
-				DiscType: DiscTypeCD,
-				Label:    "Audio CD",
-				ID:       fmt.Sprintf("cdda_%s", devName),
+				Inserted:  true,
+				DiscType:  DiscTypeCD,
+				Label:     "Audio CD",
+				ID:        fmt.Sprintf("cdda_%s", devName),
+				SizeBytes: discSizeBytes,
 			}
 			d.trayOpen = false
 			status.TrayOpen = false
@@ -134,6 +144,10 @@ func (d *LinuxOpticalDriver) GetDriveStatus(ctx context.Context) (DriveStatus, e
 	}
 
 	disc := parseBlkidOutput(string(out))
+	disc.SizeBytes = discSizeBytes
+	if disc.DiscType == DiscTypeDVD && discSizeBytes > dvdMaxBytes {
+		disc.DiscType = DiscTypeBluray
+	}
 	disc.Inserted = true
 	d.trayOpen = false
 	status.TrayOpen = false
@@ -174,10 +188,20 @@ func parseBlkidOutput(output string) DiscInfo {
 	case "iso9660":
 		disc.DiscType = DiscTypeDVD
 	case "udf":
-		disc.DiscType = DiscTypeBluray
-		// In commercial Blu-rays, UDF filesystem with BD or AACS
-		if strings.Contains(upperOutput, "AACS") || strings.Contains(upperOutput, "ENCRYPTED") || strings.Contains(upperOutput, "BD") {
-			disc.Encrypted = true
+		// Most commercial movie DVDs use UDF; only classify as Blu-ray when explicit BD/AACS markers are present.
+		hasBDMarker := strings.Contains(upperOutput, "AACS") ||
+			strings.Contains(upperOutput, "BLURAY") ||
+			strings.Contains(upperOutput, "BDMV") ||
+			strings.Contains(upperOutput, "BD-ROM") ||
+			strings.Contains(upperOutput, "_BD") ||
+			strings.Contains(upperOutput, "ENCRYPTED=1")
+		if hasBDMarker {
+			disc.DiscType = DiscTypeBluray
+			if strings.Contains(upperOutput, "AACS") || strings.Contains(upperOutput, "ENCRYPTED") || strings.Contains(upperOutput, "_BD") {
+				disc.Encrypted = true
+			}
+		} else {
+			disc.DiscType = DiscTypeDVD
 		}
 	default:
 		if disc.Label != "" {

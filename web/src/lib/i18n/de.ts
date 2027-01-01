@@ -430,4 +430,7 @@ export const de: DashboardTranslations = {
     manageServices: "Dienste verwalten",
     restartShort: "Neu starten",
     activateFailed: "Dieser Dienst konnte derzeit nicht gestartet werden.",
+    opticalTitle: "Disc-Ripper",
+    opticalSubtitle: "Optionales Add-on",
+    opticalDesc: "Isolierter Worker zum Einlesen und Remuxen optischer Medien (ohne mitgelieferte Entschlüsselungsbibliotheken).",
 };

@@ -153,6 +153,7 @@ export function ServicesSettingsTab({
     { id: "audio", icon: "🎵", title: t.audioTitle, subtitle: t.audioSubtitle, desc: t.audioDesc },
     { id: "dms", icon: "📑", title: t.dmsTitle, subtitle: t.dmsSubtitle, desc: t.dmsDesc },
     { id: "ai", icon: "⚡", title: t.aiTitle, subtitle: t.aiSubtitle, desc: t.aiDesc },
+    { id: "optical", icon: "💿", title: t.opticalTitle, subtitle: t.opticalSubtitle, desc: t.opticalDesc },
   ];
 
   return (

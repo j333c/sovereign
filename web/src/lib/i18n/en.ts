@@ -430,4 +430,7 @@ export const en: DashboardTranslations = {
     manageServices: "Manage Services",
     restartShort: "Restart",
     activateFailed: "Could not start this service right now.",
+    opticalTitle: "Disc Ripper",
+    opticalSubtitle: "Optional Add-on",
+    opticalDesc: "Isolated optical disc imaging and remuxing worker (no decryption libraries bundled).",
 };

@@ -430,4 +430,7 @@ export const fr: DashboardTranslations = {
     manageServices: "Gérer les services",
     restartShort: "Redémarrer",
     activateFailed: "Impossible de démarrer ce service pour le moment.",
+    opticalTitle: "Extracteur de disques",
+    opticalSubtitle: "Extension optionnelle",
+    opticalDesc: "Module isolé pour lire et remultiplexer les disques optiques (sans bibliothèques de déchiffrement intégrées).",
 };

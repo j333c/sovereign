@@ -90,6 +90,18 @@ TYPE=iso9660
 			expectedID:    "summer_roadtrip",
 			expectedEnc:   false,
 		},
+		{
+			name: "Plain UDF movie DVD classifies as DVD, not Blu-ray",
+			output: `DEVNAME=/dev/sr0
+LABEL=HOME_MOVIE_DVD
+UUID=223344556677
+TYPE=udf
+`,
+			expectedType:  DiscTypeDVD,
+			expectedLabel: "HOME_MOVIE_DVD",
+			expectedID:    "223344556677",
+			expectedEnc:   false,
+		},
 	}
 
 	for _, tc := range tests {

@@ -1,0 +1,21 @@
+# Optional optical disc ripping & media remuxing worker add-on.
+# Intentionally excludes third-party CSS decryption libraries (e.g., libdvdcss).
+# Users in jurisdictions where it is lawful may mount a local library into /opt/ripper/lib:ro.
+FROM alpine:3.20.10
+
+# hadolint ignore=DL3018
+RUN apk --no-cache add \
+    ca-certificates \
+    tzdata \
+    ffmpeg \
+    lsdvd \
+    libdvdread \
+    blkid \
+    eject \
+    && mkdir -p /opt/ripper/lib /data/media/staging/discs /data/state/ripper /data/state/keys
+
+ENV LD_LIBRARY_PATH=/opt/ripper/lib
+
+VOLUME ["/data/media", "/data/state/ripper", "/data/state/keys", "/opt/ripper/lib"]
+
+ENTRYPOINT ["sh", "-c", "trap 'exit 0' TERM INT; while :; do sleep 3600 & wait $!; done"]
