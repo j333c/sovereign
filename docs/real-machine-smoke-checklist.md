@@ -1,4 +1,4 @@
-# Sovereign Verification & HITL Checklist (`v1.0.0-rc.16`)
+# Sovereign Verification & HITL Checklist (`v1.0.0-rc.17`)
 
 Tailored for the active test host (`debjens`, Debian `forky/sid`, `x86_64`, 13 GiB RAM, 98 GB free, LAN IP `192.168.0.50`, mDNS `sovereign.local`, NAS `storage.crins` share `Daten`).
 
@@ -7,7 +7,7 @@ Items are split so **no human time is spent on checks an agent or script can ver
 ## Environment
 - **Host / Arch / RAM / Disk:** `debjens` (`x86_64`), 13 GiB RAM, 98 GB free
 - **OS:** Debian `forky/sid` (AppArmor enabled)
-- **Target Ref:** `v1.0.0-rc.16`
+- **Target Ref:** `v1.0.0-rc.17`
 - **Access URLs:** `http://sovereign.local/` and `http://192.168.0.50/` (Jellyfin: `/media/web/`)
 
 ---
@@ -53,8 +53,8 @@ Only actions that require `sudo` password, real credentials, physical access, or
    - [x] From a **second device** on the LAN (phone/laptop), open `http://sovereign.local/` and `http://192.168.0.50/` and confirm both load cleanly.
 
 3. **NAS Credentials & Subfolder UX**
-   - [ ] Confirm **Browse Shares** lists your real `storage.crins` shares, a wrong password is rejected, and valid credentials mount cleanly with your chosen subfolder / mount-target preset (e.g., `/data/media` or `/data/media/movies`).
-   - [ ] Visually confirm buttons, layout, and German/English wording feel clear and calm.
+   - [x] Confirm **Browse Shares** lists your real `storage.crins` shares, a wrong password is rejected, and valid credentials mount cleanly with your chosen subfolder / mount-target preset (e.g., `/data/media` or `/data/media/movies`).
+   - [x] Visually confirm buttons, layout, and German/English wording feel clear and calm.
 
 4. **Jellyfin Setup Wizard & Real Media Playback**
    - [x] Click **Video Streaming** on the dashboard (should land directly on `/media/web/`).
@@ -72,6 +72,6 @@ Only actions that require `sudo` password, real credentials, physical access, or
 ---
 
 ## Sign-Off
-- [ ] Part A (Automated/Agent) passed on `v1.0.0-rc.16`.
+- [ ] Part A (Automated/Agent) passed on `v1.0.0-rc.17`.
 - [ ] Part B (HITL) passed (non-applicable items marked `N/A` with reason).
-- Ready to promote `v1.0.0-rc.16` → `v1.0.0`: **YES / NO** — Notes: _______________________
+- Ready to promote `v1.0.0-rc.17` → `v1.0.0`: **YES / NO** — Notes: _______________________

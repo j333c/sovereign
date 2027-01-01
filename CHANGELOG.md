@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.17] - 2027-01-01
+
+Automatic stale NAS mount recovery with container refresh, startup service reconciliation with persisted auto-start, and visible install/start controls across the dashboard and Settings.
+
+### Added
+- **Service auto-start persistence & API (`PUT /api/v1/services/{id}/autostart`):** Persists per-service `service_autostart:<id>` preferences in SQLite `settings`, exposes `auto_start` in `ServiceStatus` / `api/openapi.yaml`, and supports bundle aliases (`audio`, `ai`).
+- **Startup service reconciliation (`ReconcileServices`):** Adopts already-running Docker containers (such as Jellyfin) immediately on daemon startup, refreshes `image_downloaded` flags, auto-starts enabled services, and syncs Caddy routes automatically after boot.
+- **Dashboard & Settings install/start controls:** Keeps all 4 service cards visible on the dashboard with a **Manage Services** link, turns inactive/stopped/error card buttons into active **Install & Start** / **Start** buttons, and adds **Installed / Not installed** badges, **Auto-start** toggle switches, **Install & Start** / **Start** / **Restart** buttons, and inline progress notices in `Settings → Services` (full EN/DE/ES/FR parity).
+
+### Fixed
+- **Stale NAS mount healing on startup & remount (`internal/storage/storage.go`, `internal/storage/nas.go`):** `RestoreNASMount` now probes existing network mounts via `CheckAccessibility` and cleanly unmounts (including stacked mounts) and remounts when stale. Added `SetOnMountChanged` + `RestartServicesUsingMount` so running containers bind-mounting under the remounted share (e.g., Jellyfin) automatically restart to see the fresh superblock.
+
+### Changed
+- Marked NAS credentials & mount verification passed on `v1.0.0-rc.16` in `docs/real-machine-smoke-checklist.md`.
+- Aligned version metadata to `v1.0.0-rc.17`.
+
+---
+
 ## [v1.0.0-rc.16] - 2027-01-01
 
 NAS stale-session recovery, `CheckAccessibility` OS-thread leak fix, and debounced degraded-mount logging.
