@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"sovereign/internal/fsutil"
 	"sovereign/internal/store"
 )
 
@@ -153,6 +154,8 @@ type DefaultNASOps struct {
 	mockReachable   bool
 	mockAuthSuccess bool
 	mockMounted     bool
+	// Tracks an in-flight os.Stat probe so stale CIFS/NFS mounts never leak OS threads
+	statInFlight bool
 }
 
 // NewDefaultNASOps creates a DefaultNASOps instance.
@@ -246,7 +249,7 @@ func (n *DefaultNASOps) TestConnection(ctx context.Context, req NASTestRequest) 
 		return err
 	}
 
-	dialer := net.Dialer{Timeout: 3 * time.Second}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		n.logger.Warn("network storage port unreachable", "host", host, "port", port, "error", err)
@@ -366,7 +369,7 @@ func (n *DefaultNASOps) ListShares(ctx context.Context, req NASListSharesRequest
 	}
 	host, port := parseHostAndPort(req.Host, defaultPort)
 
-	dialer := net.Dialer{Timeout: 3 * time.Second}
+	dialer := net.Dialer{Timeout: 5 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort(host, port))
 	if err != nil {
 		n.logger.Warn("network storage host unreachable while listing shares", "host", host, "port", port, "error", err)
@@ -632,7 +635,7 @@ func parseHostAndPort(rawHost, defaultPort string) (string, string) {
 func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 	n.logger.Info("mounting network share", "type", cfg.Type, "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
 
-	if err := os.MkdirAll(cfg.MountPoint, 0755); err != nil {
+	if err := fsutil.MkdirAllSafe(cfg.MountPoint, 0755); err != nil {
 		return fmt.Errorf("failed to create mount point %q: %w", cfg.MountPoint, err)
 	}
 
@@ -649,6 +652,12 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 		n.mockMounted = true
 		n.mu.Unlock()
 		return nil
+	}
+
+	// Lazy-unmount any existing/stale network mount at the target before mounting cleanly.
+	if fsutil.IsNetworkMount(cfg.MountPoint) {
+		n.logger.Info("unmounting existing network share before remount", "mount_point", cfg.MountPoint)
+		_ = exec.CommandContext(ctx, "umount", "-l", cfg.MountPoint).Run()
 	}
 
 	// Reject control characters / newlines that could inject directives into CIFS credentials or mount args.
@@ -687,6 +696,12 @@ func (n *DefaultNASOps) MountShare(ctx context.Context, cfg NASConfig) error {
 
 		if cfg.Options != "" {
 			opts = append(opts, "-o", cfg.Options)
+		}
+		if !strings.Contains(strings.ToLower(cfg.Options), "echo_interval=") {
+			opts = append(opts, "-o", "echo_interval=15")
+		}
+		if !strings.Contains(strings.ToLower(cfg.Options), "soft") && !strings.Contains(strings.ToLower(cfg.Options), "hard") {
+			opts = append(opts, "-o", "soft")
 		}
 		cmd = exec.CommandContext(ctx, "mount", opts...)
 	} else {
@@ -766,10 +781,21 @@ func (n *DefaultNASOps) CheckAccessibility(ctx context.Context, cfg NASConfig) e
 	}
 	conn.Close()
 
-	// Verify mount point stat with a quick goroutine guard
+	// Verify mount point stat without spawning unbounded OS threads on stale CIFS/NFS mounts.
+	n.mu.Lock()
+	if n.statInFlight {
+		n.mu.Unlock()
+		return ErrNASUnreachable
+	}
+	n.statInFlight = true
+	n.mu.Unlock()
+
 	done := make(chan error, 1)
 	go func() {
 		_, statErr := os.Stat(cfg.MountPoint)
+		n.mu.Lock()
+		n.statInFlight = false
+		n.mu.Unlock()
 		done <- statErr
 	}()
 

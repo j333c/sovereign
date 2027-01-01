@@ -205,15 +205,29 @@ func (p *StorageProbe) ProbeOnce(ctx context.Context) StorageStatusResponse {
 		err := p.nasOps.CheckAccessibility(checkCtx, *nasCfg)
 		cancel()
 
+		p.mu.RLock()
+		prevNASStatus := ""
+		if p.currentStatus.NAS != nil {
+			prevNASStatus = p.currentStatus.NAS.Status
+		}
+		p.mu.RUnlock()
+
 		if err != nil {
 			nasDegraded = true
 			nasStatus.Status = NASStatusDegraded
 			nasStatus.Message = ConsumerNASDegradedMsg
-			p.logger.Warn("network storage share temporarily disconnected, transitioning to degraded status",
-				"host", nasCfg.Host,
-				"share", nasCfg.Share,
-				"error", err)
+			if prevNASStatus != NASStatusDegraded {
+				p.logger.Warn("network storage share temporarily disconnected, transitioning to degraded status",
+					"host", nasCfg.Host,
+					"share", nasCfg.Share,
+					"error", err)
+			}
 		} else {
+			if prevNASStatus == NASStatusDegraded {
+				p.logger.Info("network storage share reconnected",
+					"host", nasCfg.Host,
+					"share", nasCfg.Share)
+			}
 			nasStatus.Status = NASStatusConnected
 			nasStatus.Message = "Connected"
 		}

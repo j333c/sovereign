@@ -46,20 +46,20 @@ Run by CI and/or agent after each upgrade (zero manual clicks required):
 Only actions that require `sudo` password, real credentials, physical access, or human judgment:
 
 1. **Privileged Upgrade / Unmount**
-   - [ ] Run `sudo bash /opt/sovereign/install.sh --upgrade --channel preview` (and if a stale CIFS mount is still attached: `sudo umount -l /data/media`).
-   - [ ] Confirm both `http://sovereign.local` and `http://192.168.0.50` print in the upgrade banner.
+   - [x] Run `sudo bash /opt/sovereign/install.sh --upgrade --channel preview` (and if a stale CIFS mount is still attached: `sudo umount -l /data/media`).
+   - [x] Confirm both `http://sovereign.local` and `http://192.168.0.50` print in the upgrade banner.
 
 2. **Real LAN Device Check (Optional)**
-   - [ ] From a **second device** on the LAN (phone/laptop), open `http://sovereign.local/` and `http://192.168.0.50/` and confirm both load cleanly.
+   - [x] From a **second device** on the LAN (phone/laptop), open `http://sovereign.local/` and `http://192.168.0.50/` and confirm both load cleanly.
 
 3. **NAS Credentials & Subfolder UX**
    - [ ] Confirm **Browse Shares** lists your real `storage.crins` shares, a wrong password is rejected, and valid credentials mount cleanly with your chosen subfolder / mount-target preset (e.g., `/data/media` or `/data/media/movies`).
    - [ ] Visually confirm buttons, layout, and German/English wording feel clear and calm.
 
 4. **Jellyfin Setup Wizard & Real Media Playback**
-   - [ ] Click **Video Streaming** on the dashboard (should land directly on `/media/web/`).
-   - [ ] Complete Jellyfin's setup wizard (admin user creation succeeds without HTTP `403`, add `/data/media/movies` or `/data/media/tv`).
-   - [ ] Confirm real files from `storage.crins/Daten` appear inside Jellyfin and play smoothly.
+   - [x] Click **Video Streaming** on the dashboard (should land directly on `/media/web/`).
+   - [x] Complete Jellyfin's setup wizard (admin user creation succeeds without HTTP `403`, add `/data/media/movies` or `/data/media/tv`).
+   - [ ] Confirm real files from `storage.crins/Daten` appear inside Jellyfin and play smoothly. *(Currently blocked by stale CIFS mount `Host is down` / FFmpeg exit 144 — re-test after remount.)*
 
 5. **Image Pull UX Check (Next Newly Pulled Spoke)**
    - [ ] Activate one spoke that isn't cached yet (e.g. Navidrome `/music/`) and confirm the `"may take a few minutes"` banner and live progress bar appear and read clearly.
