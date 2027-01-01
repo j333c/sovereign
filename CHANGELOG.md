@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.6] - 2027-01-01
+
+Real-machine CIFS/NFS mount capability fix verified on Debian `forky/sid` AppArmor host.
+
+### Fixed
+- **Container CIFS/NFS mount permissions (`docker-compose.yml`):** Added `apparmor:unconfined` (under `security_opt`, preserving `no-new-privileges:true` and default `seccomp`) and `DAC_READ_SEARCH` (under `cap_add` alongside `SYS_ADMIN`) exclusively on `sovereign-daemon`. Resolves Debian's `docker-default` AppArmor profile denying `mount()` and `mount.cifs` failing with `Unable to set current process capabilities: Operation not permitted`.
+- **Direct IP fallback visibility (`/setup`):** Also displayed `fallback_url` next to the hostname in the Setup Wizard header and inside the Step 2 connected status banner.
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.6`.
+
+---
+
 ## [v1.0.0-rc.5] - 2027-01-01
 
 Real-machine browser/UX fixes discovered during `v1.0.0-rc.4` testing.

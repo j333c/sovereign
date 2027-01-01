@@ -313,7 +313,7 @@ export function SetupScreen(props: SetupPageProps) {
               {t.stepIndicator(step, 5)}
             </span>
             <span className="text-xs text-[var(--text-muted)] font-mono">
-              {hostname}
+              {fallbackUrl ? `${hostname} · ${fallbackUrl}` : hostname}
             </span>
           </div>
           {/* Progress Bar */}
@@ -389,6 +389,7 @@ export function SetupScreen(props: SetupPageProps) {
                   </h3>
                   <p className="mt-0.5 text-xs text-emerald-800">
                     {t.networkStatusDesc}
+                    {fallbackUrl ? ` (${fallbackUrl})` : ""}
                   </p>
                 </div>
               </div>
