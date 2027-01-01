@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.16] - 2027-01-01
+
+NAS stale-session recovery, `CheckAccessibility` OS-thread leak fix, and debounced degraded-mount logging.
+
+### Fixed
+- **NAS stale-session thread leak & remount (`internal/storage/nas.go`):** Guarded `CheckAccessibility`'s `os.Stat` probe with `statInFlight` so stale CIFS/NFS shares never spawn unbounded blocked OS threads. Lazy-unmounts existing network mounts before re-mounting cleanly, uses `fsutil.MkdirAllSafe` for target directories, raises `TestConnection`/`ListShares` dial timeouts from `3s` to `5s`, and defaults SMB mounts to `soft,echo_interval=15`.
+- **Debounced NAS probe logging (`internal/storage/probe.go`):** Logs degraded transitions once (plus an info log on reconnect) instead of repeating every 5 seconds.
+
+### Changed
+- Recorded verified Part B items (upgrade, second LAN device, Jellyfin wizard) in `docs/real-machine-smoke-checklist.md`.
+- Aligned version metadata to `v1.0.0-rc.16`.
+
+---
+
 ## [v1.0.0-rc.15] - 2027-01-01
 
 Stale-mount-safe spoke activation and updated `v1.0.0-rc.15` verification checklist.
