@@ -6,7 +6,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /bin/sovereign-daemon ./cmd/sovereign-daemon
+ARG APP_VERSION=0.1.0
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X 'main.AppVersion=${APP_VERSION}'" -o /bin/sovereign-daemon ./cmd/sovereign-daemon
 
 # Final minimal runtime
 FROM alpine:3.20

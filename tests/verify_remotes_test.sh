@@ -393,7 +393,141 @@ test_all_tags_parity() {
 
   local output
   output="$("$VERIFY_SCRIPT" --tags 2>&1)"
-  echo "$output" | grep -q "Dual-remote tag parity verified: all"
+  echo "$output" | grep -q "Dual-remote tag parity verified: all 2 tag(s) identical across remotes."
+}
+
+test_tag_ls_remote_failure_no_fallback() {
+  local repo="$TEST_TMP/tag_fail_repo"
+  mkdir -p "$repo"
+  cd "$repo"
+  git init -q -b main
+  git config user.name "Test User"
+  git config user.email "test@example.com"
+  echo "c1" > file.txt
+  git add file.txt
+  git commit -q -m "commit 1"
+  git tag -a "v1.0.0" -m "local only tag"
+
+  # Point both remotes at nonexistent local paths so ls-remote fails
+  git remote add origin "$TEST_TMP/nonexistent-origin.git"
+  git remote add github "$TEST_TMP/nonexistent-github.git"
+
+  set +e
+  local output
+  output="$("$VERIFY_SCRIPT" -t v1.0.0 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "Failed to query remote 'origin'"
+}
+
+test_tag_empty_remote_no_fallback() {
+  local repo="$TEST_TMP/tag_empty_repo"
+  local mock_origin="$TEST_TMP/tag_empty_origin.git"
+  local mock_github="$TEST_TMP/tag_empty_github.git"
+  git init -q --bare "$mock_origin"
+  git init -q --bare "$mock_github"
+
+  mkdir -p "$repo"
+  cd "$repo"
+  git init -q -b main
+  git config user.name "Test User"
+  git config user.email "test@example.com"
+  echo "c1" > file.txt
+  git add file.txt
+  git commit -q -m "commit 1"
+  git tag -a "v1.0.0" -m "unpushed local tag"
+
+  git remote add origin "$mock_origin"
+  git remote add github "$mock_github"
+
+  set +e
+  local output
+  output="$("$VERIFY_SCRIPT" -t v1.0.0 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "could not be resolved on 'origin'"
+}
+
+test_all_tags_ls_remote_failure_no_fallback() {
+  local repo="$TEST_TMP/all_tags_fail_repo"
+  mkdir -p "$repo"
+  cd "$repo"
+  git init -q -b main
+  git config user.name "Test User"
+  git config user.email "test@example.com"
+  echo "c1" > file.txt
+  git add file.txt
+  git commit -q -m "commit 1"
+  git tag -a "v1.0.0" -m "local only tag"
+
+  git remote add origin "$TEST_TMP/missing-origin.git"
+  git remote add github "$TEST_TMP/missing-github.git"
+
+  set +e
+  local output
+  output="$("$VERIFY_SCRIPT" --tags 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "Failed to query tags on remote 'origin'"
+}
+
+test_all_tags_one_remote_empty_fails() {
+  local repo="$TEST_TMP/all_tags_one_empty_repo"
+  local mock_origin="$TEST_TMP/all_tags_one_empty_origin.git"
+  local mock_github="$TEST_TMP/all_tags_one_empty_github.git"
+  git init -q --bare "$mock_origin"
+  git init -q --bare "$mock_github"
+
+  mkdir -p "$repo"
+  cd "$repo"
+  git init -q -b main
+  git config user.name "Test User"
+  git config user.email "test@example.com"
+  echo "c1" > file.txt
+  git add file.txt
+  git commit -q -m "commit 1"
+  git tag -a "v1.0.0" -m "v1.0.0"
+  git remote add origin "$mock_origin"
+  git remote add github "$mock_github"
+  git push -q origin v1.0.0
+
+  set +e
+  local output
+  output="$("$VERIFY_SCRIPT" --tags 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "Dual-remote tag disparity detected"
+}
+
+test_all_tags_zero_tags_single_zero() {
+  local repo="$TEST_TMP/all_tags_zero_repo"
+  local mock_origin="$TEST_TMP/all_tags_zero_origin.git"
+  local mock_github="$TEST_TMP/all_tags_zero_github.git"
+  git init -q --bare "$mock_origin"
+  git init -q --bare "$mock_github"
+
+  mkdir -p "$repo"
+  cd "$repo"
+  git init -q -b main
+  git config user.name "Test User"
+  git config user.email "test@example.com"
+  echo "c1" > file.txt
+  git add file.txt
+  git commit -q -m "commit 1"
+  # Local unpushed tag must NOT be reported via fallback
+  git tag -a "v1.0.0" -m "local unpushed tag"
+
+  git remote add origin "$mock_origin"
+  git remote add github "$mock_github"
+
+  local output
+  output="$("$VERIFY_SCRIPT" --tags 2>&1)"
+  # Must contain single "0" on one line, never "0\n0"
+  echo "$output" | grep -qx "\[OK\] Dual-remote tag parity verified: all 0 tag(s) identical across remotes."
 }
 
 # Run tests
@@ -411,6 +545,11 @@ run_test "Custom branch verification" test_custom_branch
 run_test "Tag parity verification" test_tag_parity
 run_test "Tag disparity detection" test_tag_divergence
 run_test "All tags parity verification" test_all_tags_parity
+run_test "Tag ls-remote failure does not fall back to local ref" test_tag_ls_remote_failure_no_fallback
+run_test "Tag empty remote does not fall back to local ref" test_tag_empty_remote_no_fallback
+run_test "All tags ls-remote failure does not fall back to local refs" test_all_tags_ls_remote_failure_no_fallback
+run_test "All tags disparity when one remote is empty" test_all_tags_one_remote_empty_fails
+run_test "All tags zero count prints single 0 without local fallback" test_all_tags_zero_tags_single_zero
 run_test "Help output" test_help_flag
 
 echo "---"

@@ -28,9 +28,7 @@ import (
 	"time"
 )
 
-const (
-	AppVersion = "0.1.0"
-)
+var AppVersion = "0.1.0"
 
 // ProblemDetails implements RFC 7807 error responses.
 type ProblemDetails struct {

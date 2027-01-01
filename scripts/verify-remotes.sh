@@ -174,26 +174,34 @@ log_info "GitHub remote: ${CYAN}${GITHUB_URL}${RESET}"
 if [ -n "$TAG_NAME" ]; then
   log_info "Verifying tag '${TAG_NAME}' parity across dual remotes..."
   if [ "$DO_FETCH" = true ]; then
-    git fetch origin tag "$TAG_NAME" --quiet 2>/dev/null || true
-    git fetch github tag "$TAG_NAME" --quiet 2>/dev/null || true
+    if ! git fetch origin tag "$TAG_NAME" --quiet 2>/dev/null; then
+      log_error "Failed to fetch tag '${TAG_NAME}' from 'origin'."
+      exit 1
+    fi
+    if ! git fetch github tag "$TAG_NAME" --quiet 2>/dev/null; then
+      log_error "Failed to fetch tag '${TAG_NAME}' from 'github'."
+      exit 1
+    fi
   fi
 
-  ORIGIN_TAG_SHA="$(git ls-remote --tags --refs origin "refs/tags/${TAG_NAME}" 2>/dev/null | awk '{print $1}')"
-  GITHUB_TAG_SHA="$(git ls-remote --tags --refs github "refs/tags/${TAG_NAME}" 2>/dev/null | awk '{print $1}')"
+  if ! ORIGIN_LS="$(git ls-remote --tags --refs origin "refs/tags/${TAG_NAME}" 2>/dev/null)"; then
+    log_error "Failed to query remote 'origin' for tag '${TAG_NAME}' via git ls-remote."
+    exit 1
+  fi
+  if ! GITHUB_LS="$(git ls-remote --tags --refs github "refs/tags/${TAG_NAME}" 2>/dev/null)"; then
+    log_error "Failed to query remote 'github' for tag '${TAG_NAME}' via git ls-remote."
+    exit 1
+  fi
+
+  ORIGIN_TAG_SHA="$(printf '%s\n' "$ORIGIN_LS" | awk 'NF >= 1 {print $1}')"
+  GITHUB_TAG_SHA="$(printf '%s\n' "$GITHUB_LS" | awk 'NF >= 1 {print $1}')"
 
   if [ -z "$ORIGIN_TAG_SHA" ]; then
-    ORIGIN_TAG_SHA="$(git rev-parse --verify "refs/remotes/origin/tags/${TAG_NAME}" 2>/dev/null || git rev-parse --verify "refs/tags/${TAG_NAME}^{commit}" 2>/dev/null || git rev-parse --verify "refs/tags/${TAG_NAME}" 2>/dev/null || true)"
-  fi
-  if [ -z "$GITHUB_TAG_SHA" ]; then
-    GITHUB_TAG_SHA="$(git rev-parse --verify "refs/remotes/github/tags/${TAG_NAME}" 2>/dev/null || git rev-parse --verify "refs/tags/${TAG_NAME}^{commit}" 2>/dev/null || git rev-parse --verify "refs/tags/${TAG_NAME}" 2>/dev/null || true)"
-  fi
-
-  if [ -z "$ORIGIN_TAG_SHA" ]; then
-    log_error "Tag '${TAG_NAME}' could not be resolved on 'origin'."
+    log_error "Tag '${TAG_NAME}' could not be resolved on 'origin' (no remote ref returned)."
     exit 1
   fi
   if [ -z "$GITHUB_TAG_SHA" ]; then
-    log_error "Tag '${TAG_NAME}' could not be resolved on 'github'."
+    log_error "Tag '${TAG_NAME}' could not be resolved on 'github' (no remote ref returned)."
     exit 1
   fi
 
@@ -210,25 +218,40 @@ fi
 if [ "$CHECK_TAGS" = true ]; then
   log_info "Verifying all release tag refs across dual remotes..."
   if [ "$DO_FETCH" = true ]; then
-    git fetch origin --tags --quiet 2>/dev/null || true
-    git fetch github --tags --quiet 2>/dev/null || true
+    if ! git fetch origin --tags --quiet 2>/dev/null; then
+      log_error "Failed to fetch tags from 'origin'."
+      exit 1
+    fi
+    if ! git fetch github --tags --quiet 2>/dev/null; then
+      log_error "Failed to fetch tags from 'github'."
+      exit 1
+    fi
   fi
 
-  ORIGIN_TAGS="$(git ls-remote --tags --refs origin 2>/dev/null | awk '{print $1, $2}' | sort)"
-  GITHUB_TAGS="$(git ls-remote --tags --refs github 2>/dev/null | awk '{print $1, $2}' | sort)"
-
-  if [ -z "$ORIGIN_TAGS" ] && [ -z "$GITHUB_TAGS" ]; then
-    ORIGIN_TAGS="$(git for-each-ref --format='%(objectname) %(refname)' refs/tags 2>/dev/null | sort)"
-    GITHUB_TAGS="$(git for-each-ref --format='%(objectname) %(refname)' refs/tags 2>/dev/null | sort)"
+  if ! ORIGIN_LS="$(git ls-remote --tags --refs origin 2>/dev/null)"; then
+    log_error "Failed to query tags on remote 'origin' via git ls-remote."
+    exit 1
   fi
+  if ! GITHUB_LS="$(git ls-remote --tags --refs github 2>/dev/null)"; then
+    log_error "Failed to query tags on remote 'github' via git ls-remote."
+    exit 1
+  fi
+
+  ORIGIN_TAGS="$(printf '%s\n' "$ORIGIN_LS" | awk 'NF >= 2 {print $1, $2}' | sort)"
+  GITHUB_TAGS="$(printf '%s\n' "$GITHUB_LS" | awk 'NF >= 2 {print $1, $2}' | sort)"
 
   if [ "$ORIGIN_TAGS" = "$GITHUB_TAGS" ]; then
-    TAG_COUNT="$(echo "$ORIGIN_TAGS" | grep -c "refs/tags" || echo "0")"
+    if [ -z "$ORIGIN_TAGS" ]; then
+      TAG_COUNT=0
+    else
+      TAG_COUNT="$(printf '%s\n' "$ORIGIN_TAGS" | grep -c "refs/tags" || true)"
+      TAG_COUNT="${TAG_COUNT:-0}"
+    fi
     log_ok "Dual-remote tag parity verified: all ${TAG_COUNT} tag(s) identical across remotes."
     exit 0
   else
     log_error "Dual-remote tag disparity detected between origin and github."
-    diff -u <(echo "$ORIGIN_TAGS") <(echo "$GITHUB_TAGS") >&2 || true
+    diff -u <(printf '%s\n' "$ORIGIN_TAGS") <(printf '%s\n' "$GITHUB_TAGS") >&2 || true
     exit 1
   fi
 fi

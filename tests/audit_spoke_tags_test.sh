@@ -32,7 +32,14 @@ trap 'rm -rf "$TEST_TMP"' EXIT
 test_current_repo_passes() {
   local output
   output="$("$AUDIT_SCRIPT" 2>&1)"
-  echo "$output" | grep -q "Tag audit passed: all"
+  echo "$output" | grep -q "Tag audit passed: all" && \
+    echo "$output" | grep -q "\[caddy\] Pinned: caddy:2.8.4-alpine" && \
+    echo "$output" | grep -q "\[sovereign-daemon\] Pinned: sovereign-daemon:1.0.0" && \
+    echo "$output" | grep -q "\[sovereign-web\] Pinned: sovereign-web:1.0.0" && \
+    echo "$output" | grep -q "\[redis\] Pinned: redis:7.4.2-alpine" && \
+    echo "$output" | grep -q "golang:1.27-alpine" && \
+    echo "$output" | grep -q "alpine:3.20" && \
+    echo "$output" | grep -q "node:24-alpine"
 }
 
 test_help_flag() {
@@ -131,6 +138,105 @@ EOF
   [ "$status" -eq 1 ] && echo "$output" | grep -q "does not meet llama.cpp build tag requirement"
 }
 
+test_floating_redis_rejected() {
+  local dir="$TEST_TMP/floating_redis"
+  mkdir -p "$dir/internal/supervisor"
+  cat << 'EOF' > "$dir/docker-compose.yml"
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+  redis:
+    image: redis:7-alpine
+EOF
+
+  set +e
+  local output
+  output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "\[redis\].*prohibited floating tag ':7-alpine'"
+}
+
+test_untagged_compose_image_rejected() {
+  local dir="$TEST_TMP/untagged_compose"
+  mkdir -p "$dir/internal/supervisor"
+  cat << 'EOF' > "$dir/docker-compose.yml"
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+  redis:
+    image: redis
+EOF
+
+  set +e
+  local output
+  output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "\[redis\].*NO tag specified"
+}
+
+test_registry_port_untagged_rejected() {
+  local dir="$TEST_TMP/registry_port_untagged"
+  mkdir -p "$dir/internal/supervisor"
+  cat << 'EOF' > "$dir/docker-compose.yml"
+services:
+  custom:
+    image: localhost:5000/myapp
+EOF
+
+  set +e
+  local output
+  output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" 2>&1)"
+  local status=$?
+  set -e
+
+  [ "$status" -eq 1 ] && echo "$output" | grep -q "\[custom\].*NO tag specified"
+}
+
+test_floating_dockerfile_rejected() {
+  local dir="$TEST_TMP/floating_dockerfile"
+  mkdir -p "$dir/internal/supervisor"
+  cat << 'EOF' > "$dir/docker-compose.yml"
+services:
+  caddy:
+    image: caddy:2.8.4-alpine
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad1"
+FROM alpine:alpine
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad2"
+FROM golang:latest AS builder
+FROM builder AS final
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad3"
+FROM node:20-alpine
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.bad4"
+FROM alpine
+EOF
+
+  local df
+  for df in Dockerfile.bad1 Dockerfile.bad2 Dockerfile.bad3 Dockerfile.bad4; do
+    set +e
+    local output
+    output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" -d "$dir/$df" 2>&1)"
+    local status=$?
+    set -e
+    if [ "$status" -ne 1 ]; then
+      echo "Expected failure for $df, got status=$status output=$output" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
+test_audit_workflow_uses_upstream_flag() {
+  grep -Eq 'audit-spoke-tags\.sh.*(-u|--check-upstream)' "$REPO_ROOT/.github/workflows/audit-spoke-tags.yml"
+}
+
 test_valid_custom_fixture_passes() {
   local dir="$TEST_TMP/valid_fixture"
   mkdir -p "$dir/internal/supervisor"
@@ -138,6 +244,16 @@ test_valid_custom_fixture_passes() {
 services:
   caddy:
     image: caddy:2.8.4-alpine
+  redis:
+    image: redis:7.4.2-alpine
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.daemon"
+FROM golang:1.27-alpine AS builder
+FROM alpine:3.20
+EOF
+  cat << 'EOF' > "$dir/Dockerfile.web"
+FROM node:24-alpine AS base
+FROM base AS runner
 EOF
   cat << 'EOF' > "$dir/internal/supervisor/supervisor.go"
 const (
@@ -159,8 +275,8 @@ const (
 EOF
 
   local output
-  output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" 2>&1)"
-  echo "$output" | grep -q "Tag audit passed: all 7 spoke and gateway image tags satisfy strict version pinning."
+  output="$("$AUDIT_SCRIPT" -c "$dir/docker-compose.yml" -s "$dir/internal/supervisor" -d "$dir/Dockerfile.daemon" -d "$dir/Dockerfile.web" 2>&1)"
+  echo "$output" | grep -q "Tag audit passed: all 11 spoke and gateway image tags satisfy strict version pinning."
 }
 
 # Run tests
@@ -168,6 +284,11 @@ run_test "Current repo tags pass audit" test_current_repo_passes
 run_test "Help output flag" test_help_flag
 run_test "Floating :latest tag rejected" test_floating_latest_rejected
 run_test "Floating :2-alpine tag rejected" test_floating_alpine_rejected
+run_test "Floating redis:7-alpine rejected" test_floating_redis_rejected
+run_test "Untagged compose image rejected" test_untagged_compose_image_rejected
+run_test "Registry port untagged image rejected" test_registry_port_untagged_rejected
+run_test "Floating and untagged Dockerfile base images rejected" test_floating_dockerfile_rejected
+run_test "Audit CI workflow passes -u flag" test_audit_workflow_uses_upstream_flag
 run_test "Invalid SemVer spoke tag rejected" test_invalid_semver_spoke_rejected
 run_test "Invalid llama.cpp build tag rejected" test_invalid_llama_build_tag_rejected
 run_test "Valid custom fixture passes" test_valid_custom_fixture_passes
