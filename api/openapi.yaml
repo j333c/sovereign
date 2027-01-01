@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Sovereign Core Supervisor API
-  version: 1.0.0-rc.17
+  version: 1.0.0-rc.18
   description: |
     Core control plane API for Sovereign Home Server appliance supervisor.
     Provides health diagnostics, boot lifecycle monitoring, and control boundaries.
@@ -3430,7 +3430,7 @@ components:
           example: ok
         version:
           type: string
-          example: 1.0.0-rc.17
+          example: 1.0.0-rc.18
         database:
           type: string
           enum: [connected, disconnected, error]

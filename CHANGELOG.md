@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.18] - 2027-01-01
+
+Navidrome `/music/` subpath routing fix with automatic container env recreation, wider NAS probe timeout, UDF DVD classification/progress fixes, and the optional `sovereign-ripper` add-on spoke (zero `libdvdcss` bundled).
+
+### Added
+- **Optional `sovereign-ripper` add-on spoke (`Dockerfile.ripper`, `internal/supervisor/ripper.go`, `docker-compose.yml`):** Profile-gated (`--profile optical`) isolated container with `ffmpeg`, `lsdvd`, `libdvdread`, `blkid`, and `eject`, dynamic host `/dev/sr*` + `/dev/sg*` passthrough only when attached, and a read-only BYO library mount hook (`/data/state/services/ripper/lib:/opt/ripper/lib:ro`). No CSS decryption libraries are bundled in the repository.
+- **Disc Ripper row in `Settings → Services` (`ServicesSettingsTab.tsx`, `service-status.ts`, EN/DE/ES/FR i18n):** Manage start, restart, auto-start, and deactivation for the optional add-on.
+- **Legal review note in `_bmad-output/initiative-sovereign/deferred-work.md`:** Records deferred jurisdictional review before ever bundling optional CSS decryption libraries.
+
+### Fixed
+- **Navidrome `/music/` → `/app` redirect (`internal/supervisor/audio.go`, `internal/ingress/caddy.go`, `internal/supervisor/docker.go`):** Configured `ND_BASEURL=/music`, preserved the `/music` prefix in Caddy, and added automatic container recreation when required routing env keys (`ND_BASEURL`) drift during upgrade reconciliation.
+- **UDF DVD classification & progress reporting (`internal/optical/driver.go`):** Plain UDF DVDs now classify as `DiscTypeDVD` instead of `DiscTypeBluray` (explicit BD/AACS markers or >10 GiB discs classify as Blu-ray), and `disc.SizeBytes` is read from sysfs for accurate rip progress percentages.
+- **NAS probe flapping (`internal/storage/nas.go`):** Raised `CheckAccessibility` TCP dial and stat wait timeouts from `2s` to `4s` to reduce transient degraded transitions during heavy streaming/pulls.
+
+### Changed
+- Recorded verified `v1.0.0-rc.17` playback, auto-start persistence, and pull/service-control checks (and deferred final destructive/physical checks) in `docs/real-machine-smoke-checklist.md`.
+- Included `Dockerfile.ripper` and `ImageRipper` in `scripts/audit-spoke-tags.sh`.
+- Aligned version metadata to `v1.0.0-rc.18`.
+
+---
+
 ## [v1.0.0-rc.17] - 2027-01-01
 
 Automatic stale NAS mount recovery with container refresh, startup service reconciliation with persisted auto-start, and visible install/start controls across the dashboard and Settings.
