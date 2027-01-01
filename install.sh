@@ -485,7 +485,7 @@ start_services() {
   log_info "Building and launching Sovereign containers via Docker Compose..."
   cd "${INSTALL_DIR}"
   local app_version
-  app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo 'v1.0.0-rc.3')"
+  app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo 'v1.0.0-rc.4')"
   SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_VERSION="${app_version}" docker compose up -d --build --force-recreate
   if command -v systemctl >/dev/null 2>&1; then
     systemctl start sovereign.service || true
@@ -652,7 +652,11 @@ upgrade_sovereign() {
   log_info "Rebuilding and restarting updated containers..."
   local app_version
   app_version="$(git -C "${INSTALL_DIR}" describe --tags --always 2>/dev/null || echo "$target_ref")"
+  configure_systemd
   SOVEREIGN_DATA_DIR="${DATA_DIR}" SOVEREIGN_VERSION="${app_version}" docker compose -f "${INSTALL_DIR}/docker-compose.yml" up -d --build --force-recreate
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl start sovereign.service || true
+  fi
 
   log_ok "Sovereign successfully upgraded to '${target_ref}' on channel '${CHANNEL}'."
   display_upgrade_banner

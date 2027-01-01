@@ -1548,7 +1548,7 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "degraded" | "error";
-            /** @example 1.0.0-rc.3 */
+            /** @example 1.0.0-rc.4 */
             version: string;
             /**
              * @example connected

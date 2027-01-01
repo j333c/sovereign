@@ -22,8 +22,8 @@ services:
       context: .
       dockerfile: Dockerfile.daemon
       args:
-        APP_VERSION: "${SOVEREIGN_VERSION:-v1.0.0-rc.3}"
-    image: sovereign-daemon:1.0.0-rc.3
+        APP_VERSION: "${SOVEREIGN_VERSION:-v1.0.0-rc.4}"
+    image: sovereign-daemon:1.0.0-rc.4
     container_name: sovereign-daemon
     restart: unless-stopped
     security_opt:
@@ -50,7 +50,7 @@ services:
     build:
       context: ./web
       dockerfile: Dockerfile
-    image: sovereign-web:1.0.0-rc.3
+    image: sovereign-web:1.0.0-rc.4
     container_name: sovereign-web
     restart: unless-stopped
     security_opt:

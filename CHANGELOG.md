@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.4] - 2027-01-01
+
+Real-machine installation fixes discovered during `v1.0.0-rc.3` smoke testing plus green CI static-analysis gates.
+
+### Fixed
+- **Persistent `/data` bind mounts (`docker-compose.yml`):** Replaced `./data` relative mounts with `${SOVEREIGN_DATA_DIR:-/data}` across `caddy`, `sovereign-daemon`, and `redis` so `/data/state/update_channel` and `/data/state/sovereign.db` are shared between `install.sh` and containers.
+- **Caddy Unix-socket admin API `403` (`caddy/Caddyfile`, `internal/ingress/caddy.go`):** Added `origins localhost 127.0.0.1` on the `unix//run/caddy/admin.sock` admin listener and preserved it in `BuildCaddyConfig` so route sync succeeds without `host not allowed: localhost` retries.
+- **Daemon version injection (`docker-compose.yml`, `install.sh`):** Passed `build.args.APP_VERSION` (`${SOVEREIGN_VERSION:-v1.0.0-rc.4}`) from `git describe --tags --always` during install and upgrade so `/api/v1/health` reports the installed tag instead of `0.1.0`.
+- **Systemd service state (`install.sh`):** Added `Environment="SOVEREIGN_DATA_DIR=${DATA_DIR}"` in `configure_systemd()`, refreshed the unit during `--upgrade`, and called `systemctl start sovereign.service` after install and upgrade so the unit reports `active`.
+- **CI static analysis:** Resolved `shellcheck` findings (`SC1102`, `SC2034`, `SC2059`, `SC2028`), scoped CI `shellcheck` to `-S warning`, and ignored `hadolint` `DL3018` for Alpine security packages (`ca-certificates`, `tzdata`, `git`).
+
+### Changed
+- Aligned version metadata to `v1.0.0-rc.4`.
+
+---
+
 ## [v1.0.0-rc.3] - 2027-01-01
 
 Epic 11 hardening and release-readiness candidate ahead of `v1.0.0` stable.

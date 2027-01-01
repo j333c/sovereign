@@ -275,7 +275,7 @@ export default function SettingsPage({
 
   // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
-  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.3");
+  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.4");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);
   const [rollbackProtectionActive, setRollbackProtectionActive] = useState<boolean | undefined>(
