@@ -67,3 +67,27 @@ func TestRequiredEnvMismatch(t *testing.T) {
 		t.Fatalf("expected non-required env key not to force recreate")
 	}
 }
+
+func TestDetectOpticalDevicesFromSysfs(t *testing.T) {
+	devDir := t.TempDir() // Empty /dev simulates daemon container without host /dev mount.
+	sysDir := t.TempDir()
+	for _, rel := range []string{"class/block/sr0", "class/block/nvme0n1", "class/scsi_generic/sg0"} {
+		full := filepath.Join(sysDir, rel)
+		if err := os.MkdirAll(filepath.Dir(full), 0755); err != nil {
+			t.Fatalf("mkdir %s: %v", full, err)
+		}
+		if err := os.WriteFile(full, nil, 0600); err != nil {
+			t.Fatalf("write %s: %v", full, err)
+		}
+	}
+	got := detectOpticalDevices(devDir, sysDir)
+	if len(got) != 2 || got[0] != "/dev/sg0:/dev/sg0:rwm" || got[1] != "/dev/sr0:/dev/sr0:rwm" {
+		t.Fatalf("expected [/dev/sg0:/dev/sg0:rwm /dev/sr0:/dev/sr0:rwm], got %v", got)
+	}
+	if !requiredDevicesMissing(nil, got) {
+		t.Fatalf("expected missing devices to trigger recreate")
+	}
+	if requiredDevicesMissing(got, got) {
+		t.Fatalf("expected matching devices not to trigger recreate")
+	}
+}

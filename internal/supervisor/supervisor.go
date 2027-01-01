@@ -554,6 +554,28 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 					}
 				}
 			}
+			// Auto-recreate sovereign-ripper if host optical devices (/dev/sr*, /dev/sg*) are not yet attached.
+			if id == ServiceRipper && m.ripperProvisioner != nil {
+				if ripRes, pErr := m.ripperProvisioner.Provision(ctx); pErr == nil && requiredDevicesMissing(info.Spec.Devices, ripRes.Devices) {
+					m.logger.Info("recreating running sovereign-ripper container to attach optical devices", "devices", ripRes.Devices)
+					m.mu.RLock()
+					ripDef := m.definitions[id]
+					m.mu.RUnlock()
+					spec := ContainerSpec{
+						Name:                   ripDef.ID,
+						Image:                  ripDef.Image,
+						MemoryLimitBytes:       ripDef.MemLimitBytes,
+						MemoryReservationBytes: ripDef.MemReservationBytes,
+						Devices:                ripRes.Devices,
+						Volumes:                resolveVolumes(m.dataDir, ripDef.VolumeTemplates),
+						Networks:               []string{"sovereign-ingress", "sovereign-control"},
+						Env:                    ripRes.Env,
+					}
+					if sErr := m.engine.StartContainer(ctx, spec); sErr != nil {
+						m.logger.Warn("failed to recreate sovereign-ripper container with optical devices", "error", sErr)
+					}
+				}
+			}
 			// Adopt already-running container into in-memory state immediately.
 			if !hasSavedPref {
 				autoStart = true

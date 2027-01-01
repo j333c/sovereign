@@ -35,6 +35,7 @@ type RipperProvisionResult struct {
 type RipperProvisioner struct {
 	dataDir string
 	devRoot string
+	sysRoot string
 	logger  *slog.Logger
 }
 
@@ -49,6 +50,7 @@ func NewRipperProvisioner(dataDir string, logger *slog.Logger) *RipperProvisione
 	return &RipperProvisioner{
 		dataDir: dataDir,
 		devRoot: "/dev",
+		sysRoot: "/sys",
 		logger:  logger,
 	}
 }
@@ -78,7 +80,7 @@ func (p *RipperProvisioner) Provision(_ context.Context) (*RipperProvisionResult
 		}
 	}
 
-	devices := detectOpticalDevices(p.devRoot)
+	devices := detectOpticalDevices(p.devRoot, p.sysRoot)
 	if len(devices) == 0 {
 		p.logger.Info("no host optical devices detected for sovereign-ripper; starting without device passthrough")
 	} else {
@@ -96,19 +98,39 @@ func (p *RipperProvisioner) Provision(_ context.Context) (*RipperProvisionResult
 	}, nil
 }
 
-func detectOpticalDevices(devRoot string) []string {
-	var found []string
-	entries, err := os.ReadDir(devRoot)
-	if err != nil {
-		return nil
-	}
-	for _, entry := range entries {
-		name := entry.Name()
+// detectOpticalDevices scans /dev and /sys/class/{block,scsi_generic} for sr* and sg* optical nodes.
+// Scanning sysfs is essential inside sovereign-daemon because Docker exposes /sys even when host /dev is not mounted.
+func detectOpticalDevices(devRoot, sysRoot string) []string {
+	seen := make(map[string]bool)
+	add := func(name string) {
 		if (strings.HasPrefix(name, "sr") && len(name) > 2 && isDigits(name[2:])) ||
 			(strings.HasPrefix(name, "sg") && len(name) > 2 && isDigits(name[2:])) {
-			path := filepath.Join(devRoot, name)
-			found = append(found, path+":"+path+":rwm")
+			path := filepath.Join("/dev", name)
+			seen[path+":"+path+":rwm"] = true
 		}
+	}
+
+	if entries, err := os.ReadDir(devRoot); err == nil {
+		for _, entry := range entries {
+			add(entry.Name())
+		}
+	}
+	if sysRoot != "" {
+		for _, sub := range []string{
+			filepath.Join(sysRoot, "class", "block"),
+			filepath.Join(sysRoot, "class", "scsi_generic"),
+		} {
+			if entries, err := os.ReadDir(sub); err == nil {
+				for _, entry := range entries {
+					add(entry.Name())
+				}
+			}
+		}
+	}
+
+	found := make([]string, 0, len(seen))
+	for d := range seen {
+		found = append(found, d)
 	}
 	sort.Strings(found)
 	return found

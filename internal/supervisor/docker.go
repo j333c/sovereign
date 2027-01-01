@@ -427,12 +427,13 @@ func (d *DockerEngine) IsImagePresent(ctx context.Context, image string) (bool, 
 func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) error {
 	cName := containerName(spec.Name)
 
-	// First inspect if container exists; recreate it if the target image or required routing env changed.
+	// First inspect if container exists; recreate it if the target image, required routing env, or attached devices changed.
 	existing, existingConfigImage, err := d.inspectContainerDetail(ctx, cName)
 	if err == nil && existing != nil {
 		imageMatches := spec.Image == "" || existingConfigImage == "" || existingConfigImage == spec.Image
 		envMatches := !requiredEnvMismatch(existing.Spec.Env, spec.Env)
-		if imageMatches && envMatches {
+		devicesMatch := !requiredDevicesMissing(existing.Spec.Devices, spec.Devices)
+		if imageMatches && envMatches && devicesMatch {
 			if existing.Running {
 				return nil
 			}
@@ -716,6 +717,13 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 			Image string   `json:"Image"`
 			Env   []string `json:"Env"`
 		} `json:"Config"`
+		HostConfig struct {
+			Devices []struct {
+				PathOnHost        string `json:"PathOnHost"`
+				PathInContainer   string `json:"PathInContainer"`
+				CgroupPermissions string `json:"CgroupPermissions"`
+			} `json:"Devices"`
+		} `json:"HostConfig"`
 		State struct {
 			Running bool   `json:"Running"`
 			Status  string `json:"Status"`
@@ -733,14 +741,40 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 		}
 	}
 
+	devices := make([]string, 0, len(data.HostConfig.Devices))
+	for _, dev := range data.HostConfig.Devices {
+		if dev.PathOnHost != "" {
+			devices = append(devices, dev.PathOnHost+":"+dev.PathInContainer+":"+dev.CgroupPermissions)
+		}
+	}
+
 	return &ContainerInfo{
 		ID:      data.ID,
 		Name:    strings.TrimPrefix(data.Name, "/"),
 		Image:   data.Image,
 		Running: data.State.Running,
 		Status:  data.State.Status,
-		Spec:    ContainerSpec{Env: envMap},
+		Spec:    ContainerSpec{Env: envMap, Devices: devices},
 	}, data.Config.Image, nil
+}
+
+// requiredDevicesMissing returns true when any desired host device path is not yet mapped on the container.
+func requiredDevicesMissing(existing, desired []string) bool {
+	if len(desired) == 0 {
+		return false
+	}
+	present := make(map[string]bool, len(existing))
+	for _, d := range existing {
+		hostPath := strings.SplitN(d, ":", 2)[0]
+		present[hostPath] = true
+	}
+	for _, d := range desired {
+		hostPath := strings.SplitN(d, ":", 2)[0]
+		if !present[hostPath] {
+			return true
+		}
+	}
+	return false
 }
 
 // requiredEnvKeys lists routing environment keys that force a container recreate if drifted on upgrade.
