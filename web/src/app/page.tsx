@@ -604,7 +604,7 @@ function HomeScreenContent({
         (nasIsDegraded ? "degraded" : "healthy")) as StatusLevel,
       metric: t.videoMetric,
       secondaryDescriptor: t.videoDesc,
-      actionUrl: "/media/",
+      actionUrl: "/media/web/",
       actionLabel: t.videoAction,
       isRestarting: Boolean(serviceStates.video?.isRestarting),
       pullProgress: serviceStates.video?.pullProgress,

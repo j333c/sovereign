@@ -763,8 +763,13 @@ func (s *Server) StartBackgroundServices(ctx context.Context) {
 		}()
 	}
 
-	// 4. Background storage health probe
+	// 4. Restore persisted NAS mount (if any) and start background storage health probe
 	if s.storageEngine != nil {
+		s.startBackgroundTask(func(bgCtx context.Context) {
+			restoreCtx, cancel := context.WithTimeout(bgCtx, 15*time.Second)
+			defer cancel()
+			_ = s.storageEngine.RestoreNASMount(restoreCtx)
+		})
 		s.storageEngine.StartProbing(ctx)
 	}
 

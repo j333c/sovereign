@@ -258,10 +258,15 @@ func (d *DockerEngine) StartContainer(ctx context.Context, spec ContainerSpec) e
 		primaryNet = spec.Networks[0]
 	}
 
+	binds := make([]string, len(spec.Volumes))
+	for i, vol := range spec.Volumes {
+		binds[i] = applyMediaBindPropagation(vol)
+	}
+
 	hostConfig := map[string]any{
 		"Memory":            spec.MemoryLimitBytes,
 		"MemoryReservation": spec.MemoryReservationBytes,
-		"Binds":             spec.Volumes,
+		"Binds":             binds,
 		"PortBindings":      portBindings,
 		"RestartPolicy":     map[string]string{"Name": "unless-stopped"},
 		"NetworkMode":       primaryNet,
@@ -615,4 +620,29 @@ func SynthesizeComposeSpec(dataDir string, spec ContainerSpec) (string, error) {
 	}
 
 	return destPath, nil
+}
+
+// applyMediaBindPropagation adds rslave propagation to media bind mounts so NAS shares
+// mounted by sovereign-daemon (with :rshared) become visible inside spoke containers.
+func applyMediaBindPropagation(vol string) string {
+	parts := strings.Split(vol, ":")
+	if len(parts) < 2 {
+		return vol
+	}
+	src := parts[0]
+	if !strings.Contains(src, "/media") {
+		return vol
+	}
+	if len(parts) == 2 {
+		return vol + ":rslave"
+	}
+	opts := parts[2]
+	for _, opt := range strings.Split(opts, ",") {
+		switch strings.TrimSpace(opt) {
+		case "shared", "rshared", "slave", "rslave", "private", "rprivate":
+			return vol
+		}
+	}
+	parts[2] = opts + ",rslave"
+	return strings.Join(parts, ":")
 }

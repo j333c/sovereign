@@ -181,7 +181,25 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		upstreamDial := fmt.Sprintf("%s:%d", upstreamHost, r.Port)
 
 		matchPaths := []string{cleanSubpath, cleanSubpath + "/*"}
-		if cleanSubpath == "/chat" || cleanSubpath == "/media" || cleanSubpath == "/music" || cleanSubpath == "/audiobooks" || cleanSubpath == "/docs" {
+		if cleanSubpath == "/media" {
+			// Redirect /media and /media/ directly to /media/web/ to bypass Jellyfin's relative 302 Location: web/.
+			caddyRoutes = append(caddyRoutes, map[string]any{
+				"@id": "route-media-redirect",
+				"match": []map[string]any{
+					{"path": []string{"/media", "/media/"}},
+				},
+				"handle": []map[string]any{
+					{
+						"handler":     "static_response",
+						"status_code": 301,
+						"headers": map[string][]string{
+							"Location": {"/media/web/"},
+						},
+					},
+				},
+			})
+			matchPaths = []string{"/media/*"}
+		} else if cleanSubpath == "/chat" || cleanSubpath == "/music" || cleanSubpath == "/audiobooks" || cleanSubpath == "/docs" {
 			// Redirect /<subpath> -> /<subpath>/ permanently so relative redirects and assets resolve inside the subpath.
 			redirectID := fmt.Sprintf("route-%s-redirect", trimmed)
 			caddyRoutes = append(caddyRoutes, map[string]any{

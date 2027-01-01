@@ -35,7 +35,7 @@ services:
     volumes:
       # Privileged control boundary: Docker socket mounted exclusively in supervisor daemon
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${SOVEREIGN_DATA_DIR:-/data}:/data
+      - ${SOVEREIGN_DATA_DIR:-/data}:/data:rshared
       - .:/opt/sovereign
       - caddy-admin:/run/caddy
     environment:

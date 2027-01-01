@@ -119,9 +119,16 @@ func TestCaddyClient_BuildConfigurationPayload(t *testing.T) {
 		t.Errorf("expected route 2 to have id route-drop, got %v", caddyRoutes[2]["@id"])
 	}
 
-	// Verify route 3: /media -> /media/ permanent redirect
+	// Verify route 3: /media and /media/ -> /media/web/ permanent redirect
 	if caddyRoutes[3]["@id"] != "route-media-redirect" {
 		t.Errorf("expected route 3 to be route-media-redirect, got %v", caddyRoutes[3]["@id"])
+	}
+	mediaRedirHandles, _ := caddyRoutes[3]["handle"].([]map[string]any)
+	if len(mediaRedirHandles) == 0 {
+		t.Fatalf("expected handle in route-media-redirect")
+	}
+	if redirHeaders, ok := mediaRedirHandles[0]["headers"].(map[string][]string); !ok || len(redirHeaders["Location"]) == 0 || redirHeaders["Location"][0] != "/media/web/" {
+		t.Errorf("expected Location /media/web/ in route-media-redirect, got %v", mediaRedirHandles[0]["headers"])
 	}
 
 	// Verify route 4: Jellyfin prefix rewrite and upstream

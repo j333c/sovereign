@@ -512,7 +512,7 @@ configure_avahi_alias() {
   chmod 0644 "$avahi_hosts"
 
   if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
-    systemctl reload avahi-daemon 2>/dev/null || true
+    systemctl restart avahi-daemon 2>/dev/null || true
   fi
   log_ok "Registered sovereign.local -> ${host_ip} in /etc/avahi/hosts."
 }
@@ -528,7 +528,7 @@ remove_avahi_alias() {
   mv "$tmp_file" "$avahi_hosts"
   chmod 0644 "$avahi_hosts"
   if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet avahi-daemon; then
-    systemctl reload avahi-daemon 2>/dev/null || true
+    systemctl restart avahi-daemon 2>/dev/null || true
   fi
 }
 

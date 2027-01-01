@@ -333,6 +333,64 @@ func (e *Engine) GetStorageStatus(ctx context.Context) StorageStatusResponse {
 	return e.probe.ProbeOnce(ctx)
 }
 
+// RestoreNASMount remounts a persisted network share on daemon startup if not already mounted,
+// and activates health probing for it.
+func (e *Engine) RestoreNASMount(ctx context.Context) error {
+	if e.db == nil || e.nasOps == nil {
+		return nil
+	}
+
+	cfg, err := LoadNASConfig(ctx, e.db)
+	if err != nil {
+		return fmt.Errorf("failed to load persisted NAS config: %w", err)
+	}
+	if cfg == nil || strings.TrimSpace(cfg.Host) == "" || strings.TrimSpace(cfg.Share) == "" {
+		return nil
+	}
+
+	if cfg.MountPoint == "" {
+		cfg.MountPoint = filepath.Join(e.dataDir, "media")
+	}
+
+	if isNetworkMountActive(cfg.MountPoint) {
+		e.logger.Info("persisted network storage share already mounted", "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
+		e.probe.SetActiveNASConfig(cfg)
+		return nil
+	}
+
+	e.logger.Info("restoring persisted network storage mount", "type", cfg.Type, "host", cfg.Host, "share", cfg.Share, "mount_point", cfg.MountPoint)
+	if err := e.nasOps.MountShare(ctx, *cfg); err != nil {
+		e.logger.Warn("failed to restore persisted network storage mount on startup", "host", cfg.Host, "share", cfg.Share, "error", err)
+		e.probe.SetActiveNASConfig(cfg)
+		return err
+	}
+
+	e.probe.SetActiveNASConfig(cfg)
+	e.probe.ProbeOnce(ctx)
+	return nil
+}
+
+func isNetworkMountActive(mountPoint string) bool {
+	data, err := os.ReadFile("/proc/mounts")
+	if err != nil {
+		return false
+	}
+	cleanTarget := filepath.Clean(mountPoint)
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 3 {
+			continue
+		}
+		if filepath.Clean(fields[1]) == cleanTarget {
+			fstype := strings.ToLower(fields[2])
+			if fstype == "cifs" || fstype == "nfs" || fstype == "nfs4" || fstype == "smb3" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // StartProbing starts the background health monitoring loop.
 func (e *Engine) StartProbing(ctx context.Context) {
 	e.probe.Start(ctx)
