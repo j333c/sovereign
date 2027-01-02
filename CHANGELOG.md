@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.38] - 2027-01-02
+
+Fixes Paperless-ngx v3.3.1 Django system check failure (`corsheaders.E014`) caused by the `/docs` path suffix in `PAPERLESS_URL`.
+
+### Fixed
+- **Pathless `PAPERLESS_URL` origin (`internal/supervisor/paperless.go`, `internal/supervisor/docker.go`):** Normalized `PAPERLESS_URL` to `scheme://host[:port]` with no `/docs` path (subpath routing stays handled by `PAPERLESS_FORCE_SCRIPT_NAME=/docs`, `GRANIAN_URL_PATH_PREFIX=/docs`, and `PAPERLESS_STATIC_URL=/docs/static/`) and added `PAPERLESS_URL` to `requiredEnvKeys` so existing containers recreate automatically.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.38` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.37] - 2027-01-02
 
 Fixes Paperless-ngx v3.3.1 crashing on startup (`502 Bad Gateway` / connection refused) due to the missing mandatory `PAPERLESS_SECRET_KEY`.

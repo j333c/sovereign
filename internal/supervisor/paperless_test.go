@@ -234,8 +234,8 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 		if env["PAPERLESS_STATIC_URL"] != "/docs/static/" {
 			t.Errorf("expected PAPERLESS_STATIC_URL='/docs/static/', got %s", env["PAPERLESS_STATIC_URL"])
 		}
-		if env["PAPERLESS_URL"] != "http://127.0.0.1:8000/docs" {
-			t.Errorf("expected PAPERLESS_URL='http://127.0.0.1:8000/docs', got %s", env["PAPERLESS_URL"])
+		if env["PAPERLESS_URL"] != "http://127.0.0.1:8000" {
+			t.Errorf("expected PAPERLESS_URL='http://127.0.0.1:8000' (no path for corsheaders.E014), got %s", env["PAPERLESS_URL"])
 		}
 		if env["PAPERLESS_ALLOWED_HOSTS"] != "*" {
 			t.Errorf("expected PAPERLESS_ALLOWED_HOSTS='*', got %s", env["PAPERLESS_ALLOWED_HOSTS"])
@@ -309,8 +309,8 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Provision failed: %v", err)
 		}
-		if res.Env["PAPERLESS_URL"] != "https://sovereign.lan:8443/docs" {
-			t.Errorf("expected PAPERLESS_URL='https://sovereign.lan:8443/docs', got %s", res.Env["PAPERLESS_URL"])
+		if res.Env["PAPERLESS_URL"] != "https://sovereign.lan:8443" {
+			t.Errorf("expected PAPERLESS_URL='https://sovereign.lan:8443' (no path), got %s", res.Env["PAPERLESS_URL"])
 		}
 		if !strings.Contains(res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"], "https://sovereign.lan:8443") {
 			t.Errorf("expected custom origin in PAPERLESS_CSRF_TRUSTED_ORIGINS, got %q", res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"])
@@ -410,8 +410,8 @@ func TestPaperless_ComposeSynthesis_AndSecurityBoundaries(t *testing.T) {
 	if spec.Environment["PAPERLESS_FORCE_SCRIPT_NAME"] != "/docs" {
 		t.Errorf("expected PAPERLESS_FORCE_SCRIPT_NAME=/docs in compose env, got %s", spec.Environment["PAPERLESS_FORCE_SCRIPT_NAME"])
 	}
-	if spec.Environment["PAPERLESS_URL"] != "http://127.0.0.1:8000/docs" {
-		t.Errorf("expected PAPERLESS_URL=http://127.0.0.1:8000/docs in compose env, got %s", spec.Environment["PAPERLESS_URL"])
+	if spec.Environment["PAPERLESS_URL"] != "http://127.0.0.1:8000" {
+		t.Errorf("expected PAPERLESS_URL=http://127.0.0.1:8000 (no path) in compose env, got %s", spec.Environment["PAPERLESS_URL"])
 	}
 	if spec.Environment["PAPERLESS_REDIS"] != "redis://sovereign-redis:6379" {
 		t.Errorf("expected PAPERLESS_REDIS=redis://sovereign-redis:6379 in compose env, got %s", spec.Environment["PAPERLESS_REDIS"])

@@ -235,7 +235,7 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		redisURL = "redis://sovereign-redis:6379"
 	}
 
-	baseURL := strings.TrimRight(p.resolveBaseURL(), "/")
+	originURL := paperlessOriginURL(p.resolveBaseURL())
 	env := map[string]string{
 		"PAPERLESS_SECRET_KEY":           secretKey,
 		"PAPERLESS_DBENGINE":             "sqlite",
@@ -247,11 +247,11 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		"PAPERLESS_FORCE_SCRIPT_NAME":    DefaultPaperlessSubpath,
 		"GRANIAN_URL_PATH_PREFIX":        DefaultPaperlessSubpath,
 		"PAPERLESS_STATIC_URL":           DefaultPaperlessSubpath + "/static/",
-		"PAPERLESS_URL":                  fmt.Sprintf("%s%s", baseURL, DefaultPaperlessSubpath),
+		"PAPERLESS_URL":                  originURL,
 		"PAPERLESS_ALLOWED_HOSTS":        "*",
 		"PAPERLESS_USE_X_FORWARD_HOST":   "true",
 		"PAPERLESS_USE_X_FORWARD_PORT":   "true",
-		"PAPERLESS_CSRF_TRUSTED_ORIGINS": buildPaperlessCSRFOrigins(baseURL),
+		"PAPERLESS_CSRF_TRUSTED_ORIGINS": buildPaperlessCSRFOrigins(originURL),
 		"PAPERLESS_DATA_DIR":             "/usr/src/paperless/data",
 		"PAPERLESS_MEDIA_ROOT":           "/usr/src/paperless/media",
 		"PAPERLESS_CONSUMPTION_DIR":      "/usr/src/paperless/consume",
@@ -304,6 +304,16 @@ func (p *PaperlessProvisioner) ensureSecretKey() (string, error) {
 		return "", fmt.Errorf("failed to persist paperless secret key at %s: %w", secretPath, err)
 	}
 	return key, nil
+}
+
+// paperlessOriginURL normalizes baseURL to scheme://host[:port] with no path component.
+// Paperless-ngx v3 passes PAPERLESS_URL into CORS_ALLOWED_ORIGINS, which rejects paths (corsheaders.E014).
+func paperlessOriginURL(baseURL string) string {
+	trimmed := strings.TrimSpace(strings.TrimRight(baseURL, "/"))
+	if parsed, err := url.Parse(trimmed); err == nil && parsed.Scheme != "" && parsed.Host != "" {
+		return parsed.Scheme + "://" + parsed.Host
+	}
+	return trimmed
 }
 
 // buildPaperlessCSRFOrigins constructs a deduplicated comma-separated list of valid Django

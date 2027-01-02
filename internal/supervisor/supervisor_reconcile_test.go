@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -170,12 +171,14 @@ func TestReconcileServices_RecreatesPaperlessOnRoutingEnvDrift(t *testing.T) {
 	tmpDir := t.TempDir()
 	mock := NewMockRuntimeEngine()
 
-	// Seed an older paperless container missing GRANIAN_URL_PATH_PREFIX and PAPERLESS_ALLOWED_HOSTS.
+	// Seed an older paperless container missing GRANIAN_URL_PATH_PREFIX, PAPERLESS_ALLOWED_HOSTS,
+	// and carrying an invalid PAPERLESS_URL with a /docs path (corsheaders.E014).
 	if err := mock.StartContainer(ctx, ContainerSpec{
 		Name:  ServicePaperless,
 		Image: ImagePaperless,
 		Env: map[string]string{
 			"PAPERLESS_FORCE_SCRIPT_NAME": "/docs",
+			"PAPERLESS_URL":               "http://sovereign-paperless:8000/docs",
 		},
 	}); err != nil {
 		t.Fatalf("seed paperless: %v", err)
@@ -193,6 +196,9 @@ func TestReconcileServices_RecreatesPaperlessOnRoutingEnvDrift(t *testing.T) {
 	info, err := mock.InspectContainer(ctx, ServicePaperless)
 	if err != nil || info == nil {
 		t.Fatalf("expected paperless container after reconcile, err=%v", err)
+	}
+	if strings.Contains(strings.TrimPrefix(info.Spec.Env["PAPERLESS_URL"], "http://"), "/") {
+		t.Errorf("expected PAPERLESS_URL without path after reconcile, got %q", info.Spec.Env["PAPERLESS_URL"])
 	}
 	if info.Spec.Env["GRANIAN_URL_PATH_PREFIX"] != "/docs" {
 		t.Errorf("expected GRANIAN_URL_PATH_PREFIX=/docs after reconcile, got %q", info.Spec.Env["GRANIAN_URL_PATH_PREFIX"])
