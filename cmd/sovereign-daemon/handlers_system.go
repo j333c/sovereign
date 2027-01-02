@@ -378,7 +378,7 @@ func (s *Server) syncIngressRoutes(ctx context.Context) error {
 		}
 
 		for _, svc := range services {
-			if svc.Status != supervisor.StatusRunning {
+			if svc.Status != supervisor.StatusRunning && svc.Status != supervisor.StatusStarting && svc.Status != supervisor.StatusDegraded {
 				continue
 			}
 			// Keep air-gapped llama.cpp off Caddy ingress; /v1 routes through sovereign-daemon.

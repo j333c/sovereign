@@ -41,12 +41,13 @@ type ContainerSpec struct {
 
 // ContainerInfo describes the runtime status of a container instance.
 type ContainerInfo struct {
-	ID      string
-	Name    string
-	Image   string
-	Running bool
-	Status  string
-	Spec    ContainerSpec
+	ID           string
+	Name         string
+	Image        string
+	Running      bool
+	Status       string
+	HealthStatus string // Docker HEALTHCHECK status: "", "starting", "healthy", "unhealthy"
+	Spec         ContainerSpec
 }
 
 // RuntimeEngine defines container engine operations for on-demand lifecycle management.
@@ -739,6 +740,9 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 		State struct {
 			Running bool   `json:"Running"`
 			Status  string `json:"Status"`
+			Health  *struct {
+				Status string `json:"Status"`
+			} `json:"Health"`
 		} `json:"State"`
 	}
 
@@ -760,13 +764,19 @@ func (d *DockerEngine) inspectContainerDetail(ctx context.Context, name string) 
 		}
 	}
 
+	healthStatus := ""
+	if data.State.Health != nil {
+		healthStatus = strings.ToLower(strings.TrimSpace(data.State.Health.Status))
+	}
+
 	return &ContainerInfo{
-		ID:      data.ID,
-		Name:    strings.TrimPrefix(data.Name, "/"),
-		Image:   data.Image,
-		Running: data.State.Running,
-		Status:  data.State.Status,
-		Spec:    ContainerSpec{Env: envMap, Devices: devices},
+		ID:           data.ID,
+		Name:         strings.TrimPrefix(data.Name, "/"),
+		Image:        data.Image,
+		Running:      data.State.Running,
+		Status:       data.State.Status,
+		HealthStatus: healthStatus,
+		Spec:         ContainerSpec{Env: envMap, Devices: devices},
 	}, data.Config.Image, nil
 }
 
@@ -822,13 +832,22 @@ func requiredEnvMismatch(existing, desired map[string]string) bool {
 	return false
 }
 
-// ProbeHealth checks if the container is healthy by inspecting running state.
+// ProbeHealth checks if the container is healthy by inspecting running state
+// and Docker's HEALTHCHECK status when defined.
 func (d *DockerEngine) ProbeHealth(ctx context.Context, name string) (bool, error) {
 	info, err := d.InspectContainer(ctx, name)
 	if err != nil {
 		return false, err
 	}
-	return info.Running, nil
+	if !info.Running {
+		return false, nil
+	}
+	switch strings.ToLower(strings.TrimSpace(info.HealthStatus)) {
+	case "starting", "unhealthy":
+		return false, nil
+	default:
+		return true, nil
+	}
 }
 
 // ContainerMemoryUsage queries Docker Engine /containers/{name}/stats?stream=false

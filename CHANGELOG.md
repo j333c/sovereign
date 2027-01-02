@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.40] - 2027-01-02
+
+Respects Docker `HEALTHCHECK` startup states on the dashboard so slow-booting services like Paperless-ngx show **Starting** until actually healthy, and upgrades Go to `1.27.5` to resolve 8 stdlib CVEs reported by `govulncheck` in CI.
+
+### Fixed
+- **Startup health state tracking (`internal/supervisor/docker.go`, `internal/supervisor/supervisor.go`, `internal/supervisor/watchdog.go`, `cmd/sovereign-daemon/handlers_system.go`):** Parsed Docker's `State.Health.Status` into `ContainerInfo.HealthStatus`, kept services in `StatusStarting` during `ReconcileServices`, `ActivateService`, and `RestartService` while Docker reports `starting`, transitioned them to `running`/`healthy` via SSE as soon as Docker reports `healthy` without tripping failure debouncing, and included `StatusStarting`/`StatusDegraded` services in Caddy route sync so `/docs/` is ready immediately on boot.
+- **Go `1.27.5` security upgrade (`go.mod`, `Dockerfile.daemon`, `.github/workflows/ci.yml`):** Upgraded from `go1.27.2` to `go1.27.5` (`golang:1.27.5-alpine3.24`) to resolve `GO-2026-7052`, `GO-2026-7051`, `GO-2026-7049`, `GO-2026-7039`, `GO-2026-7038`, `GO-2026-7037`, `GO-2026-6859`, and `GO-2026-6809`.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.40` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.39] - 2027-01-02
 
 Pre-configures Paperless-ngx v3.3.1's native AI backend to use Sovereign's local AI gateway and active GGUF model (keeping embeddings disabled to stay offline and within memory limits).

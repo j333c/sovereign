@@ -638,30 +638,35 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 					}
 				}
 			}
-			// Adopt already-running container into in-memory state immediately.
+			// Adopt already-running container into in-memory state immediately, respecting Docker HEALTHCHECK.
 			if !hasSavedPref {
 				autoStart = true
 				m.persistAutoStart(ctx, id, true)
 			}
+			adoptedStatus, adoptedHealth := m.resolveStartedStatus(ctx, id)
 			m.mu.Lock()
 			st := m.statuses[id]
-			st.Status = StatusRunning
-			st.Health = HealthHealthy
+			st.Status = adoptedStatus
+			st.Health = adoptedHealth
 			st.ImageDownloaded = true
 			st.AutoStart = autoStart
 			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 			m.mu.Unlock()
 			m.debouncer.Reset(id)
 			if m.broadcaster != nil {
+				detail := "Service discovered running on startup"
+				if adoptedStatus == StatusStarting {
+					detail = "Service is starting up; waiting for health check"
+				}
 				m.broadcaster("service.health_changed", ServiceHealthChanged{
 					ServiceID: id,
-					Status:    StatusRunning,
-					Health:    HealthHealthy,
-					Detail:    "Service discovered running on startup",
+					Status:    adoptedStatus,
+					Health:    adoptedHealth,
+					Detail:    detail,
 					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 				})
 			}
-			m.logger.Info("adopted running service container on startup", "service", id, "auto_start", autoStart)
+			m.logger.Info("adopted running service container on startup", "service", id, "status", adoptedStatus, "health", adoptedHealth, "auto_start", autoStart)
 			continue
 		}
 
@@ -1152,10 +1157,11 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		return nil, fmt.Errorf("failed to start service container: %w", err)
 	}
 
-	// 5. Update Status, persist auto-start, & Reset Watchdog
+	// 5. Update Status (respecting Docker HEALTHCHECK), persist auto-start, & Reset Watchdog
+	startedStatus, startedHealth := m.resolveStartedStatus(ctx, id)
 	m.mu.Lock()
-	st.Status = StatusRunning
-	st.Health = HealthHealthy
+	st.Status = startedStatus
+	st.Health = startedHealth
 	st.ImageDownloaded = true
 	st.AutoStart = true
 	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
@@ -1166,16 +1172,20 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 	m.debouncer.Reset(id)
 
 	if m.broadcaster != nil {
+		detail := "Service activated and running"
+		if startedStatus == StatusStarting {
+			detail = "Service is starting up; waiting for health check"
+		}
 		m.broadcaster("service.health_changed", ServiceHealthChanged{
 			ServiceID: id,
-			Status:    StatusRunning,
-			Health:    HealthHealthy,
-			Detail:    "Service activated and running",
+			Status:    startedStatus,
+			Health:    startedHealth,
+			Detail:    detail,
 			Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 		})
 	}
 
-	m.logger.Info("service activated successfully", "service", id)
+	m.logger.Info("service activated successfully", "service", id, "status", startedStatus, "health", startedHealth)
 	return &stCopy, nil
 }
 
@@ -1550,20 +1560,25 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 			return nil, fmt.Errorf("failed to restart service: %w", startErr)
 		}
 		m.debouncer.Reset(id)
+		startedStatus, startedHealth := m.resolveStartedStatus(ctx, id)
 		m.mu.Lock()
-		st.Status = StatusRunning
-		st.Health = HealthHealthy
+		st.Status = startedStatus
+		st.Health = startedHealth
 		st.ImageDownloaded = true
 		st.ReassuranceMessage = ""
 		st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 		stCopy := *st
 		m.mu.Unlock()
 		if m.broadcaster != nil {
+			detail := "Service restarted"
+			if startedStatus == StatusStarting {
+				detail = "Service is starting up; waiting for health check"
+			}
 			m.broadcaster("service.health_changed", ServiceHealthChanged{
 				ServiceID: id,
-				Status:    StatusRunning,
-				Health:    HealthHealthy,
-				Detail:    "Service restarted",
+				Status:    startedStatus,
+				Health:    startedHealth,
+				Detail:    detail,
 				Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 			})
 		}
@@ -1577,24 +1592,46 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 
 	m.debouncer.Reset(id)
 
+	startedStatus, startedHealth := m.resolveStartedStatus(ctx, id)
 	m.mu.Lock()
-	st.Status = StatusRunning
-	st.Health = HealthHealthy
+	st.Status = startedStatus
+	st.Health = startedHealth
 	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 	stCopy := *st
 	m.mu.Unlock()
 
 	if m.broadcaster != nil {
+		detail := "Service restarted"
+		if startedStatus == StatusStarting {
+			detail = "Service is starting up; waiting for health check"
+		}
 		m.broadcaster("service.health_changed", ServiceHealthChanged{
 			ServiceID: id,
-			Status:    StatusRunning,
-			Health:    HealthHealthy,
-			Detail:    "Service restarted",
+			Status:    startedStatus,
+			Health:    startedHealth,
+			Detail:    detail,
 			Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 		})
 	}
 
 	return &stCopy, nil
+}
+
+// resolveStartedStatus inspects a freshly started or adopted container's Docker HEALTHCHECK
+// state so slow-booting services (e.g. Paperless-ngx migrations/indexing) remain StatusStarting
+// on the dashboard until actually healthy.
+func (m *ServiceManager) resolveStartedStatus(ctx context.Context, id string) (string, string) {
+	if m.engine != nil {
+		if info, err := m.engine.InspectContainer(ctx, id); err == nil && info != nil && info.Running {
+			switch strings.ToLower(strings.TrimSpace(info.HealthStatus)) {
+			case "starting":
+				return StatusStarting, HealthUnknown
+			case "unhealthy":
+				return StatusDegraded, HealthDegraded
+			}
+		}
+	}
+	return StatusRunning, HealthHealthy
 }
 
 // Engine returns the runtime engine.

@@ -216,3 +216,67 @@ func TestReconcileServices_RecreatesPaperlessOnRoutingEnvDrift(t *testing.T) {
 		t.Errorf("expected PAPERLESS_DBENGINE=sqlite after reconcile, got %q", info.Spec.Env["PAPERLESS_DBENGINE"])
 	}
 }
+
+type healthStatusEngine struct {
+	*MockRuntimeEngine
+	mu           sync.Mutex
+	healthStatus string
+}
+
+func (h *healthStatusEngine) InspectContainer(ctx context.Context, name string) (*ContainerInfo, error) {
+	info, err := h.MockRuntimeEngine.InspectContainer(ctx, name)
+	if err != nil || info == nil {
+		return info, err
+	}
+	h.mu.Lock()
+	hs := h.healthStatus
+	h.mu.Unlock()
+	info.HealthStatus = hs
+	return info, nil
+}
+
+func (h *healthStatusEngine) setHealthStatus(hs string) {
+	h.mu.Lock()
+	h.healthStatus = hs
+	h.mu.Unlock()
+}
+
+func TestPaperless_StartupHealthTransition(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	eng := &healthStatusEngine{
+		MockRuntimeEngine: NewMockRuntimeEngine(),
+		healthStatus:      "starting",
+	}
+	eng.SetImagePresent(ImagePaperless, true)
+
+	mgr := NewServiceManager(ServiceManagerConfig{
+		DataDir: tmpDir,
+		Engine:  eng,
+	})
+	defer mgr.Close()
+
+	// 1. ActivateService must leave status as "starting" while Docker HEALTHCHECK is "starting".
+	st, err := mgr.ActivateService(ctx, ServicePaperless)
+	if err != nil {
+		t.Fatalf("ActivateService(paperless): %v", err)
+	}
+	if st.Status != StatusStarting || st.Health != HealthUnknown {
+		t.Fatalf("expected paperless status=starting/unknown while Docker health is starting, got %s/%s", st.Status, st.Health)
+	}
+
+	// 2. Watchdog probe while still "starting" keeps status=starting (no premature green or failure).
+	mgr.probeActiveServices(ctx)
+	cur, _ := mgr.GetService(ctx, ServicePaperless)
+	if cur.Status != StatusStarting {
+		t.Fatalf("expected paperless to remain starting during boot, got %s/%s", cur.Status, cur.Health)
+	}
+
+	// 3. Once Docker HEALTHCHECK reports "healthy", watchdog transitions dashboard status to running/healthy.
+	eng.setHealthStatus("healthy")
+	mgr.probeActiveServices(ctx)
+	cur, _ = mgr.GetService(ctx, ServicePaperless)
+	if cur.Status != StatusRunning || cur.Health != HealthHealthy {
+		t.Fatalf("expected paperless to transition to running/healthy once Docker health is healthy, got %s/%s", cur.Status, cur.Health)
+	}
+}

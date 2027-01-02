@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 )
@@ -155,21 +156,52 @@ func (m *ServiceManager) probeActiveServices(ctx context.Context) {
 	m.mu.RLock()
 	activeIDs := make([]string, 0)
 	for id, st := range m.statuses {
-		if st.Status == StatusRunning || st.Status == StatusDegraded {
+		if st.Status == StatusRunning || st.Status == StatusDegraded || (st.Status == StatusStarting && !m.activating[id]) {
 			activeIDs = append(activeIDs, id)
 		}
 	}
 	m.mu.RUnlock()
 
 	for _, id := range activeIDs {
-		// Under read-lock, verify status is still running or degraded before probing/acting
+		// Under read-lock, verify status is still active (or awaiting startup health check).
 		m.mu.RLock()
 		st, exists := m.statuses[id]
-		if !exists || (st.Status != StatusRunning && st.Status != StatusDegraded) {
+		isStarting := exists && st.Status == StatusStarting && !m.activating[id]
+		if !exists || (st.Status != StatusRunning && st.Status != StatusDegraded && !isStarting) {
 			m.mu.RUnlock()
 			continue
 		}
 		m.mu.RUnlock()
+
+		if isStarting {
+			info, err := m.engine.InspectContainer(ctx, id)
+			if err == nil && info != nil && info.Running {
+				hs := strings.ToLower(strings.TrimSpace(info.HealthStatus))
+				if hs == "starting" {
+					continue
+				}
+				if hs == "healthy" || hs == "" {
+					m.mu.Lock()
+					if cur, ok := m.statuses[id]; ok && cur.Status == StatusStarting && !m.activating[id] {
+						cur.Status = StatusRunning
+						cur.Health = HealthHealthy
+						cur.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+					}
+					m.mu.Unlock()
+					m.debouncer.Reset(id)
+					if m.broadcaster != nil {
+						m.broadcaster("service.health_changed", ServiceHealthChanged{
+							ServiceID: id,
+							Status:    StatusRunning,
+							Health:    HealthHealthy,
+							Detail:    "Service passed health check and is ready",
+							Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+						})
+					}
+					continue
+				}
+			}
+		}
 
 		if id == ServiceLlama && m.llamaProvisioner != nil {
 			res, err := m.llamaProvisioner.Provision(ctx)
