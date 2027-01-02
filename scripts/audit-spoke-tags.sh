@@ -213,12 +213,12 @@ validate_image_pin() {
       fi
       ;;
     llama|llama.cpp)
-      # Must match ^b[0-9]{4,}$ or ^server-b[0-9]{4,}$
-      if [[ "$tag" =~ ^(server-)?b[0-9]{4,}$ ]]; then
+      # Must match ^b[0-9]{4,}$ or ^server-(cuda-|vulkan-|rocm-|intel-)?b[0-9]{4,}$
+      if [[ "$tag" =~ ^(server-(cuda-|vulkan-|rocm-|intel-)?)?b[0-9]{4,}$ ]]; then
         log_ok "[$service_name] Pinned build tag: $image_ref"
         return 0
       else
-        log_error "[$service_name] Image tag '$tag' does not meet llama.cpp build tag requirement (^b[0-9]{4,}$) in $source_file."
+        log_error "[$service_name] Image tag '$tag' does not meet llama.cpp build tag requirement (^server-[variant-]b[0-9]{4,}$) in $source_file."
         ERRORS=$((ERRORS + 1))
         return 1
       fi
@@ -393,7 +393,11 @@ if [ -d "$SUPERVISOR_DIR" ]; then
   LLAMA_GO="$SUPERVISOR_DIR/llama.go"
   if [ -f "$LLAMA_GO" ]; then
     LLAMA_IMG="$(grep -E 'ImageLlama\s*=\s*' "$LLAMA_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+    LLAMA_CUDA_IMG="$(grep -E 'ImageLlamaCUDA\s*=\s*' "$LLAMA_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
+    LLAMA_VULKAN_IMG="$(grep -E 'ImageLlamaVulkan\s*=\s*' "$LLAMA_GO" | sed -E 's/.*"([^"]+)".*/\1/' || true)"
     [ -n "$LLAMA_IMG" ] && { validate_image_pin "llama" "$LLAMA_IMG" "$LLAMA_GO" || true; }
+    [ -n "$LLAMA_CUDA_IMG" ] && { validate_image_pin "llama" "$LLAMA_CUDA_IMG" "$LLAMA_GO" || true; }
+    [ -n "$LLAMA_VULKAN_IMG" ] && { validate_image_pin "llama" "$LLAMA_VULKAN_IMG" "$LLAMA_GO" || true; }
   fi
 
   # Scan ripper.go

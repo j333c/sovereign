@@ -16,16 +16,36 @@ import (
 	"sovereign/internal/fsutil"
 )
 
-// Official llama.cpp OCI image and canonical service ID.
+// Official llama.cpp OCI images and canonical service ID.
 const (
-	ServiceLlama = "llama"
-	ImageLlama   = "ghcr.io/ggml-org/llama.cpp:server-b13880"
+	ServiceLlama     = "llama"
+	ImageLlama       = "ghcr.io/ggml-org/llama.cpp:server-b13880"
+	ImageLlamaCUDA   = "ghcr.io/ggml-org/llama.cpp:server-cuda-b13880"
+	ImageLlamaVulkan = "ghcr.io/ggml-org/llama.cpp:server-vulkan-b13880"
 
-	MemLimitLlama       int64 = 8192 * 1024 * 1024 // 8192 MB
-	MemReservationLlama int64 = 1024 * 1024 * 1024 // 1024 MB
+	MemLimitLlama       int64 = 8192 * 1024 * 1024  // 8192 MB (CPU-only)
+	MemLimitLlamaGPU    int64 = 12288 * 1024 * 1024 // 12288 MB (headroom for GPU mmap/staging)
+	MemReservationLlama int64 = 1024 * 1024 * 1024  // 1024 MB
 
 	DefaultLlamaPort = 8080
 )
+
+// SelectLlamaImage picks the pinned llama.cpp server image matching the detected
+// GPU backend so GPU-accelerated images are pulled on first install without requiring
+// vendor toolkits (CUDA on NVIDIA; Vulkan on Intel Arc and AMD GPUs; CPU fallback otherwise).
+func SelectLlamaImage(hw HardwareDetectResult, isGPU bool) string {
+	if !isGPU {
+		return ImageLlama
+	}
+	switch hw.Type {
+	case HWAccelNVENC:
+		return ImageLlamaCUDA
+	case HWAccelQSV, HWAccelVAAPI:
+		return ImageLlamaVulkan
+	default:
+		return ImageLlama
+	}
+}
 
 // LlamaProvisionResult contains synthesis and runtime parameters for starting the llama-server spoke.
 type LlamaProvisionResult struct {
@@ -213,12 +233,9 @@ func DetectLlamaHardware(opts HardwareProbeOptions) (HardwareDetectResult, bool)
 		_, dgpu := splitIGPUAndDGPU(nodes)
 		isHybrid := len(nodes) > 1
 		devPath := "/dev/dri/" + dgpu.Name
+		// Pass only the selected discrete render node so Vulkan inside the container
+		// binds strictly to the dGPU rather than accidentally targeting an iGPU via card0.
 		driDevices := []string{fmt.Sprintf("%s:%s", devPath, devPath)}
-		cardPath := filepath.Join(opts.DevRoot, "dri", "card0")
-		if _, err := os.Stat(cardPath); err == nil {
-			driDevices = append(driDevices, fmt.Sprintf("%s:%s", cardPath, cardPath))
-		}
-		sort.Strings(driDevices)
 		accelType := HWAccelVAAPI
 		if strings.Contains(dgpu.Vendor, "8086") {
 			accelType = HWAccelQSV
@@ -356,7 +373,7 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 		"-m", containerModelPath,
 		"-c", ctxLength,
 		"-np", "2",
-		"-fa",
+		"-fa", "auto",
 	}
 
 	env := map[string]string{
@@ -365,7 +382,7 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 		"LLAMA_ARG_MODEL":      containerModelPath,
 		"LLAMA_ARG_CTX_SIZE":   ctxLength,
 		"LLAMA_ARG_PARALLEL":   "2",
-		"LLAMA_ARG_FLASH_ATTN": "1",
+		"LLAMA_ARG_FLASH_ATTN": "auto",
 	}
 
 	if isGPU {
@@ -386,10 +403,16 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 	// - Ports: nil (zero published host ports)
 	// - Volumes: /data/models:/models:ro
 	// - No docker.sock mount
+	llamaImage := SelectLlamaImage(hw, isGPU)
+	memLimit := MemLimitLlama
+	if isGPU {
+		memLimit = MemLimitLlamaGPU
+	}
+
 	containerSpec := ContainerSpec{
 		Name:                   ServiceLlama,
-		Image:                  ImageLlama,
-		MemoryLimitBytes:       MemLimitLlama,
+		Image:                  llamaImage,
+		MemoryLimitBytes:       memLimit,
 		MemoryReservationBytes: MemReservationLlama,
 		Ports:                  nil, // Strict zero host port publishing
 		Devices:                hw.Devices,

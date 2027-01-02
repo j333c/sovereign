@@ -250,13 +250,16 @@ func TestLlamaProvisioner_SuccessCPU(t *testing.T) {
 		t.Errorf("expected volume %s, got %v", expectedVol, spec.Volumes)
 	}
 
-	// Invariant 5: Standard execution parameters (-np 2, -fa, -c 4096, -t 6)
+	// Invariant 5: Standard execution parameters (-np 2, -fa auto, -c 4096, -t 6)
 	cmdStr := " " + strings.Join(spec.Command, " ") + " "
 	if !strings.Contains(cmdStr, " -np 2 ") {
 		t.Errorf("expected -np 2 in command: %s", cmdStr)
 	}
-	if !strings.Contains(cmdStr, " -fa ") {
-		t.Errorf("expected -fa in command: %s", cmdStr)
+	if !strings.Contains(cmdStr, " -fa auto ") {
+		t.Errorf("expected -fa auto in command: %s", cmdStr)
+	}
+	if spec.Env["LLAMA_ARG_FLASH_ATTN"] != "auto" {
+		t.Errorf("expected LLAMA_ARG_FLASH_ATTN=auto, got %q", spec.Env["LLAMA_ARG_FLASH_ATTN"])
 	}
 	if !strings.Contains(cmdStr, " -c 4096 ") {
 		t.Errorf("expected -c 4096 in command: %s", cmdStr)
@@ -472,5 +475,69 @@ func TestLlamaProvisioner_SynthesizeComposeSpec(t *testing.T) {
 	}
 	if strings.Contains(specStr, "ports:") && strings.Contains(specStr, "8080:8080") {
 		t.Errorf("llama container must not publish host ports: %s", specStr)
+	}
+}
+
+func TestSelectLlamaImage(t *testing.T) {
+	cases := []struct {
+		name  string
+		hw    HardwareDetectResult
+		isGPU bool
+		want  string
+	}{
+		{"CPU fallback", HardwareDetectResult{Type: HWAccelNone}, false, ImageLlama},
+		{"NVIDIA CUDA", HardwareDetectResult{Type: HWAccelNVENC}, true, ImageLlamaCUDA},
+		{"Intel Arc QSV via Vulkan", HardwareDetectResult{Type: HWAccelQSV}, true, ImageLlamaVulkan},
+		{"AMD VAAPI via Vulkan", HardwareDetectResult{Type: HWAccelVAAPI}, true, ImageLlamaVulkan},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := SelectLlamaImage(tc.hw, tc.isGPU); got != tc.want {
+				t.Errorf("SelectLlamaImage(%+v, %v) = %q, want %q", tc.hw, tc.isGPU, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestDetectLlamaHardware_SingleDGPURenderNode(t *testing.T) {
+	root := t.TempDir()
+	devDir := filepath.Join(root, "dev")
+	driDir := filepath.Join(devDir, "dri")
+	sysfsDir := filepath.Join(root, "sys", "class", "drm")
+	_ = os.MkdirAll(driDir, 0755)
+	_ = os.WriteFile(filepath.Join(driDir, "card0"), nil, 0644)
+	_ = os.WriteFile(filepath.Join(driDir, "renderD128"), nil, 0644)
+	_ = os.WriteFile(filepath.Join(driDir, "renderD129"), nil, 0644)
+
+	// renderD128: AMD Vega iGPU (boot_vga=1, 512 MB VRAM)
+	amdDev := filepath.Join(sysfsDir, "renderD128", "device")
+	_ = os.MkdirAll(amdDev, 0755)
+	_ = os.WriteFile(filepath.Join(amdDev, "vendor"), []byte("0x1002\n"), 0644)
+	_ = os.WriteFile(filepath.Join(amdDev, "boot_vga"), []byte("1\n"), 0644)
+	_ = os.WriteFile(filepath.Join(amdDev, "mem_info_vram_total"), []byte("536870912\n"), 0644)
+
+	// renderD129: Intel Arc A770 dGPU (boot_vga=0, 16 GB VRAM)
+	intelDev := filepath.Join(sysfsDir, "renderD129", "device")
+	_ = os.MkdirAll(intelDev, 0755)
+	_ = os.WriteFile(filepath.Join(intelDev, "vendor"), []byte("0x8086\n"), 0644)
+	_ = os.WriteFile(filepath.Join(intelDev, "boot_vga"), []byte("0\n"), 0644)
+	_ = os.WriteFile(filepath.Join(intelDev, "mem_info_vram_total"), []byte("17179869184\n"), 0644)
+
+	hw, isGPU := DetectLlamaHardware(HardwareProbeOptions{
+		DevRoot:   devDir,
+		SysfsRoot: filepath.Join(root, "sys"),
+		ProcRoot:  filepath.Join(root, "proc"),
+	})
+	if !isGPU {
+		t.Fatal("expected isGPU=true on dual-GPU host")
+	}
+	if hw.Type != HWAccelQSV || hw.VaapiDevice != "/dev/dri/renderD129" {
+		t.Fatalf("expected Intel dGPU /dev/dri/renderD129 (qsv), got %+v", hw)
+	}
+	if len(hw.Devices) != 1 || hw.Devices[0] != "/dev/dri/renderD129:/dev/dri/renderD129" {
+		t.Fatalf("expected only dGPU render node (no card0), got %v", hw.Devices)
+	}
+	if got := SelectLlamaImage(hw, isGPU); got != ImageLlamaVulkan {
+		t.Fatalf("expected %s for Intel Arc A770, got %s", ImageLlamaVulkan, got)
 	}
 }

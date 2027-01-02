@@ -11,6 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.29] - 2027-01-02
+
+Fixes `llama.cpp` failing to start on `-fa` and automatically selects and pulls the right GPU-accelerated `llama.cpp` image (CUDA for NVIDIA, Vulkan for Intel Arc / AMD) during install, restart, and reconcile.
+
+### Fixed
+- **Automatic hardware-aware `llama.cpp` image selection (`internal/supervisor/llama.go`, `internal/supervisor/supervisor.go`):** Added `SelectLlamaImage` using pinned `server-cuda-b13880` (NVIDIA), `server-vulkan-b13880` (Intel Arc / AMD), and `server-b13880` (CPU fallback). `ActivateService`, `RestartService`, and `ReconcileServices` now check/pull the hardware-selected image first (respecting user `gpu_llama_device` overrides) and recreate outdated containers on restart.
+- **Discrete GPU render-node isolation & memory headroom (`internal/supervisor/llama.go`):** Passes only the selected `/dev/dri/renderD*` dGPU node (removing the hardcoded `card0` bind) so Vulkan targets the dGPU cleanly on dual-GPU hosts, and uses `12288 MB` container memory limit in GPU mode (`8192 MB` CPU-only).
+- **`llama-server` FlashAttention argument & recreate (`internal/supervisor/llama.go`, `internal/supervisor/docker.go`):** Changed bare `"-fa"` → `"-fa", "auto"` and `"LLAMA_ARG_FLASH_ATTN": "1"` → `"auto"`, and added `LLAMA_ARG_FLASH_ATTN` to `requiredEnvKeys` so existing `sovereign-llama` containers recreate automatically.
+- **Explicit OpenAI API flag (`internal/supervisor/openwebui.go`):** Explicitly sets `ENABLE_OPENAI_API=True` alongside `OPENAI_API_BASE_URL=http://sovereign-daemon:8080/v1` and `OPENAI_API_KEY=sk-sovereign-local`.
+
+### Changed
+- Extended `scripts/audit-spoke-tags.sh` to validate and audit pinned `llama.cpp` GPU variant tags (`server-(cuda-|vulkan-|rocm-|intel-)?b[0-9]{4,}`).
+- Aligned appliance version metadata to `v1.0.0-rc.29` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.28] - 2027-01-02
 
 Prevents Open WebUI from blocking startup (causing `502` on `:3001`) by downloading `sentence-transformers/all-MiniLM-L6-v2` from HuggingFace Hub on first boot.

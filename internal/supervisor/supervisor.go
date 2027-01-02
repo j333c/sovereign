@@ -526,9 +526,21 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 		}
 
 		autoStart, hasSavedPref := m.loadAutoStart(ctx, id)
+		imgToCheck := def.Image
+		if id == ServiceLlama && m.llamaProvisioner != nil {
+			hw, isGPU := DetectLlamaHardware(m.llamaProvisioner.hwOpts)
+			if m.llamaProvisioner.settingStore != nil {
+				if override, sErr := m.llamaProvisioner.settingStore.GetSetting(ctx, "gpu_llama_device"); sErr == nil && override != "" {
+					overridden := applyGPUOverride(override, m.llamaProvisioner.hwOpts, hw)
+					hw = overridden
+					isGPU = overridden.Type != HWAccelNone && len(overridden.Devices) > 0
+				}
+			}
+			imgToCheck = SelectLlamaImage(hw, isGPU)
+		}
 		imgPresent := false
 		if m.engine != nil {
-			if present, err := m.engine.IsImagePresent(ctx, def.Image); err == nil && present {
+			if present, err := m.engine.IsImagePresent(ctx, imgToCheck); err == nil && present {
 				imgPresent = true
 			}
 		}
@@ -912,12 +924,16 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 	}
 
 	// 1. On-Demand Image Build (local add-ons like ripper) or Pull if not present
-	present, _ := m.engine.IsImagePresent(ctx, def.Image)
+	targetImage := def.Image
+	if id == ServiceLlama && preLlamaRes != nil && preLlamaRes.ContainerSpec.Image != "" {
+		targetImage = preLlamaRes.ContainerSpec.Image
+	}
+	present, _ := m.engine.IsImagePresent(ctx, targetImage)
 	if !present {
 		if id == ServiceRipper {
 			builder, canBuild := m.engine.(ImageBuilder)
 			if !canBuild {
-				m.logger.Warn("optical ripper local image not built yet and engine cannot build", "image", def.Image)
+				m.logger.Warn("optical ripper local image not built yet and engine cannot build", "image", targetImage)
 				m.mu.Lock()
 				st.Status = StatusInactive
 				st.Health = HealthUnknown
@@ -930,7 +946,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
 					})
 				}
-				return nil, fmt.Errorf("%w: local image %s not built (run docker compose --profile optical build sovereign-ripper)", ErrBuildFailed, def.Image)
+				return nil, fmt.Errorf("%w: local image %s not built (run docker compose --profile optical build sovereign-ripper)", ErrBuildFailed, targetImage)
 			}
 
 			repoDir := strings.TrimSpace(os.Getenv("SOVEREIGN_REPO_DIR"))
@@ -938,7 +954,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 				repoDir = "/opt/sovereign"
 			}
 			dockerfilePath := filepath.Join(repoDir, "Dockerfile.ripper")
-			m.logger.Info("building optional disc ripper add-on image locally", "service", id, "image", def.Image, "dockerfile", dockerfilePath)
+			m.logger.Info("building optional disc ripper add-on image locally", "service", id, "image", targetImage, "dockerfile", dockerfilePath)
 			progressCb := func(percent float64, status string) {
 				if m.broadcaster != nil {
 					m.broadcaster("service.pull_progress", ServicePullProgress{
@@ -948,7 +964,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 					})
 				}
 			}
-			if err := builder.BuildImage(ctx, def.Image, dockerfilePath, progressCb); err != nil {
+			if err := builder.BuildImage(ctx, targetImage, dockerfilePath, progressCb); err != nil {
 				m.logger.Error("failed to build optical ripper image locally", "service", id, "error", err)
 				m.mu.Lock()
 				st.Status = StatusInactive
@@ -965,7 +981,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 				return nil, fmt.Errorf("%w: %v", ErrBuildFailed, err)
 			}
 		} else {
-			m.logger.Info("pulling service image on-demand", "service", id, "image", def.Image)
+			m.logger.Info("pulling service image on-demand", "service", id, "image", targetImage)
 			progressCb := func(percent float64, status string) {
 				if m.broadcaster != nil {
 					m.broadcaster("service.pull_progress", ServicePullProgress{
@@ -976,7 +992,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 				}
 			}
 
-			if err := m.engine.PullImage(ctx, def.Image, progressCb); err != nil {
+			if err := m.engine.PullImage(ctx, targetImage, progressCb); err != nil {
 				m.logger.Error("failed to pull image for service", "service", id, "error", err)
 				m.mu.Lock()
 				st.Status = StatusInactive
@@ -1257,13 +1273,17 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 		if err == nil && llamaRes != nil && !llamaRes.InSafeStub {
 			_, _ = SynthesizeComposeSpec(m.dataDir, llamaRes.ContainerSpec)
 			if present, _ := m.engine.IsImagePresent(ctx, llamaRes.ContainerSpec.Image); !present {
-				_ = m.engine.PullImage(ctx, llamaRes.ContainerSpec.Image, nil)
-			}
-			if err := m.engine.RestartContainer(ctx, id); err != nil {
-				if startErr := m.engine.StartContainer(ctx, llamaRes.ContainerSpec); startErr != nil {
-					m.logger.Error("failed to start container on restart", "service", id, "error", startErr)
-					return nil, fmt.Errorf("failed to restart service: %w", startErr)
+				m.logger.Info("pulling llama image matching detected hardware", "service", id, "image", llamaRes.ContainerSpec.Image)
+				if pullErr := m.engine.PullImage(ctx, llamaRes.ContainerSpec.Image, nil); pullErr != nil {
+					m.logger.Error("failed to pull llama image on restart", "service", id, "image", llamaRes.ContainerSpec.Image, "error", pullErr)
+					return nil, fmt.Errorf("%w: %v", ErrPullFailed, pullErr)
 				}
+			}
+			// Converge container image/env/devices (e.g. upgrading CPU image -> GPU Vulkan/CUDA
+			// or -fa -> -fa auto) instead of blindly restarting an outdated/exited container.
+			if startErr := m.engine.StartContainer(ctx, llamaRes.ContainerSpec); startErr != nil {
+				m.logger.Error("failed to start container on restart", "service", id, "error", startErr)
+				return nil, fmt.Errorf("failed to restart service: %w", startErr)
 			}
 			m.debouncer.Reset(id)
 			m.mu.Lock()

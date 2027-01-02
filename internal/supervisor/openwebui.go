@@ -118,8 +118,9 @@ func (p *OpenWebUIProvisioner) SynthesizeContainerSpec() (ContainerSpec, error) 
 
 	// Strict telemetry suppression and local AI Gateway configuration
 	env := map[string]string{
-		"PORT":                     fmt.Sprintf("%d", DefaultOpenWebUIPort),
-		"OPENAI_API_BASE_URL":      gwURL,
+		"PORT":                            fmt.Sprintf("%d", DefaultOpenWebUIPort),
+		"ENABLE_OPENAI_API":               "True",
+		"OPENAI_API_BASE_URL":             gwURL,
 		"OPENAI_API_KEY":           "sk-sovereign-local",
 		"WEBUI_AUTH":               "False",
 		"SCARF_NO_ANALYTICS":       "True",
