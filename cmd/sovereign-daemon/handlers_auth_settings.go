@@ -373,6 +373,22 @@ func (s *Server) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 		updateEngine.SetChannel(newChannel)
 	}
 
+	// Keep Paperless-ngx OCR & AI suggestion output language aligned when Sovereign's language changes.
+	if _, langChanged := toPersist["language"]; langChanged {
+		s.mu.RLock()
+		mgr := s.serviceMgr
+		s.mu.RUnlock()
+		if mgr != nil {
+			if st, sErr := mgr.GetService(ctx, supervisor.ServicePaperless); sErr == nil && st != nil && (st.Status == supervisor.StatusRunning || st.Status == supervisor.StatusStarting) {
+				_ = s.startBackgroundTask(func(bgCtx context.Context) {
+					if _, rErr := mgr.RestartService(bgCtx, supervisor.ServicePaperless); rErr != nil {
+						s.logger.Warn("failed to sync paperless language setting", "error", rErr)
+					}
+				})
+			}
+		}
+	}
+
 	s.writeJSON(w, http.StatusOK, map[string]any{
 		"status": "ok",
 	})

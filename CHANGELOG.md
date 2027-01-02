@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.41] - 2027-01-02
+
+Syncs Sovereign's configured language to Paperless-ngx's OCR and AI suggestion output language, and updates the spoke tag audit test suite for Go `1.27.5`.
+
+### Fixed
+- **Paperless OCR & AI output language (`internal/supervisor/paperless.go`, `internal/supervisor/supervisor.go`, `internal/supervisor/docker.go`, `cmd/sovereign-daemon/handlers_auth_settings.go`):** Wired `SettingGetter` into `PaperlessProvisioner`, mapped Sovereign's `language` setting (`de`/`es`/`fr`/`en`) to `PAPERLESS_OCR_LANGUAGE`, `PAPERLESS_OCR_LANGUAGES`, and `PAPERLESS_AI_LLM_OUTPUT_LANGUAGE` (`German`/`Spanish`/`French`/`English`), added them to `requiredEnvKeys`, and auto-synced running Paperless when `language` changes in Settings.
+- **Spoke audit test fixture (`tests/audit_spoke_tags_test.sh`):** Updated the expected Go builder image assertion from `golang:1.27.2-alpine3.24` to `golang:1.27.5-alpine3.24`.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.41` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.40] - 2027-01-02
 
 Respects Docker `HEALTHCHECK` startup states on the dashboard so slow-booting services like Paperless-ngx show **Starting** until actually healthy, and upgrades Go to `1.27.5` to resolve 8 stdlib CVEs reported by `govulncheck` in CI.

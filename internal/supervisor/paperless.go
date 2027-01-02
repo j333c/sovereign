@@ -47,12 +47,20 @@ type PaperlessProvisionerOptions struct {
 // PaperlessProvisioner manages storage directory layouts, SQLite WAL pragma durability,
 // OCR and task worker concurrency calculations, and environment variable synthesis for Paperless-ngx.
 type PaperlessProvisioner struct {
-	mu         sync.RWMutex
-	dataDir    string
-	logger     *slog.Logger
-	httpClient *http.Client
-	baseURL    string
-	numCPU     func() int
+	mu           sync.RWMutex
+	dataDir      string
+	logger       *slog.Logger
+	httpClient   *http.Client
+	baseURL      string
+	numCPU       func() int
+	settingStore SettingGetter
+}
+
+// SetSettingStore sets or updates the settings store for reading Sovereign's configured language.
+func (p *PaperlessProvisioner) SetSettingStore(s SettingGetter) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.settingStore = s
 }
 
 func resolvePaperlessBaseURL(envKey, containerHostPort, localhostPort string) string {
@@ -240,38 +248,50 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		gatewayURL = DefaultOpenWebUIGateway
 	}
 
+	p.mu.RLock()
+	store := p.settingStore
+	p.mu.RUnlock()
+	rawLang := ""
+	if store != nil {
+		if l, lErr := store.GetSetting(ctx, "language"); lErr == nil {
+			rawLang = l
+		}
+	}
+	ocrLang, ocrLangs, aiOutputLang := resolvePaperlessLanguage(rawLang)
+
 	originURL := paperlessOriginURL(p.resolveBaseURL())
 	env := map[string]string{
-		"PAPERLESS_SECRET_KEY":                     secretKey,
-		"PAPERLESS_DBENGINE":                       "sqlite",
-		"PAPERLESS_OCR_WORKERS":                    strconv.Itoa(workers),
-		"PAPERLESS_TASK_WORKERS":                   strconv.Itoa(workers),
-		"PAPERLESS_OCR_PROCESSES":                  "1",
-		"PAPERLESS_THREADS_PER_WORKER":             "1",
-		"PAPERLESS_WEBSERVER_WORKERS":              "1",
-		"PAPERLESS_FORCE_SCRIPT_NAME":              DefaultPaperlessSubpath,
-		"GRANIAN_URL_PATH_PREFIX":                  DefaultPaperlessSubpath,
-		"PAPERLESS_STATIC_URL":                     DefaultPaperlessSubpath + "/static/",
-		"PAPERLESS_URL":                            originURL,
-		"PAPERLESS_ALLOWED_HOSTS":                  "*",
-		"PAPERLESS_USE_X_FORWARD_HOST":             "true",
-		"PAPERLESS_USE_X_FORWARD_PORT":             "true",
-		"PAPERLESS_CSRF_TRUSTED_ORIGINS":           buildPaperlessCSRFOrigins(originURL),
-		"PAPERLESS_DATA_DIR":                       "/usr/src/paperless/data",
-		"PAPERLESS_MEDIA_ROOT":                     "/usr/src/paperless/media",
-		"PAPERLESS_CONSUMPTION_DIR":                "/usr/src/paperless/consume",
-		"PAPERLESS_EXPORT_DIR":                     "/usr/src/paperless/export",
-		"PAPERLESS_PORT":                           "8000",
-		"PAPERLESS_REDIS":                          redisURL,
-		"USERMAP_UID":                              "1000",
-		"USERMAP_GID":                              "1000",
-		"PAPERLESS_OCR_LANGUAGES":                  "deu eng",
-		"PAPERLESS_OCR_LANGUAGE":                   "eng",
-		"PAPERLESS_AI_LLM_BACKEND":                 "openai-like",
-		"PAPERLESS_AI_LLM_ENDPOINT":                gatewayURL,
-		"PAPERLESS_AI_LLM_API_KEY":                 "sk-sovereign-local",
+		"PAPERLESS_SECRET_KEY":                      secretKey,
+		"PAPERLESS_DBENGINE":                        "sqlite",
+		"PAPERLESS_OCR_WORKERS":                     strconv.Itoa(workers),
+		"PAPERLESS_TASK_WORKERS":                    strconv.Itoa(workers),
+		"PAPERLESS_OCR_PROCESSES":                   "1",
+		"PAPERLESS_THREADS_PER_WORKER":              "1",
+		"PAPERLESS_WEBSERVER_WORKERS":               "1",
+		"PAPERLESS_FORCE_SCRIPT_NAME":               DefaultPaperlessSubpath,
+		"GRANIAN_URL_PATH_PREFIX":                   DefaultPaperlessSubpath,
+		"PAPERLESS_STATIC_URL":                      DefaultPaperlessSubpath + "/static/",
+		"PAPERLESS_URL":                             originURL,
+		"PAPERLESS_ALLOWED_HOSTS":                   "*",
+		"PAPERLESS_USE_X_FORWARD_HOST":              "true",
+		"PAPERLESS_USE_X_FORWARD_PORT":              "true",
+		"PAPERLESS_CSRF_TRUSTED_ORIGINS":            buildPaperlessCSRFOrigins(originURL),
+		"PAPERLESS_DATA_DIR":                        "/usr/src/paperless/data",
+		"PAPERLESS_MEDIA_ROOT":                      "/usr/src/paperless/media",
+		"PAPERLESS_CONSUMPTION_DIR":                 "/usr/src/paperless/consume",
+		"PAPERLESS_EXPORT_DIR":                      "/usr/src/paperless/export",
+		"PAPERLESS_PORT":                            "8000",
+		"PAPERLESS_REDIS":                           redisURL,
+		"USERMAP_UID":                               "1000",
+		"USERMAP_GID":                               "1000",
+		"PAPERLESS_OCR_LANGUAGES":                   ocrLangs,
+		"PAPERLESS_OCR_LANGUAGE":                    ocrLang,
+		"PAPERLESS_AI_LLM_BACKEND":                  "openai-like",
+		"PAPERLESS_AI_LLM_ENDPOINT":                 gatewayURL,
+		"PAPERLESS_AI_LLM_API_KEY":                  "sk-sovereign-local",
 		"PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS": "true",
-		"PAPERLESS_AI_ENABLED":                     "false",
+		"PAPERLESS_AI_LLM_OUTPUT_LANGUAGE":          aiOutputLang,
+		"PAPERLESS_AI_ENABLED":                      "false",
 	}
 
 	// Enable native Paperless-ngx v3 AI only when a valid local GGUF model is present.
@@ -322,6 +342,22 @@ func (p *PaperlessProvisioner) ensureSecretKey() (string, error) {
 		return "", fmt.Errorf("failed to persist paperless secret key at %s: %w", secretPath, err)
 	}
 	return key, nil
+}
+
+// resolvePaperlessLanguage maps Sovereign's UI/system language code (en, de, es, fr)
+// to Tesseract OCR language codes and Paperless-ngx v3's PAPERLESS_AI_LLM_OUTPUT_LANGUAGE.
+func resolvePaperlessLanguage(raw string) (ocrLang, ocrLangs, aiOutputLang string) {
+	tag := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case strings.HasPrefix(tag, "de"):
+		return "deu", "deu eng", "German"
+	case strings.HasPrefix(tag, "es"):
+		return "spa", "spa eng", "Spanish"
+	case strings.HasPrefix(tag, "fr"):
+		return "fra", "fra eng", "French"
+	default:
+		return "eng", "deu eng", "English"
+	}
 }
 
 // paperlessOriginURL normalizes baseURL to scheme://host[:port] with no path component.

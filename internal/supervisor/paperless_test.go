@@ -629,6 +629,42 @@ func TestPaperless_AIDefaults(t *testing.T) {
 	})
 }
 
+func TestPaperless_LanguageMapping(t *testing.T) {
+	tests := []struct {
+		raw          string
+		wantOCR      string
+		wantOCRLangs string
+		wantAILang   string
+	}{
+		{"de", "deu", "deu eng", "German"},
+		{"de-DE", "deu", "deu eng", "German"},
+		{"es", "spa", "spa eng", "Spanish"},
+		{"fr-FR", "fra", "fra eng", "French"},
+		{"en", "eng", "deu eng", "English"},
+		{"", "eng", "deu eng", "English"},
+	}
+
+	for _, tc := range tests {
+		store := newMemStateStore()
+		_ = store.SetSetting(context.Background(), "language", tc.raw)
+		prov := NewPaperlessProvisioner(t.TempDir(), nil, PaperlessProvisionerOptions{})
+		prov.SetSettingStore(store)
+		res, err := prov.Provision(context.Background())
+		if err != nil {
+			t.Fatalf("Provision(%q) failed: %v", tc.raw, err)
+		}
+		if res.Env["PAPERLESS_OCR_LANGUAGE"] != tc.wantOCR {
+			t.Errorf("lang=%q: PAPERLESS_OCR_LANGUAGE=%q, want %q", tc.raw, res.Env["PAPERLESS_OCR_LANGUAGE"], tc.wantOCR)
+		}
+		if res.Env["PAPERLESS_OCR_LANGUAGES"] != tc.wantOCRLangs {
+			t.Errorf("lang=%q: PAPERLESS_OCR_LANGUAGES=%q, want %q", tc.raw, res.Env["PAPERLESS_OCR_LANGUAGES"], tc.wantOCRLangs)
+		}
+		if res.Env["PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"] != tc.wantAILang {
+			t.Errorf("lang=%q: PAPERLESS_AI_LLM_OUTPUT_LANGUAGE=%q, want %q", tc.raw, res.Env["PAPERLESS_AI_LLM_OUTPUT_LANGUAGE"], tc.wantAILang)
+		}
+	}
+}
+
 func TestPaperless_ProvisionContextCanceled(t *testing.T) {
 	tempDir := t.TempDir()
 	prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{})

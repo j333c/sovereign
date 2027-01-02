@@ -268,6 +268,9 @@ func NewServiceManager(cfg ServiceManagerConfig) *ServiceManager {
 	if pp == nil {
 		pp = NewPaperlessProvisioner(cfg.DataDir, cfg.Logger)
 	}
+	if cfg.StateStore != nil {
+		pp.SetSettingStore(cfg.StateStore)
+	}
 
 	lp := cfg.LlamaProvisioner
 	if lp == nil {
@@ -431,6 +434,9 @@ func (m *ServiceManager) SetStateStore(ss ServiceStateStore) {
 	m.stateStore = ss
 	if m.jellyfinProvisioner != nil {
 		m.jellyfinProvisioner.SetSettingStore(ss)
+	}
+	if m.paperlessProvisioner != nil {
+		m.paperlessProvisioner.SetSettingStore(ss)
 	}
 	if m.llamaProvisioner != nil {
 		m.llamaProvisioner.SetSettingStore(ss)

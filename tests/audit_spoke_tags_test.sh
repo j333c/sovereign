@@ -37,7 +37,7 @@ test_current_repo_passes() {
     echo "$output" | grep -q "\[sovereign-daemon\] Pinned: sovereign-daemon:1.0.0" && \
     echo "$output" | grep -q "\[sovereign-web\] Pinned: sovereign-web:1.0.0" && \
     echo "$output" | grep -q "\[redis\] Pinned: redis:7.4.2-alpine" && \
-    echo "$output" | grep -q "golang:1.27.2-alpine3.24" && \
+    echo "$output" | grep -q "golang:1.27.5-alpine3.24" && \
     echo "$output" | grep -q "alpine:3.20.10" && \
     echo "$output" | grep -q "node:24.24.0-alpine3.25"
 }
