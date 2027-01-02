@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.28] - 2027-01-02
+
+Prevents Open WebUI from blocking startup (causing `502` on `:3001`) by downloading `sentence-transformers/all-MiniLM-L6-v2` from HuggingFace Hub on first boot.
+
+### Fixed
+- **Open WebUI offline startup (`internal/supervisor/openwebui.go`, `internal/supervisor/docker.go`):** Set `BYPASS_EMBEDDING_AND_RETRIEVAL=True`, `OFFLINE_MODE=True`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`, and `RAG_EMBEDDING_MODEL_AUTO_UPDATE=False` so Open WebUI boots quickly with zero unrequested external downloads and stays well within its 1024 MB memory limit (Sovereign uses its own local Paperless FTS5 RAG). Added `BYPASS_EMBEDDING_AND_RETRIEVAL` and `HF_HUB_OFFLINE` to `requiredEnvKeys` so existing `sovereign-openwebui` containers recreate automatically on upgrade.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.28` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.27] - 2027-01-02
 
 Prevents large OCI image pulls (such as `ghcr.io/open-webui/open-webui:0.12.0`) from failing with `context canceled` or hitting the 5-minute `DockerEngine` client timeout during service activation or restart.

@@ -92,8 +92,13 @@ func TestOpenWebUIProvisioner_ContainerSpec(t *testing.T) {
 		"SCARF_NO_ANALYTICS":       "True",
 		"DO_NOT_TRACK":             "True",
 		"ANONYMIZED_TELEMETRY":     "False",
-		"ENABLE_COMMUNITY_SHARING": "False",
-		"WEBUI_NAME":               "Sovereign AI",
+		"ENABLE_COMMUNITY_SHARING":        "False",
+		"BYPASS_EMBEDDING_AND_RETRIEVAL":  "True",
+		"OFFLINE_MODE":                    "True",
+		"HF_HUB_OFFLINE":                  "1",
+		"TRANSFORMERS_OFFLINE":            "1",
+		"RAG_EMBEDDING_MODEL_AUTO_UPDATE": "False",
+		"WEBUI_NAME":                      "Sovereign AI",
 		"DATA_DIR":                 "/app/backend/data",
 	}
 
