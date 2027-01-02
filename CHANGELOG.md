@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.34] - 2027-01-02
+
+Hardens AI gateway model listing during reloads, detaches settings-triggered engine reloads from request cancellation, and strips duplicate upstream CORS headers.
+
+### Fixed
+- **Serve `/models/<filename>` during reload & idle sleep (`cmd/sovereign-daemon/handlers_ai.go`):** Updated `handleAIGateway` to serve verified local GGUF models while `sovereign-llama` is `starting` as well as during idle VRAM surrender, and aligned fallback model IDs to `/models/<filename>` to match `llama-server`.
+- **Detach AI settings reload context (`internal/ai/ai_settings.go`):** Updated `ModelManager.UpdateSettings` to run `ReloadService("llama")` with a bounded `context.WithoutCancel(ctx)` (`5m`) and log reload errors instead of silently ignoring them on caller cancellation.
+- **Strip duplicate upstream CORS headers (`internal/ai/gateway.go`):** Added `stripUpstreamCORSHeaders` on `DefaultGateway`'s `ReverseProxy.ModifyResponse` so `llama.cpp` responses do not duplicate `Access-Control-Allow-Origin` headers managed by `sovereign-daemon`.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.34` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.33] - 2027-01-02
 
 Fixes the idle VRAM surrender deadlock where Open WebUI showed no models and chat requests could not wake `sovereign-llama` after 5 minutes of inactivity.

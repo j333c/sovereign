@@ -16,8 +16,9 @@ import (
 // handleAIGateway mediates /v1 inference requests to the internal llama-server spoke,
 // falling back to Safe Stub Mode (HTTP 503 Problem Details) when no models are active or provisioned,
 // or returning a 503 Problem Details response when the AI service is explicitly stopped/inactive.
-// When the GPU arbitrator has surrendered VRAM due to idle inactivity, GET /v1/models serves the
-// verified local model list without waking the GPU, and inference requests fall through to wake it.
+// When the GPU arbitrator has surrendered VRAM due to idle inactivity or while llama-server is starting,
+// GET /v1/models serves the verified local model list (using llama-server's /models/<filename> ID format)
+// without waking the GPU, and inference requests during idle surrender fall through to wake it.
 func (s *Server) handleAIGateway(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	gw := s.aiGateway
@@ -35,6 +36,37 @@ func (s *Server) handleAIGateway(w http.ResponseWriter, r *http.Request) {
 		arbState = arb.State()
 	}
 	isIdleSleeping := arbState == ai.ArbitratorStateIdleSurrendered || arbState == ai.ArbitratorStateWarmingUp
+	isModelsListReq := (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.TrimSuffix(r.URL.Path, "/") == "/v1/models"
+
+	serveDiskModels := func() bool {
+		if mm == nil {
+			return false
+		}
+		resp, mErr := mm.ListModels(r.Context())
+		if mErr != nil || resp == nil || len(resp.Models) == 0 {
+			return false
+		}
+		data := make([]map[string]any, 0, len(resp.Models))
+		for _, mod := range resp.Models {
+			if !mod.Valid {
+				continue
+			}
+			data = append(data, map[string]any{
+				"id":       "/models/" + mod.Filename,
+				"object":   "model",
+				"created":  mod.ModifiedAt.Unix(),
+				"owned_by": "sovereign",
+			})
+		}
+		if len(data) == 0 {
+			return false
+		}
+		s.writeJSON(w, http.StatusOK, map[string]any{
+			"object": "list",
+			"data":   data,
+		})
+		return true
+	}
 
 	if mgr != nil {
 		st, err := mgr.GetService(r.Context(), supervisor.ServiceLlama)
@@ -54,29 +86,12 @@ func (s *Server) handleAIGateway(w http.ResponseWriter, r *http.Request) {
 				}
 				// Serve model catalog from disk while sleeping so Open WebUI always shows installed models
 				// without waking the dGPU unnecessarily.
-				if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.TrimSuffix(r.URL.Path, "/") == "/v1/models" && mm != nil {
-					if resp, mErr := mm.ListModels(r.Context()); mErr == nil && resp != nil && len(resp.Models) > 0 {
-						data := make([]map[string]any, 0, len(resp.Models))
-						for _, mod := range resp.Models {
-							if !mod.Valid {
-								continue
-							}
-							data = append(data, map[string]any{
-								"id":       mod.Filename,
-								"object":   "model",
-								"created":  mod.ModifiedAt.Unix(),
-								"owned_by": "sovereign",
-							})
-						}
-						if len(data) > 0 {
-							s.writeJSON(w, http.StatusOK, map[string]any{
-								"object": "list",
-								"data":   data,
-							})
-							return
-						}
-					}
+				if isModelsListReq && serveDiskModels() {
+					return
 				}
+			}
+			if st.Status == supervisor.StatusStarting && isModelsListReq && serveDiskModels() {
+				return
 			}
 			if st.Health == supervisor.HealthDegraded && !isIdleSleeping {
 				ai.SafeStubHandler(w, r)

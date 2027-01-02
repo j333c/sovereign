@@ -61,6 +61,7 @@ func NewGateway(cfg GatewayConfig) *DefaultGateway {
 	var proxy *httputil.ReverseProxy
 	if targetURL != nil {
 		proxy = httputil.NewSingleHostReverseProxy(targetURL)
+		proxy.ModifyResponse = stripUpstreamCORSHeaders
 		if cfg.Client != nil && cfg.Client.Transport != nil {
 			proxy.Transport = cfg.Client.Transport
 		}
@@ -138,6 +139,7 @@ func (g *DefaultGateway) SetLlamaURL(rawURL string) {
 	g.llamaURL = strings.TrimRight(rawURL, "/")
 	if u, err := url.Parse(g.llamaURL); err == nil {
 		proxy := httputil.NewSingleHostReverseProxy(u)
+		proxy.ModifyResponse = stripUpstreamCORSHeaders
 		if g.proxy != nil && g.proxy.Transport != nil {
 			proxy.Transport = g.proxy.Transport
 		}
@@ -295,6 +297,15 @@ func (g *DefaultGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if arb != nil {
 		arb.RecordActivity()
 	}
+}
+
+func stripUpstreamCORSHeaders(resp *http.Response) error {
+	resp.Header.Del("Access-Control-Allow-Origin")
+	resp.Header.Del("Access-Control-Allow-Methods")
+	resp.Header.Del("Access-Control-Allow-Headers")
+	resp.Header.Del("Access-Control-Allow-Credentials")
+	resp.Header.Del("Access-Control-Expose-Headers")
+	return nil
 }
 
 func writeGatewayProblem(w http.ResponseWriter, status int, title, detail, instance string) {

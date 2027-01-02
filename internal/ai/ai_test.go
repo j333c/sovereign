@@ -288,9 +288,10 @@ func TestDefaultGateway_ProxyWhenModelPresent(t *testing.T) {
 	tmpDir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(tmpDir, "model.gguf"), createMockGGUFBytes(3, 100, 10), 0644)
 
-	// Mock upstream llama-server
+	// Mock upstream llama-server (returns its own CORS header which gateway must strip)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Access-Control-Allow-Origin", "")
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte(`{"data": [{"id": "model.gguf"}]}`))
 	}))
@@ -316,6 +317,9 @@ func TestDefaultGateway_ProxyWhenModelPresent(t *testing.T) {
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected HTTP 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if origins := rec.Header().Values("Access-Control-Allow-Origin"); len(origins) != 0 {
+		t.Errorf("expected upstream Access-Control-Allow-Origin header to be stripped, got %v", origins)
 	}
 }
 

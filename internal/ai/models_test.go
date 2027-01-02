@@ -49,6 +49,8 @@ type mockServiceReloader struct {
 	mu             sync.Mutex
 	restartedCount int
 	lastService    string
+	lastCtxErr     error
+	errToReturn    error
 }
 
 func (r *mockServiceReloader) ReloadService(ctx context.Context, id string) error {
@@ -56,7 +58,8 @@ func (r *mockServiceReloader) ReloadService(ctx context.Context, id string) erro
 	defer r.mu.Unlock()
 	r.restartedCount++
 	r.lastService = id
-	return nil
+	r.lastCtxErr = ctx.Err()
+	return r.errToReturn
 }
 
 // createValidGGUFBytes creates binary content with a valid GGUF header.
@@ -606,6 +609,40 @@ func TestModelManager_SettingsTuningAndArbitratorSync(t *testing.T) {
 	bogus := "nonexistent"
 	if _, err := mgr.UpdateSettings(ctx, AISettingsUpdate{Preset: &bogus}); err == nil {
 		t.Errorf("expected error for unknown preset")
+	}
+}
+
+func TestModelManager_UpdateSettings_DetachesReloadContext(t *testing.T) {
+	tmpDir := t.TempDir()
+	store := newMockSettingStore()
+	reloader := &mockServiceReloader{errToReturn: errors.New("transient reload error")}
+
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir: tmpDir,
+		Store:     store,
+		Reloader:  reloader,
+	})
+
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	newCtx := 16384
+	updated, err := mgr.UpdateSettings(canceledCtx, AISettingsUpdate{
+		ContextLength: &newCtx,
+	})
+	if err != nil {
+		t.Fatalf("UpdateSettings should succeed even when reload returns error, got: %v", err)
+	}
+	if updated.ContextLength != 16384 {
+		t.Errorf("expected ContextLength 16384, got %d", updated.ContextLength)
+	}
+	reloader.mu.Lock()
+	defer reloader.mu.Unlock()
+	if reloader.restartedCount != 1 || reloader.lastService != "llama" {
+		t.Errorf("expected 1 reload of 'llama', got count=%d service=%q", reloader.restartedCount, reloader.lastService)
+	}
+	if reloader.lastCtxErr != nil {
+		t.Errorf("expected detached reload context with nil Err(), got %v", reloader.lastCtxErr)
 	}
 }
 

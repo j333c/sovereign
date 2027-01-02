@@ -116,12 +116,25 @@ func TestServer_AIGateway_IdleSurrenderedServesModelsAndWakes(t *testing.T) {
 	if wModels.Code != http.StatusOK {
 		t.Fatalf("expected 200 OK for GET /v1/models while idle_surrendered, got %d: %s", wModels.Code, wModels.Body.String())
 	}
-	if !strings.Contains(wModels.Body.String(), "gemma-test.gguf") {
-		t.Fatalf("expected gemma-test.gguf in /v1/models response, got %s", wModels.Body.String())
+	if !strings.Contains(wModels.Body.String(), `"/models/gemma-test.gguf"`) {
+		t.Fatalf("expected /models/gemma-test.gguf in /v1/models response, got %s", wModels.Body.String())
 	}
 	if arb.State() != ai.ArbitratorStateIdleSurrendered {
 		t.Errorf("expected GET /v1/models not to wake GPU, got state %s", arb.State())
 	}
+
+	// 1b. GET /v1/models while llama is StatusStarting must also serve the disk model list with /models/ prefix.
+	srv.serviceMgr.SetServiceStatusForTest(supervisor.ServiceLlama, supervisor.StatusStarting)
+	reqStarting := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	wStarting := httptest.NewRecorder()
+	srv.router.ServeHTTP(wStarting, reqStarting)
+	if wStarting.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for GET /v1/models while starting, got %d: %s", wStarting.Code, wStarting.Body.String())
+	}
+	if !strings.Contains(wStarting.Body.String(), `"/models/gemma-test.gguf"`) {
+		t.Fatalf("expected /models/gemma-test.gguf in /v1/models response while starting, got %s", wStarting.Body.String())
+	}
+	srv.serviceMgr.SetServiceStatusForTest(supervisor.ServiceLlama, supervisor.StatusInactive)
 
 	// 2. POST /v1/chat/completions must bypass the 503 inactive gate, wake llama, and succeed.
 	reqChat := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gemma-test.gguf","messages":[{"role":"user","content":"hi"}]}`))

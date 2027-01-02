@@ -194,9 +194,14 @@ func (m *ModelManager) UpdateSettings(ctx context.Context, update AISettingsUpda
 			return nil, err
 		}
 	} else if update.GPULayers != nil || update.ContextLength != nil {
-		// Parameter changes take effect on reload
+		// Parameter changes take effect on reload. Detach from the caller's request
+		// context so client disconnects/timeouts cannot abort a multi-second model reload.
 		if reloader != nil {
-			_ = reloader.ReloadService(ctx, "llama")
+			reloadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Minute)
+			defer cancel()
+			if err := reloader.ReloadService(reloadCtx, "llama"); err != nil {
+				m.logger.Warn("failed to reload llama service after AI settings update", "error", err)
+			}
 		}
 	}
 
