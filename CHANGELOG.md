@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.33] - 2027-01-02
+
+Fixes the idle VRAM surrender deadlock where Open WebUI showed no models and chat requests could not wake `sovereign-llama` after 5 minutes of inactivity.
+
+### Fixed
+- **Non-destructive idle VRAM suspend (`internal/supervisor/supervisor.go`, `cmd/sovereign-daemon/server.go`):** Added `SuspendService` to stop `sovereign-llama` during idle surrender without clearing `auto_start`, and switched `GPUArbitrator.UnloadFunc` to use it.
+- **Serve model list while sleeping & auto-wake on chat (`cmd/sovereign-daemon/handlers_ai.go`):** When `GPUArbitrator` is `idle_surrendered` or `warming_up`, `GET /v1/models` returns verified local GGUF models from disk without waking the dGPU, and inference requests fall through to `EnsureReady` instead of returning `503 AI Service Inactive`.
+- **Wait for `llama-server /health` on wake (`cmd/sovereign-daemon/server.go`, `internal/ai/gateway.go`):** Added `DefaultGateway.LlamaURL()` and updated `WakeFunc` to poll `<llamaURL>/health` until ready (bounded by `wakeTimeout = 90s`) before forwarding the waking request.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.33` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.32] - 2027-01-02
 
 Fixes `Invalid request origin.` in Open WebUI `0.14.3` when accessed on `:3001` by preserving the port in Caddy's forwarded `Host` and `X-Forwarded-Host` headers.

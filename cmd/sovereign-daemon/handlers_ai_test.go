@@ -64,6 +64,78 @@ func TestServer_AIGateway_SafeStubMode(t *testing.T) {
 	}
 }
 
+func TestServer_AIGateway_IdleSurrenderedServesModelsAndWakes(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	defer srv.Close()
+
+	modelsDir := srv.modelManager.ModelsDir()
+	_ = os.MkdirAll(modelsDir, 0755)
+	createMockGGUFFile(t, modelsDir, "gemma-test.gguf", 3)
+
+	// Mock upstream llama-server responding to /v1/chat/completions
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"woken"}}]}`))
+	}))
+	defer upstream.Close()
+	if defGw, ok := srv.aiGateway.(*ai.DefaultGateway); ok {
+		defGw.SetLlamaURL(upstream.URL)
+	}
+
+	// Simulate GPUArbitrator idle surrender: llama suspended (StatusInactive) with auto_start intact.
+	ctx := context.Background()
+	if _, err := srv.serviceMgr.ActivateService(ctx, supervisor.ServiceLlama); err != nil {
+		t.Fatalf("ActivateService(llama) failed: %v", err)
+	}
+	if err := srv.serviceMgr.SuspendService(ctx, supervisor.ServiceLlama); err != nil {
+		t.Fatalf("SuspendService(llama) failed: %v", err)
+	}
+	if st, err := srv.serviceMgr.GetService(ctx, supervisor.ServiceLlama); err != nil || !st.AutoStart {
+		t.Fatalf("expected SuspendService to preserve auto_start=true, got %+v (err=%v)", st, err)
+	}
+
+	// Replace gateway arbitrator with one in idle_surrendered state whose WakeFunc activates llama immediately.
+	arb := ai.NewGPUArbitrator(ai.ArbitratorConfig{
+		InitialState: ai.ArbitratorStateIdleSurrendered,
+		WakeFunc: func(wctx context.Context) error {
+			_, err := srv.serviceMgr.ActivateService(wctx, supervisor.ServiceLlama)
+			return err
+		},
+	})
+	defer arb.Close()
+	srv.aiGateway = ai.NewGateway(ai.GatewayConfig{
+		ModelsDir:  modelsDir,
+		LlamaURL:   upstream.URL,
+		Arbitrator: arb,
+	})
+
+	// 1. GET /v1/models must return the verified model list WITHOUT waking the GPU.
+	reqModels := httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	wModels := httptest.NewRecorder()
+	srv.router.ServeHTTP(wModels, reqModels)
+	if wModels.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for GET /v1/models while idle_surrendered, got %d: %s", wModels.Code, wModels.Body.String())
+	}
+	if !strings.Contains(wModels.Body.String(), "gemma-test.gguf") {
+		t.Fatalf("expected gemma-test.gguf in /v1/models response, got %s", wModels.Body.String())
+	}
+	if arb.State() != ai.ArbitratorStateIdleSurrendered {
+		t.Errorf("expected GET /v1/models not to wake GPU, got state %s", arb.State())
+	}
+
+	// 2. POST /v1/chat/completions must bypass the 503 inactive gate, wake llama, and succeed.
+	reqChat := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"gemma-test.gguf","messages":[{"role":"user","content":"hi"}]}`))
+	reqChat.Header.Set("Content-Type", "application/json")
+	wChat := httptest.NewRecorder()
+	srv.router.ServeHTTP(wChat, reqChat)
+	if wChat.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for chat while idle_surrendered (auto-wake), got %d: %s", wChat.Code, wChat.Body.String())
+	}
+	if !strings.Contains(wChat.Body.String(), "woken") {
+		t.Fatalf("expected upstream response, got %s", wChat.Body.String())
+	}
+}
+
 func TestServer_Services_LlamaAliasesAndActivation(t *testing.T) {
 	srv, _ := setupTestServer(t)
 	defer srv.Close()
@@ -164,6 +236,10 @@ func TestServer_AIGateway_ProxyWhenRunning(t *testing.T) {
 	// 1. Create mock upstream llama-server
 	upstreamCalled := false
 	mockLlama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
 		upstreamCalled = true
 		if r.URL.Path != "/v1/chat/completions" {
 			t.Errorf("expected proxy path /v1/chat/completions, got %s", r.URL.Path)
@@ -992,8 +1068,8 @@ func TestServer_AI_Settings_GetAndUpdate(t *testing.T) {
 		t.Fatalf("failed to decode settings: %v", err)
 	}
 
-	if settings.ContextLength != 4096 {
-		t.Errorf("expected default ContextLength 4096, got %d", settings.ContextLength)
+	if settings.ContextLength != 8192 {
+		t.Errorf("expected default ContextLength 8192, got %d", settings.ContextLength)
 	}
 	if settings.IdleTimeoutSeconds != 300 {
 		t.Errorf("expected default IdleTimeoutSeconds 300, got %d", settings.IdleTimeoutSeconds)

@@ -355,15 +355,47 @@ func NewServer(cfg Config) (*Server, error) {
 			Logger:            cfg.Logger,
 			UnloadFunc: func(ctx context.Context) error {
 				if s.serviceMgr != nil {
-					_, err := s.serviceMgr.DeactivateService(ctx, supervisor.ServiceLlama)
-					return err
+					return s.serviceMgr.SuspendService(ctx, supervisor.ServiceLlama)
 				}
 				return nil
 			},
 			WakeFunc: func(ctx context.Context) error {
 				if s.serviceMgr != nil {
-					_, err := s.serviceMgr.ActivateService(ctx, supervisor.ServiceLlama)
-					return err
+					st, err := s.serviceMgr.ActivateService(ctx, supervisor.ServiceLlama)
+					if err != nil {
+						return err
+					}
+					if st != nil && st.Health == supervisor.HealthDegraded {
+						return nil
+					}
+					// Wait for llama-server /health to report ready before proxying the waking request.
+					s.mu.RLock()
+					targetURL := s.llamaURL
+					gwRef := s.aiGateway
+					s.mu.RUnlock()
+					if defGw, ok := gwRef.(*ai.DefaultGateway); ok && defGw.LlamaURL() != "" {
+						targetURL = defGw.LlamaURL()
+					}
+					healthURL := strings.TrimRight(targetURL, "/") + "/health"
+					client := &http.Client{Timeout: 2 * time.Second}
+					ticker := time.NewTicker(1 * time.Second)
+					defer ticker.Stop()
+					for {
+						req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+						if reqErr == nil {
+							if resp, doErr := client.Do(req); doErr == nil {
+								_ = resp.Body.Close()
+								if resp.StatusCode == http.StatusOK {
+									return nil
+								}
+							}
+						}
+						select {
+						case <-ctx.Done():
+							return ctx.Err()
+						case <-ticker.C:
+						}
+					}
 				}
 				return nil
 			},

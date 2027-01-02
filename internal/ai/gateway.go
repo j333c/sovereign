@@ -124,6 +124,13 @@ func (g *DefaultGateway) SetModelsDir(dir string) {
 	g.modelsDir = dir
 }
 
+// LlamaURL returns the currently configured backend llama-server URL.
+func (g *DefaultGateway) LlamaURL() string {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	return g.llamaURL
+}
+
 // SetLlamaURL updates the backend llama-server URL.
 func (g *DefaultGateway) SetLlamaURL(rawURL string) {
 	g.mu.Lock()

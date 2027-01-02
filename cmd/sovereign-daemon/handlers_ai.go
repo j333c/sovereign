@@ -15,11 +15,14 @@ import (
 
 // handleAIGateway mediates /v1 inference requests to the internal llama-server spoke,
 // falling back to Safe Stub Mode (HTTP 503 Problem Details) when no models are active or provisioned,
-// or returning a 503 Problem Details response when the AI service is stopped/inactive.
+// or returning a 503 Problem Details response when the AI service is explicitly stopped/inactive.
+// When the GPU arbitrator has surrendered VRAM due to idle inactivity, GET /v1/models serves the
+// verified local model list without waking the GPU, and inference requests fall through to wake it.
 func (s *Server) handleAIGateway(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	gw := s.aiGateway
 	mgr := s.serviceMgr
+	mm := s.modelManager
 	s.mu.RUnlock()
 
 	if gw == nil {
@@ -27,22 +30,55 @@ func (s *Server) handleAIGateway(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	arbState := ""
+	if arb := gw.Arbitrator(); arb != nil {
+		arbState = arb.State()
+	}
+	isIdleSleeping := arbState == ai.ArbitratorStateIdleSurrendered || arbState == ai.ArbitratorStateWarmingUp
+
 	if mgr != nil {
 		st, err := mgr.GetService(r.Context(), supervisor.ServiceLlama)
 		if err == nil && st != nil {
 			if st.Status == supervisor.StatusInactive || st.Status == supervisor.StatusStopped {
-				w.Header().Set("Content-Type", "application/problem+json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_ = json.NewEncoder(w).Encode(map[string]any{
-					"type":     "https://sovereign.local/problems/service-inactive",
-					"title":    "AI Service Inactive",
-					"status":   http.StatusServiceUnavailable,
-					"detail":   "The AI inference service is currently stopped or inactive. Please activate it in Settings to enable local inference.",
-					"instance": r.URL.Path,
-				})
-				return
+				if !isIdleSleeping {
+					w.Header().Set("Content-Type", "application/problem+json")
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"type":     "https://sovereign.local/problems/service-inactive",
+						"title":    "AI Service Inactive",
+						"status":   http.StatusServiceUnavailable,
+						"detail":   "The AI inference service is currently stopped or inactive. Please activate it in Settings to enable local inference.",
+						"instance": r.URL.Path,
+					})
+					return
+				}
+				// Serve model catalog from disk while sleeping so Open WebUI always shows installed models
+				// without waking the dGPU unnecessarily.
+				if (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.TrimSuffix(r.URL.Path, "/") == "/v1/models" && mm != nil {
+					if resp, mErr := mm.ListModels(r.Context()); mErr == nil && resp != nil && len(resp.Models) > 0 {
+						data := make([]map[string]any, 0, len(resp.Models))
+						for _, mod := range resp.Models {
+							if !mod.Valid {
+								continue
+							}
+							data = append(data, map[string]any{
+								"id":       mod.Filename,
+								"object":   "model",
+								"created":  mod.ModifiedAt.Unix(),
+								"owned_by": "sovereign",
+							})
+						}
+						if len(data) > 0 {
+							s.writeJSON(w, http.StatusOK, map[string]any{
+								"object": "list",
+								"data":   data,
+							})
+							return
+						}
+					}
+				}
 			}
-			if st.Health == supervisor.HealthDegraded {
+			if st.Health == supervisor.HealthDegraded && !isIdleSleeping {
 				ai.SafeStubHandler(w, r)
 				return
 			}

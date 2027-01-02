@@ -1608,7 +1608,7 @@ export interface components {
              * @enum {string}
              */
             status: "ok" | "degraded" | "error";
-            /** @example 1.0.0-rc.32 */
+            /** @example 1.0.0-rc.33 */
             version: string;
             /**
              * @example connected
@@ -1960,7 +1960,7 @@ export interface components {
             transcode?: string;
         };
         SystemHardwareReport: {
-            /** @example 1.0.0-rc.32 */
+            /** @example 1.0.0-rc.33 */
             version: string;
             /** @example linux */
             os: string;

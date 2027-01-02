@@ -1154,6 +1154,43 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 	return &stCopy, nil
 }
 
+// SuspendService stops a running container for idle VRAM surrender without
+// clearing its persisted auto_start preference.
+func (m *ServiceManager) SuspendService(ctx context.Context, id string) error {
+	id = m.resolveID(id)
+	m.mu.Lock()
+	_, exists := m.definitions[id]
+	if !exists {
+		m.mu.Unlock()
+		return ErrServiceNotFound
+	}
+	st := m.statuses[id]
+	m.mu.Unlock()
+
+	m.logger.Info("suspending service container for idle VRAM surrender", "service", id)
+	if err := m.engine.StopContainer(ctx, id); err != nil {
+		m.logger.Warn("error stopping container during idle surrender", "service", id, "error", err)
+	}
+	m.debouncer.Reset(id)
+
+	m.mu.Lock()
+	st.Status = StatusInactive
+	st.Health = HealthUnknown
+	st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+	m.mu.Unlock()
+
+	if m.broadcaster != nil {
+		m.broadcaster("service.health_changed", ServiceHealthChanged{
+			ServiceID: id,
+			Status:    StatusInactive,
+			Health:    HealthUnknown,
+			Detail:    "Idle VRAM surrendered; wakes automatically on next request",
+			Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+		})
+	}
+	return nil
+}
+
 // DeactivateService stops the container runtime while strictly preserving all data volumes under /data.
 func (m *ServiceManager) DeactivateService(ctx context.Context, id string) (*ServiceStatus, error) {
 	if id == "audio" {
