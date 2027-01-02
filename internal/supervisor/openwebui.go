@@ -13,7 +13,7 @@ import (
 // Open WebUI constants and configuration defaults.
 const (
 	ServiceOpenWebUI = "openwebui"
-	ImageOpenWebUI   = "ghcr.io/open-webui/open-webui:0.12.0"
+	ImageOpenWebUI   = "ghcr.io/open-webui/open-webui:0.14.3"
 
 	MemLimitOpenWebUI       int64 = 1024 * 1024 * 1024 // 1024 MB
 	MemReservationOpenWebUI int64 = 512 * 1024 * 1024  // 512 MB

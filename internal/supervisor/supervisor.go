@@ -575,6 +575,22 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 					}
 				}
 			}
+			// Auto-recreate sovereign-llama if an older container drifted on required env
+			// (e.g. -fa -> -fa auto or per-slot LLAMA_ARG_CTX_SIZE upgrade).
+			if id == ServiceLlama && m.llamaProvisioner != nil {
+				if llamaRes, pErr := m.llamaProvisioner.Provision(ctx); pErr == nil && llamaRes != nil && !llamaRes.InSafeStub {
+					if requiredEnvMismatch(info.Spec.Env, llamaRes.ContainerSpec.Env) {
+						if present, _ := m.engine.IsImagePresent(ctx, llamaRes.ContainerSpec.Image); present {
+							m.logger.Info("recreating running sovereign-llama container to apply updated config",
+								"ctx_size", llamaRes.ContainerSpec.Env["LLAMA_ARG_CTX_SIZE"],
+								"flash_attn", llamaRes.ContainerSpec.Env["LLAMA_ARG_FLASH_ATTN"])
+							if sErr := m.engine.StartContainer(ctx, llamaRes.ContainerSpec); sErr != nil {
+								m.logger.Warn("failed to recreate sovereign-llama container with updated config", "error", sErr)
+							}
+						}
+					}
+				}
+			}
 			// Auto-recreate sovereign-ripper if host optical devices (/dev/sr*, /dev/sg*) are not yet attached.
 			if id == ServiceRipper && m.ripperProvisioner != nil {
 				if ripRes, pErr := m.ripperProvisioner.Provision(ctx); pErr == nil && requiredDevicesMissing(info.Spec.Devices, ripRes.Devices) {
@@ -1360,6 +1376,91 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 			}
 			return &stCopy, nil
 		}
+	}
+
+	if id == ServiceOpenWebUI && m.openwebuiProvisioner != nil {
+		webuiRes, err := m.openwebuiProvisioner.Provision(ctx)
+		if err != nil {
+			m.logger.Error("failed to provision openwebui specialized environment", "service", id, "error", err)
+			return nil, fmt.Errorf("failed to provision %s: %w", id, err)
+		}
+		_, _ = SynthesizeComposeSpec(m.dataDir, webuiRes.ContainerSpec)
+		m.mu.Lock()
+		st.Status = StatusStarting
+		st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+		m.mu.Unlock()
+		if m.broadcaster != nil {
+			m.broadcaster("service.health_changed", ServiceHealthChanged{
+				ServiceID: id,
+				Status:    StatusStarting,
+				Health:    st.Health,
+				Detail:    "Restarting service",
+				Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+			})
+		}
+		if present, _ := m.engine.IsImagePresent(ctx, webuiRes.ContainerSpec.Image); !present {
+			m.logger.Info("pulling updated openwebui image on restart", "service", id, "image", webuiRes.ContainerSpec.Image)
+			progressCb := func(percent float64, status string) {
+				if m.broadcaster != nil {
+					m.broadcaster("service.pull_progress", ServicePullProgress{
+						ServiceID:       id,
+						ProgressPercent: percent,
+						Status:          status,
+					})
+				}
+			}
+			if pullErr := m.engine.PullImage(ctx, webuiRes.ContainerSpec.Image, progressCb); pullErr != nil {
+				m.logger.Error("failed to pull openwebui image on restart", "service", id, "image", webuiRes.ContainerSpec.Image, "error", pullErr)
+				m.mu.Lock()
+				st.Status = StatusError
+				st.Health = HealthUnhealthy
+				st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+				m.mu.Unlock()
+				if m.broadcaster != nil {
+					m.broadcaster("service.error", ServiceError{
+						ServiceID: id,
+						Message:   "Unable to download the service image right now. Please check your internet connection and try again.",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+					m.broadcaster("service.health_changed", ServiceHealthChanged{
+						ServiceID: id,
+						Status:    StatusError,
+						Health:    HealthUnhealthy,
+						Detail:    "Image pull failed",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+				}
+				return nil, fmt.Errorf("%w: %v", ErrPullFailed, pullErr)
+			}
+		}
+		if startErr := m.engine.StartContainer(ctx, webuiRes.ContainerSpec); startErr != nil {
+			m.logger.Error("failed to start openwebui container on restart", "service", id, "error", startErr)
+			m.mu.Lock()
+			st.Status = StatusError
+			st.Health = HealthUnhealthy
+			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+			m.mu.Unlock()
+			return nil, fmt.Errorf("failed to restart service: %w", startErr)
+		}
+		m.debouncer.Reset(id)
+		m.mu.Lock()
+		st.Status = StatusRunning
+		st.Health = HealthHealthy
+		st.ImageDownloaded = true
+		st.ReassuranceMessage = ""
+		st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+		stCopy := *st
+		m.mu.Unlock()
+		if m.broadcaster != nil {
+			m.broadcaster("service.health_changed", ServiceHealthChanged{
+				ServiceID: id,
+				Status:    StatusRunning,
+				Health:    HealthHealthy,
+				Detail:    "Service restarted",
+				Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+			})
+		}
+		return &stCopy, nil
 	}
 
 	if err := m.engine.RestartContainer(ctx, id); err != nil {

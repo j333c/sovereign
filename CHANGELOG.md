@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.31] - 2027-01-02
+
+Automatically recreates running `sovereign-llama` containers on daemon startup when required env drifts (applying the new per-slot context size on upgrade) and updates Open WebUI to `0.14.3`.
+
+### Fixed
+- **Auto-reconcile `sovereign-llama` config drift (`internal/supervisor/supervisor.go`):** `ReconcileServices` now automatically recreates running `sovereign-llama` containers when `LLAMA_ARG_CTX_SIZE` or `LLAMA_ARG_FLASH_ATTN` differs and the image is already cached locally.
+- **Pull & recreate Open WebUI on restart (`internal/supervisor/supervisor.go`):** `RestartService(ServiceOpenWebUI)` now emits `StatusStarting` + `service.pull_progress`, pulls the updated image if missing, and calls `StartContainer` so restarting the AI row upgrades existing `sovereign-openwebui` containers.
+
+### Changed
+- Updated `ImageOpenWebUI` from `0.12.0` to `ghcr.io/open-webui/open-webui:0.14.3` (`internal/supervisor/openwebui.go`).
+- Aligned appliance version metadata to `v1.0.0-rc.31` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.30] - 2027-01-02
 
 Fixes `llama.cpp` displaying green while pulling an image during restart and increases per-slot context size so large chat requests (e.g. 6k+ tokens) fit out of the box.
