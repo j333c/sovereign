@@ -537,6 +537,21 @@ func TestCaddyClient_OpenWebUIRoutes_ChatAndPort3001(t *testing.T) {
 	if !ok || len(directUpstreams) == 0 || directUpstreams[0]["dial"] != "sovereign-openwebui:3001" {
 		t.Errorf("expected dial sovereign-openwebui:3001 in srv_3001, got %v", directHandles[0]["upstreams"])
 	}
+	directHeaders, ok := directHandles[0]["headers"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected headers map in srv_3001 reverse_proxy")
+	}
+	directReqHeaders, ok := directHeaders["request"].(map[string]any)
+	if !ok {
+		t.Fatalf("expected request headers map in srv_3001 reverse_proxy")
+	}
+	directSet, ok := directReqHeaders["set"].(map[string][]string)
+	if !ok || len(directSet["Host"]) == 0 || directSet["Host"][0] != "{http.request.hostport}" {
+		t.Errorf("expected srv_3001 Host [{http.request.hostport}] to preserve port for Origin/CSRF checks, got %v", directSet["Host"])
+	}
+	if len(directSet["X-Forwarded-Host"]) == 0 || directSet["X-Forwarded-Host"][0] != "{http.request.hostport}" {
+		t.Errorf("expected srv_3001 X-Forwarded-Host [{http.request.hostport}], got %v", directSet["X-Forwarded-Host"])
+	}
 }
 
 func TestCaddyClient_AdminListenIsolation(t *testing.T) {

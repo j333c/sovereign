@@ -361,11 +361,11 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 								"headers": map[string]any{
 									"request": map[string]any{
 										"set": map[string][]string{
-											"Host":              {"{http.request.host}"},
+											"Host":              {"{http.request.hostport}"},
 											"X-Real-IP":         {"{http.request.remote.host}"},
 											"X-Forwarded-For":   {"{http.request.remote.host}"},
 											"X-Forwarded-Proto": {"{http.request.scheme}"},
-											"X-Forwarded-Host":  {"{http.request.host}"},
+											"X-Forwarded-Host":  {"{http.request.hostport}"},
 										},
 									},
 								},

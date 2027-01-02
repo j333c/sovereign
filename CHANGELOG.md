@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.32] - 2027-01-02
+
+Fixes `Invalid request origin.` in Open WebUI `0.14.3` when accessed on `:3001` by preserving the port in Caddy's forwarded `Host` and `X-Forwarded-Host` headers.
+
+### Fixed
+- **Preserve `host:port` on dedicated Caddy port listeners (`caddy/Caddyfile`, `internal/ingress/caddy.go`):** Switched `Host` and `X-Forwarded-Host` from `{http.request.host}` (which strips `:3001`) to `{http.request.hostport}` on `:3001` / `srv_*` reverse proxies so browser `Origin` headers match the forwarded `Host` on both mDNS (`sovereign.local:3001`) and direct LAN IPs.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.32` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.31] - 2027-01-02
 
 Automatically recreates running `sovereign-llama` containers on daemon startup when required env drifts (applying the new per-slot context size on upgrade) and updates Open WebUI to `0.14.3`.
