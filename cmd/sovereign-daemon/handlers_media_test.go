@@ -383,7 +383,7 @@ func TestServer_Optical_SSE_ActiveRippingTelemetry(t *testing.T) {
 	// Use channels to coordinate and hold rip in active state and eject in active state
 	ripStartedCh := make(chan struct{})
 	continueRipCh := make(chan struct{})
-	ejectStartedCh := make(chan struct{})
+	ejectStartedCh := make(chan struct{}, 1)
 	continueEjectCh := make(chan struct{})
 
 	mockOpticalDriver.SetOnRip(func(ctx context.Context, disc optical.DiscInfo, destDir string, progressCb func(percent float64)) error {
