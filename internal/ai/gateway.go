@@ -16,25 +16,37 @@ import (
 	"sync"
 )
 
+// InferenceMetrics holds real measured timing metrics parsed from a llama-server completion response.
+type InferenceMetrics struct {
+	Model           string
+	TokensGenerated int
+	DurationMs      int64
+	TokensPerSec    float64
+}
+
+type inferenceModelCtxKey struct{}
+
 // GatewayConfig provides construction parameters for DefaultGateway.
 type GatewayConfig struct {
-	ModelsDir  string
-	LlamaURL   string
-	Logger     *slog.Logger
-	Client     *http.Client
-	Governor   *RequestGovernor
-	Arbitrator *GPUArbitrator
+	ModelsDir          string
+	LlamaURL           string
+	Logger             *slog.Logger
+	Client             *http.Client
+	Governor           *RequestGovernor
+	Arbitrator         *GPUArbitrator
+	OnInferenceMetrics func(InferenceMetrics)
 }
 
 // DefaultGateway implements Gateway mediating OpenAI-compatible /v1 requests to llama-server.
 type DefaultGateway struct {
-	mu         sync.RWMutex
-	modelsDir  string
-	llamaURL   string
-	logger     *slog.Logger
-	proxy      *httputil.ReverseProxy
-	governor   *RequestGovernor
-	arbitrator *GPUArbitrator
+	mu                 sync.RWMutex
+	modelsDir          string
+	llamaURL           string
+	logger             *slog.Logger
+	proxy              *httputil.ReverseProxy
+	governor           *RequestGovernor
+	arbitrator         *GPUArbitrator
+	onInferenceMetrics func(InferenceMetrics)
 }
 
 // NewGateway creates and initializes a DefaultGateway.
@@ -59,9 +71,17 @@ func NewGateway(cfg GatewayConfig) *DefaultGateway {
 
 	targetURL, _ := url.Parse(cfg.LlamaURL)
 	var proxy *httputil.ReverseProxy
+	gw := &DefaultGateway{
+		modelsDir:          cfg.ModelsDir,
+		llamaURL:           cfg.LlamaURL,
+		logger:             cfg.Logger,
+		governor:           cfg.Governor,
+		arbitrator:         cfg.Arbitrator,
+		onInferenceMetrics: cfg.OnInferenceMetrics,
+	}
 	if targetURL != nil {
 		proxy = httputil.NewSingleHostReverseProxy(targetURL)
-		proxy.ModifyResponse = stripUpstreamCORSHeaders
+		proxy.ModifyResponse = gw.modifyProxyResponse
 		if cfg.Client != nil && cfg.Client.Transport != nil {
 			proxy.Transport = cfg.Client.Transport
 		}
@@ -75,15 +95,9 @@ func NewGateway(cfg GatewayConfig) *DefaultGateway {
 			}
 		}
 	}
+	gw.proxy = proxy
 
-	return &DefaultGateway{
-		modelsDir:  cfg.ModelsDir,
-		llamaURL:   cfg.LlamaURL,
-		logger:     cfg.Logger,
-		proxy:      proxy,
-		governor:   cfg.Governor,
-		arbitrator: cfg.Arbitrator,
-	}
+	return gw
 }
 
 // Governor returns the active Two-Lane RequestGovernor.
@@ -139,7 +153,7 @@ func (g *DefaultGateway) SetLlamaURL(rawURL string) {
 	g.llamaURL = strings.TrimRight(rawURL, "/")
 	if u, err := url.Parse(g.llamaURL); err == nil {
 		proxy := httputil.NewSingleHostReverseProxy(u)
-		proxy.ModifyResponse = stripUpstreamCORSHeaders
+		proxy.ModifyResponse = g.modifyProxyResponse
 		if g.proxy != nil && g.proxy.Transport != nil {
 			proxy.Transport = g.proxy.Transport
 		}
@@ -257,6 +271,12 @@ func (g *DefaultGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				writeGatewayProblem(w, http.StatusBadRequest, "Invalid JSON", normErr.Error(), r.URL.Path)
 				return
 			}
+			var reqMeta struct {
+				Model string `json:"model"`
+			}
+			if json.Unmarshal(normalized, &reqMeta) == nil && reqMeta.Model != "" {
+				r = r.WithContext(context.WithValue(r.Context(), inferenceModelCtxKey{}, reqMeta.Model))
+			}
 			r.Body = io.NopCloser(bytes.NewReader(normalized))
 			r.ContentLength = int64(len(normalized))
 			r.Header.Set("Content-Length", strconv.Itoa(len(normalized)))
@@ -297,6 +317,154 @@ func (g *DefaultGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if arb != nil {
 		arb.RecordActivity()
 	}
+}
+
+// SetOnInferenceMetrics registers a callback invoked with real llama-server timings after each completion.
+func (g *DefaultGateway) SetOnInferenceMetrics(fn func(InferenceMetrics)) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.onInferenceMetrics = fn
+}
+
+func (g *DefaultGateway) modifyProxyResponse(resp *http.Response) error {
+	_ = stripUpstreamCORSHeaders(resp)
+	if resp == nil || resp.StatusCode != http.StatusOK || resp.Body == nil || resp.Request == nil {
+		return nil
+	}
+	if strings.TrimSpace(resp.Header.Get("Content-Encoding")) != "" {
+		return nil
+	}
+	p := resp.Request.URL.Path
+	if !strings.HasSuffix(p, "/chat/completions") && !strings.HasSuffix(p, "/completions") {
+		return nil
+	}
+	g.mu.RLock()
+	cb := g.onInferenceMetrics
+	g.mu.RUnlock()
+	if cb == nil {
+		return nil
+	}
+	modelName, _ := resp.Request.Context().Value(inferenceModelCtxKey{}).(string)
+	isSSE := strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream")
+	resp.Body = newMetricsCapturingReadCloser(resp.Body, modelName, isSSE, cb)
+	return nil
+}
+
+type metricsCapturingReadCloser struct {
+	rc    io.ReadCloser
+	model string
+	isSSE bool
+	cb    func(InferenceMetrics)
+	tail  []byte
+	max   int
+	once  sync.Once
+}
+
+func newMetricsCapturingReadCloser(rc io.ReadCloser, model string, isSSE bool, cb func(InferenceMetrics)) *metricsCapturingReadCloser {
+	maxBuf := 64 * 1024
+	if isSSE {
+		maxBuf = 32 * 1024
+	}
+	return &metricsCapturingReadCloser{
+		rc:    rc,
+		model: model,
+		isSSE: isSSE,
+		cb:    cb,
+		max:   maxBuf,
+	}
+}
+
+func (m *metricsCapturingReadCloser) Read(p []byte) (int, error) {
+	n, err := m.rc.Read(p)
+	if n > 0 {
+		m.appendTail(p[:n])
+	}
+	if err == io.EOF {
+		m.emit()
+	}
+	return n, err
+}
+
+func (m *metricsCapturingReadCloser) Close() error {
+	m.emit()
+	return m.rc.Close()
+}
+
+func (m *metricsCapturingReadCloser) appendTail(chunk []byte) {
+	if len(chunk) >= m.max {
+		m.tail = append(m.tail[:0], chunk[len(chunk)-m.max:]...)
+		return
+	}
+	if len(m.tail)+len(chunk) > m.max {
+		drop := len(m.tail) + len(chunk) - m.max
+		copy(m.tail, m.tail[drop:])
+		m.tail = m.tail[:len(m.tail)-drop]
+	}
+	m.tail = append(m.tail, chunk...)
+}
+
+func (m *metricsCapturingReadCloser) emit() {
+	m.once.Do(func() {
+		if len(m.tail) == 0 || m.cb == nil {
+			return
+		}
+		if metrics, ok := parseLlamaTimings(m.tail, m.model, m.isSSE); ok {
+			m.cb(metrics)
+		}
+	})
+}
+
+func parseLlamaTimings(raw []byte, model string, isSSE bool) (InferenceMetrics, bool) {
+	var extract func(data []byte) (InferenceMetrics, bool)
+	extract = func(data []byte) (InferenceMetrics, bool) {
+		var payload struct {
+			Model   string `json:"model"`
+			Timings *struct {
+				PredictedN         int     `json:"predicted_n"`
+				PredictedMS        float64 `json:"predicted_ms"`
+				PredictedPerSecond float64 `json:"predicted_per_second"`
+			} `json:"timings"`
+		}
+		if err := json.Unmarshal(data, &payload); err != nil || payload.Timings == nil {
+			return InferenceMetrics{}, false
+		}
+		tps := payload.Timings.PredictedPerSecond
+		if tps <= 0 && payload.Timings.PredictedMS > 0 && payload.Timings.PredictedN > 0 {
+			tps = float64(payload.Timings.PredictedN) / (payload.Timings.PredictedMS / 1000.0)
+		}
+		if tps <= 0 {
+			return InferenceMetrics{}, false
+		}
+		mdl := model
+		if payload.Model != "" {
+			mdl = payload.Model
+		}
+		return InferenceMetrics{
+			Model:           mdl,
+			TokensGenerated: payload.Timings.PredictedN,
+			DurationMs:      int64(payload.Timings.PredictedMS),
+			TokensPerSec:    tps,
+		}, true
+	}
+
+	if !isSSE {
+		return extract(bytes.TrimSpace(raw))
+	}
+	lines := strings.Split(string(raw), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimSpace(lines[i])
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "" || data == "[DONE]" {
+			continue
+		}
+		if metrics, ok := extract([]byte(data)); ok {
+			return metrics, true
+		}
+	}
+	return InferenceMetrics{}, false
 }
 
 func stripUpstreamCORSHeaders(resp *http.Response) error {

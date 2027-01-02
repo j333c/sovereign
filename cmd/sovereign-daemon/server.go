@@ -466,6 +466,17 @@ func NewServer(cfg Config) (*Server, error) {
 		s.llamaProvisioner.SetSettingStore(s.db)
 	}
 
+	if s.modelManager != nil {
+		if s.serviceMgr != nil {
+			s.modelManager.SetRuntimeMetricsProvider(func(ctx context.Context) (int64, int64) {
+				return supervisor.ProbeLlamaRuntimeMetrics(ctx, s.serviceMgr.Engine(), s.llamaProvisioner, s.db)
+			})
+		}
+		if defGw, ok := s.aiGateway.(*ai.DefaultGateway); ok {
+			defGw.SetOnInferenceMetrics(s.modelManager.RecordInferenceMetrics)
+		}
+	}
+
 	if s.db != nil && s.aiGateway != nil && s.aiGateway.Arbitrator() != nil {
 		if timeoutStr, err := s.db.GetSetting(context.Background(), "ai_idle_timeout_seconds"); err == nil && timeoutStr != "" {
 			if sec, pErr := strconv.Atoi(timeoutStr); pErr == nil && sec > 0 {

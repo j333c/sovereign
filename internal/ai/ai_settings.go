@@ -103,9 +103,8 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 		m.mu.RUnlock()
 	}
 
-	var ramBytes int64
-	var vramBytes int64
-	var tps float64
+	ramBytes, vramBytes := m.runtimeStats(ctx)
+	tps := m.modelSpeed(active, true)
 
 	return &AISettings{
 		ActiveModel:        active,

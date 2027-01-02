@@ -101,6 +101,10 @@ type ModelManager struct {
 	maxRetries   int
 	maxTotalRet  int
 
+	runtimeMetrics func(ctx context.Context) (ramBytes int64, vramBytes int64)
+	lastTPS        float64
+	modelTPS       map[string]float64
+
 	// In-memory parameter cache if store is nil
 	memSettings map[string]string
 }
@@ -143,8 +147,76 @@ func NewModelManager(cfg ModelManagerConfig) *ModelManager {
 		retryBackoff: defaultDownloadRetryBackoff,
 		maxRetries:   defaultDownloadMaxConsecutiveRetries,
 		maxTotalRet:  defaultDownloadMaxTotalRetries,
+		modelTPS:     make(map[string]float64),
 		memSettings:  make(map[string]string),
 	}
+}
+
+// SetRuntimeMetricsProvider registers a callback returning live (ramBytes, vramBytes)
+// for the running llama-server container.
+func (m *ModelManager) SetRuntimeMetricsProvider(fn func(ctx context.Context) (ramBytes int64, vramBytes int64)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.runtimeMetrics = fn
+}
+
+// RecordInferenceMetrics stores real measured inference throughput for the active/named
+// model and appends a scrubbed summary entry to the inference log recorder.
+func (m *ModelManager) RecordInferenceMetrics(metrics InferenceMetrics) {
+	if metrics.TokensPerSec <= 0 {
+		return
+	}
+	modelKey := ""
+	if metrics.Model != "" {
+		modelKey = filepath.Base(metrics.Model)
+	}
+	m.mu.Lock()
+	m.lastTPS = metrics.TokensPerSec
+	if modelKey != "" && modelKey != "." && modelKey != "/" {
+		if m.modelTPS == nil {
+			m.modelTPS = make(map[string]float64)
+		}
+		m.modelTPS[modelKey] = metrics.TokensPerSec
+	}
+	m.mu.Unlock()
+
+	msg := "Completed inference"
+	if modelKey != "" && modelKey != "." && modelKey != "/" {
+		msg = fmt.Sprintf("Completed inference (%s)", modelKey)
+	}
+	m.logRecorder.Add(
+		time.Now().UTC(),
+		"INFO",
+		"ai-inference",
+		msg,
+		metrics.TokensGenerated,
+		metrics.DurationMs,
+		metrics.TokensPerSec,
+	)
+}
+
+func (m *ModelManager) runtimeStats(ctx context.Context) (ramBytes int64, vramBytes int64) {
+	m.mu.RLock()
+	fn := m.runtimeMetrics
+	m.mu.RUnlock()
+	if fn == nil {
+		return 0, 0
+	}
+	return fn(ctx)
+}
+
+func (m *ModelManager) modelSpeed(filename string, isActive bool) float64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if key := filepath.Base(filename); key != "" && key != "." && key != "/" {
+		if tps, ok := m.modelTPS[key]; ok {
+			return tps
+		}
+	}
+	if isActive {
+		return m.lastTPS
+	}
+	return 0
 }
 
 // ModelsDir returns the configured models directory path.
@@ -237,7 +309,6 @@ func (m *ModelManager) ActiveModel(ctx context.Context) string {
 func (m *ModelManager) ListModels(ctx context.Context) (*AIModelsResponse, error) {
 	m.mu.RLock()
 	dir := m.modelsDir
-	arb := m.arbitrator
 	m.mu.RUnlock()
 
 	active := m.ActiveModel(ctx)
@@ -246,20 +317,19 @@ func (m *ModelManager) ListModels(ctx context.Context) (*AIModelsResponse, error
 		return nil, fmt.Errorf("failed to scan models directory %q: %w", dir, err)
 	}
 
-	isGPU := false
-	if arb != nil {
-		isGPU = arb.Status().IsGPU
-	}
+	liveRAM, liveVRAM := m.runtimeStats(ctx)
 
-	_ = isGPU
 	result := make([]AIModelInfo, 0, len(models))
 	for _, mod := range models {
 		isActive := (mod.Filename == active)
 
-		// Report zero-state runtime metrics until real llama-server measurements are available.
 		var ramBytes int64
 		var vramBytes int64
-		var tps float64
+		if isActive {
+			ramBytes = liveRAM
+			vramBytes = liveVRAM
+		}
+		tps := m.modelSpeed(mod.Filename, isActive)
 
 		result = append(result, AIModelInfo{
 			Filename:       mod.Filename,

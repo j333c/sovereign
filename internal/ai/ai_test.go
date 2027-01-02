@@ -323,6 +323,85 @@ func TestDefaultGateway_ProxyWhenModelPresent(t *testing.T) {
 	}
 }
 
+func TestDefaultGateway_CapturesInferenceTimingsJSONAndSSE(t *testing.T) {
+	tmpDir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(tmpDir, "gemma.gguf"), createMockGGUFBytes(3, 100, 10), 0644)
+
+	mgr := NewModelManager(ModelManagerConfig{ModelsDir: tmpDir})
+	mgr.SetRuntimeMetricsProvider(func(ctx context.Context) (int64, int64) {
+		return 5120 * 1024 * 1024, 14000 * 1024 * 1024
+	})
+
+	// 1. Non-streaming JSON response with llama.cpp timings
+	upstreamJSON := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"model":"/models/gemma.gguf","choices":[{"message":{"role":"assistant","content":"hi"}}],"timings":{"predicted_n":100,"predicted_ms":2500.0,"predicted_per_second":40.0}}`))
+	}))
+	defer upstreamJSON.Close()
+
+	gw := NewGateway(GatewayConfig{
+		ModelsDir:          tmpDir,
+		LlamaURL:           upstreamJSON.URL,
+		OnInferenceMetrics: mgr.RecordInferenceMetrics,
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"/models/gemma.gguf","messages":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	gw.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK, got %d", rec.Code)
+	}
+
+	settings, err := mgr.GetSettings(context.Background())
+	if err != nil {
+		t.Fatalf("GetSettings failed: %v", err)
+	}
+	if settings.RAMUsageBytes != 5120*1024*1024 || settings.VRAMUsageBytes != 14000*1024*1024 {
+		t.Errorf("unexpected memory stats: RAM=%d VRAM=%d", settings.RAMUsageBytes, settings.VRAMUsageBytes)
+	}
+	if settings.TokensPerSec != 40.0 {
+		t.Errorf("expected TokensPerSec 40.0, got %f", settings.TokensPerSec)
+	}
+
+	// 2. Streaming SSE response with timings in final chunk
+	upstreamSSE := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"))
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"timings\":{\"predicted_n\":270,\"predicted_ms\":5781.83,\"predicted_per_second\":46.53}}\n\n"))
+		_, _ = w.Write([]byte("data: [DONE]\n\n"))
+	}))
+	defer upstreamSSE.Close()
+	gw.SetLlamaURL(upstreamSSE.URL)
+
+	reqSSE := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(`{"model":"/models/gemma.gguf","stream":true,"messages":[{"role":"user","content":"hi"}]}`))
+	reqSSE.Header.Set("Content-Type", "application/json")
+	recSSE := httptest.NewRecorder()
+	gw.ServeHTTP(recSSE, reqSSE)
+	if recSSE.Code != http.StatusOK {
+		t.Fatalf("expected 200 OK for SSE, got %d", recSSE.Code)
+	}
+
+	modelsResp, err := mgr.ListModels(context.Background())
+	if err != nil {
+		t.Fatalf("ListModels failed: %v", err)
+	}
+	if len(modelsResp.Models) != 1 || modelsResp.Models[0].TokensPerSec != 46.53 {
+		t.Fatalf("expected gemma.gguf TokensPerSec 46.53 after SSE, got %+v", modelsResp.Models)
+	}
+	if modelsResp.Models[0].RAMUsageBytes != 5120*1024*1024 || modelsResp.Models[0].VRAMUsageBytes != 14000*1024*1024 {
+		t.Errorf("expected active model memory stats populated, got RAM=%d VRAM=%d", modelsResp.Models[0].RAMUsageBytes, modelsResp.Models[0].VRAMUsageBytes)
+	}
+
+	logs, err := mgr.GetScrubbedLogs(context.Background())
+	if err != nil || len(logs) < 2 {
+		t.Fatalf("expected at least 2 inference log entries, got %d (err=%v)", len(logs), err)
+	}
+	if logs[len(logs)-1].TokensPerSec != 46.53 || logs[len(logs)-1].TokensGenerated != 270 {
+		t.Errorf("unexpected latest inference log entry: %+v", logs[len(logs)-1])
+	}
+}
+
 func TestPresets_CatalogueAndList(t *testing.T) {
 	presets := ListPresets()
 	if len(presets) != 3 {

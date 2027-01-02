@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.35] - 2027-01-02
+
+Replaces placeholder zeroes in the AI settings summary card with live RAM, VRAM (multi-vendor GPU-scoped), and inference speed measurements, and silences redundant `govulncheck-action` CI annotations.
+
+### Added
+- **Live AI inference throughput & scrubbed logs (`internal/ai/gateway.go`, `internal/ai/models.go`, `internal/ai/ai_settings.go`, `cmd/sovereign-daemon/server.go`):** Added a zero-latency tail-buffer `metricsCapturingReadCloser` on `DefaultGateway` to parse real `timings.predicted_per_second` (`predicted_n`, `predicted_ms`) from both JSON and SSE `llama-server` responses, feeding `ModelManager.GetSettings`, `ModelManager.ListModels`, and `InferenceLogRecorder`.
+- **Live `sovereign-llama` RAM & multi-GPU VRAM metrics (`internal/supervisor/docker.go`, `internal/supervisor/llama_metrics.go`):** Added `DockerEngine.ContainerMemoryUsage` (`/containers/{name}/stats?stream=false`) matching `docker stats` working-set calculation, and `ProbeLlamaRuntimeMetrics` scoped strictly to the GPU selected for `llama` (DRM sysfs `mem_info_vram_used` for AMD/DRM nodes matching the exact `renderD*` device, `nvidia-smi` for NVIDIA CUDA, and container `/proc/1/fdinfo/*` `drm-resident-vram*`/`drm-resident-local*` fallback for Intel Arc `xe`/`i915` — never reading an unrelated `card0`).
+
+### Changed
+- **CI workflow cleanup (`.github/workflows/ci.yml`):** Configured `golang/govulncheck-action` with `go-version-input: '1.27.2'`, `cache: false`, and `repo-checkout: false` to eliminate redundant checkout, conflicting Go version warning, and tar cache-restore errors.
+- Aligned appliance version metadata to `v1.0.0-rc.35` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.34] - 2027-01-02
 
 Hardens AI gateway model listing during reloads, detaches settings-triggered engine reloads from request cancellation, and strips duplicate upstream CORS headers.

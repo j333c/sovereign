@@ -70,6 +70,11 @@ type ContainerExecutor interface {
 	ExecInContainer(ctx context.Context, name string, cmd []string) (stdout, stderr string, err error)
 }
 
+// ContainerStatsProvider is an optional RuntimeEngine capability for reading live container memory usage.
+type ContainerStatsProvider interface {
+	ContainerMemoryUsage(ctx context.Context, name string) (int64, error)
+}
+
 func containerName(name string) string {
 	if strings.HasPrefix(name, "sovereign-") {
 		return name
@@ -807,6 +812,68 @@ func (d *DockerEngine) ProbeHealth(ctx context.Context, name string) (bool, erro
 		return false, err
 	}
 	return info.Running, nil
+}
+
+// ContainerMemoryUsage queries Docker Engine /containers/{name}/stats?stream=false
+// and returns live working-set memory usage matching `docker stats` (cgroup v2
+// usage - inactive_file; cgroup v1 fallback usage - cache).
+func (d *DockerEngine) ContainerMemoryUsage(ctx context.Context, name string) (int64, error) {
+	cName := containerName(name)
+	statsCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	statsURL := fmt.Sprintf("http://docker/containers/%s/stats?stream=false", url.PathEscape(cName))
+	req, err := http.NewRequestWithContext(statsCtx, http.MethodGet, statsURL, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return 0, fmt.Errorf("container stats failed with status %d", resp.StatusCode)
+	}
+
+	var payload struct {
+		MemoryStats struct {
+			Usage uint64 `json:"usage"`
+			Stats struct {
+				InactiveFile uint64 `json:"inactive_file"`
+				Cache        uint64 `json:"cache"`
+			} `json:"stats"`
+		} `json:"memory_stats"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 256*1024)).Decode(&payload); err != nil {
+		return 0, err
+	}
+	return ComputeContainerMemoryBytes(
+		payload.MemoryStats.Usage,
+		payload.MemoryStats.Stats.InactiveFile,
+		payload.MemoryStats.Stats.Cache,
+	), nil
+}
+
+// ComputeContainerMemoryBytes calculates container working-set memory usage matching Docker CLI.
+func ComputeContainerMemoryBytes(usage, inactiveFile, cache uint64) int64 {
+	var used uint64
+	switch {
+	case inactiveFile > 0 && usage > inactiveFile:
+		used = usage - inactiveFile
+	case cache > 0 && usage > cache:
+		used = usage - cache
+	default:
+		used = usage
+	}
+	if used > uint64(1<<62) {
+		return 0
+	}
+	return int64(used)
 }
 
 // ComposeServiceSpec represents a service entry in Docker Compose YAML.
