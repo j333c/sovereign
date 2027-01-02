@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.27] - 2027-01-02
+
+Prevents large OCI image pulls (such as `ghcr.io/open-webui/open-webui:0.12.0`) from failing with `context canceled` or hitting the 5-minute `DockerEngine` client timeout during service activation or restart.
+
+### Fixed
+- **Detached service activation/restart pulls (`cmd/sovereign-daemon/handlers_services.go`):** Added `detachedServiceCtx` tied to daemon shutdown (`s.bgCtx`, falling back to `context.WithoutCancel(r.Context())`) with a 20-minute ceiling for `handleActivateService` and `handleRestartService` (and 5 s for `syncIngressRoutes`) so browser/proxy disconnects no longer cancel in-flight image pulls mid-stream.
+- **Unbounded pull streaming client (`internal/supervisor/docker.go`):** `PullImage` now uses a dedicated `pullClient` with `Timeout: 0` (matching `BuildImage`) instead of the 300-second `DockerEngine.client.Timeout`, and raises the progress `bufio.Scanner` buffer to 1 MB.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.27` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.26] - 2027-01-02
 
 Fixes `/chat` returning 404 after installing the AI add-on by activating the full `ai` bundle (`llama` + `openwebui`), auto-activating missing companion spokes on bundle restart, and exposing Open WebUI on Caddy's dedicated `:3001` listener (with `/chat` redirecting to `:3001`).

@@ -83,6 +83,19 @@ func (s *Server) handleGetService(w http.ResponseWriter, r *http.Request) {
 	s.writeJSON(w, http.StatusOK, svc)
 }
 
+// detachedServiceCtx returns a context decoupled from client HTTP disconnects so
+// multi-GB OCI image pulls (e.g. open-webui) are not aborted mid-flight while
+// still honoring daemon shutdown (s.bgCtx) and an explicit upper bound.
+func (s *Server) detachedServiceCtx(r *http.Request, timeout time.Duration) (context.Context, context.CancelFunc) {
+	s.mu.RLock()
+	base := s.bgCtx
+	s.mu.RUnlock()
+	if base == nil || base.Err() != nil {
+		base = context.WithoutCancel(r.Context())
+	}
+	return context.WithTimeout(base, timeout)
+}
+
 func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 	s.mu.RLock()
 	mgr := s.serviceMgr
@@ -129,7 +142,10 @@ func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	svc, err := mgr.ActivateService(r.Context(), id)
+	actCtx, actCancel := s.detachedServiceCtx(r, 20*time.Minute)
+	defer actCancel()
+
+	svc, err := mgr.ActivateService(actCtx, id)
 	if err != nil {
 		if errors.Is(err, supervisor.ErrServiceNotFound) {
 			s.writeProblem(w, http.StatusNotFound, "Service Not Found", fmt.Sprintf("Service '%s' is not defined", id), r.URL.Path)
@@ -150,7 +166,9 @@ func (s *Server) handleActivateService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.syncIngressRoutes(r.Context())
+	syncCtx, syncCancel := s.detachedServiceCtx(r, 5*time.Second)
+	defer syncCancel()
+	s.syncIngressRoutes(syncCtx)
 
 	s.writeJSON(w, http.StatusOK, svc)
 }
@@ -203,7 +221,10 @@ func (s *Server) handleRestartService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	svc, err := mgr.RestartService(r.Context(), id)
+	restartCtx, restartCancel := s.detachedServiceCtx(r, 20*time.Minute)
+	defer restartCancel()
+
+	svc, err := mgr.RestartService(restartCtx, id)
 	if err != nil {
 		if errors.Is(err, supervisor.ErrServiceNotFound) {
 			s.writeProblem(w, http.StatusNotFound, "Service Not Found", fmt.Sprintf("Service '%s' is not defined", id), r.URL.Path)
@@ -219,7 +240,9 @@ func (s *Server) handleRestartService(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.syncIngressRoutes(r.Context())
+	syncCtx, syncCancel := s.detachedServiceCtx(r, 5*time.Second)
+	defer syncCancel()
+	s.syncIngressRoutes(syncCtx)
 
 	s.writeJSON(w, http.StatusOK, svc)
 }

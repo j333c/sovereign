@@ -1436,3 +1436,21 @@ func TestServer_ServiceRollback_NoPriorRevision(t *testing.T) {
 		t.Fatalf("expected status 404 when no prior revisions exist, got %d: %s", rr.Code, rr.Body.String())
 	}
 }
+
+func TestServer_DetachedServiceCtx_SurvivesClientCancel(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	defer srv.Close()
+
+	reqCtx, reqCancel := context.WithCancel(context.Background())
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/services/ai/activate", nil).WithContext(reqCtx)
+
+	actCtx, actCancel := srv.detachedServiceCtx(req, 5*time.Second)
+	defer actCancel()
+
+	// Simulate browser refresh / proxy drop canceling r.Context() mid-pull.
+	reqCancel()
+
+	if actCtx.Err() != nil {
+		t.Fatalf("expected detached service context to remain active after client cancel, got %v", actCtx.Err())
+	}
+}

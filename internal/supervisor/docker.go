@@ -336,7 +336,13 @@ func (d *DockerEngine) PullImage(ctx context.Context, image string, progressCb f
 		return fmt.Errorf("failed to create pull request: %w", err)
 	}
 
-	resp, err := d.client.Do(req)
+	// Large multi-GB images (e.g. open-webui ~1.6 GB compressed) can easily exceed
+	// d.client.Timeout (300s). Use Timeout: 0 so active pulls are bounded by ctx instead.
+	pullClient := &http.Client{
+		Transport: d.client.Transport,
+		Timeout:   0,
+	}
+	resp, err := pullClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("failed to connect to docker daemon: %w", err)
 	}
@@ -356,6 +362,7 @@ func (d *DockerEngine) PullImage(ctx context.Context, image string, progressCb f
 
 	// Stream progress lines (Docker emits JSON objects per newline)
 	scanner := bufio.NewScanner(resp.Body)
+	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
 		line := scanner.Bytes()
 		var msg struct {
