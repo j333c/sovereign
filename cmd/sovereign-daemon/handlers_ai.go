@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -443,6 +444,20 @@ func (s *Server) handleSetActiveAIModel(w http.ResponseWriter, r *http.Request) 
 		s.logger.Warn("failed to switch active AI model", "filename", target, "error", err)
 		s.writeProblem(w, http.StatusBadRequest, "Model Switch Failed", "Unable to switch to the selected AI model. Please verify the file is valid and try again.", r.URL.Path)
 		return
+	}
+
+	// Keep Paperless-ngx's PAPERLESS_AI_LLM_MODEL aligned with the newly activated local model.
+	s.mu.RLock()
+	mgr := s.serviceMgr
+	s.mu.RUnlock()
+	if mgr != nil {
+		if st, sErr := mgr.GetService(r.Context(), supervisor.ServicePaperless); sErr == nil && st != nil && st.Status == supervisor.StatusRunning {
+			_ = s.startBackgroundTask(func(bgCtx context.Context) {
+				if _, rErr := mgr.RestartService(bgCtx, supervisor.ServicePaperless); rErr != nil {
+					s.logger.Warn("failed to sync paperless AI model after switch", "model", target, "error", rErr)
+				}
+			})
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

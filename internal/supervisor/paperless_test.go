@@ -563,6 +563,72 @@ func TestPaperless_SecretKeyPersistence(t *testing.T) {
 	}
 }
 
+func TestPaperless_AIDefaults(t *testing.T) {
+	t.Run("Without local GGUF model keeps AI disabled but pre-wired", func(t *testing.T) {
+		tempDir := t.TempDir()
+		prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{})
+		res, err := prov.Provision(context.Background())
+		if err != nil {
+			t.Fatalf("Provision failed: %v", err)
+		}
+		env := res.Env
+		if env["PAPERLESS_AI_ENABLED"] != "false" {
+			t.Errorf("expected PAPERLESS_AI_ENABLED=false without models, got %q", env["PAPERLESS_AI_ENABLED"])
+		}
+		if env["PAPERLESS_AI_LLM_BACKEND"] != "openai-like" {
+			t.Errorf("expected PAPERLESS_AI_LLM_BACKEND=openai-like, got %q", env["PAPERLESS_AI_LLM_BACKEND"])
+		}
+		if env["PAPERLESS_AI_LLM_ENDPOINT"] != DefaultOpenWebUIGateway {
+			t.Errorf("expected PAPERLESS_AI_LLM_ENDPOINT=%s, got %q", DefaultOpenWebUIGateway, env["PAPERLESS_AI_LLM_ENDPOINT"])
+		}
+		if env["PAPERLESS_AI_LLM_API_KEY"] != "sk-sovereign-local" {
+			t.Errorf("expected PAPERLESS_AI_LLM_API_KEY=sk-sovereign-local, got %q", env["PAPERLESS_AI_LLM_API_KEY"])
+		}
+		if env["PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"] != "true" {
+			t.Errorf("expected PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS=true, got %q", env["PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS"])
+		}
+		if _, hasEmbed := env["PAPERLESS_AI_LLM_EMBEDDING_BACKEND"]; hasEmbed {
+			t.Errorf("expected PAPERLESS_AI_LLM_EMBEDDING_BACKEND to stay unset (zero HuggingFace downloads)")
+		}
+		if _, hasModel := env["PAPERLESS_AI_LLM_MODEL"]; hasModel {
+			t.Errorf("expected PAPERLESS_AI_LLM_MODEL to be omitted when no model exists, got %q", env["PAPERLESS_AI_LLM_MODEL"])
+		}
+	})
+
+	t.Run("With valid local GGUF model enables AI pointing at active model", func(t *testing.T) {
+		tempDir := t.TempDir()
+		modelsDir := filepath.Join(tempDir, "models")
+		if err := os.MkdirAll(modelsDir, 0755); err != nil {
+			t.Fatalf("mkdir models: %v", err)
+		}
+		modelPath := filepath.Join(modelsDir, "gemma-3-4b.gguf")
+		// Valid GGUF v3 header (magic "GGUF", version 3, tensor_count 0, kv_count 0)
+		header := []byte{'G', 'G', 'U', 'F', 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
+		if err := os.WriteFile(modelPath, header, 0644); err != nil {
+			t.Fatalf("write model: %v", err)
+		}
+		if err := os.Symlink(modelPath, filepath.Join(modelsDir, "active.gguf")); err != nil {
+			t.Fatalf("symlink active.gguf: %v", err)
+		}
+
+		prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{})
+		res, err := prov.Provision(context.Background())
+		if err != nil {
+			t.Fatalf("Provision failed: %v", err)
+		}
+		env := res.Env
+		if env["PAPERLESS_AI_ENABLED"] != "true" {
+			t.Errorf("expected PAPERLESS_AI_ENABLED=true with valid model, got %q", env["PAPERLESS_AI_ENABLED"])
+		}
+		if env["PAPERLESS_AI_LLM_MODEL"] != "/models/gemma-3-4b.gguf" {
+			t.Errorf("expected PAPERLESS_AI_LLM_MODEL=/models/gemma-3-4b.gguf, got %q", env["PAPERLESS_AI_LLM_MODEL"])
+		}
+		if _, hasEmbed := env["PAPERLESS_AI_LLM_EMBEDDING_BACKEND"]; hasEmbed {
+			t.Errorf("expected PAPERLESS_AI_LLM_EMBEDDING_BACKEND to stay unset")
+		}
+	})
+}
+
 func TestPaperless_ProvisionContextCanceled(t *testing.T) {
 	tempDir := t.TempDir()
 	prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{})

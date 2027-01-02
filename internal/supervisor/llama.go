@@ -256,43 +256,13 @@ func DetectLlamaHardware(opts HardwareProbeOptions) (HardwareDetectResult, bool)
 	}, false
 }
 
-// Provision inspects /data/models, verifies GGUF headers, probes hardware, and synthesizes ContainerSpec.
-// If /data/models contains no valid GGUF model, returns InSafeStub: true without launching a container.
-// If a model has a corrupted GGUF header, rejects it with ai.ErrInvalidGGUFMagic.
-func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-
-	p.mu.RLock()
-	modelsDir := p.modelsDir
-	hwOpts := p.hwOpts
-	cpuFn := p.numCPU
-	p.mu.RUnlock()
-
-	// 1. Ensure models directory exists with 0755 permissions
-	if err := fsutil.MkdirAllSafe(modelsDir, 0755); err != nil {
-		return nil, fmt.Errorf("failed to ensure models directory %q: %w", modelsDir, err)
-	}
-
-	// 2. Probe hardware acceleration & calculate thread budget (with optional GPU override)
-	hw, isGPU := DetectLlamaHardware(hwOpts)
-	p.mu.RLock()
-	store := p.settingStore
-	p.mu.RUnlock()
-	if store != nil {
-		if override, sErr := store.GetSetting(ctx, "gpu_llama_device"); sErr == nil && override != "" {
-			overridden := applyGPUOverride(override, hwOpts, hw)
-			hw = overridden
-			isGPU = overridden.Type != HWAccelNone && len(overridden.Devices) > 0
-		}
-	}
-	threads := CalculateLlamaThreads(cpuFn())
-
-	// 3. Scan models directory for candidate model files
+// ResolveActiveGGUFModel finds the active valid GGUF model in modelsDir (preferring active.gguf /
+// default.gguf symlinks, then sorted *.gguf files), returning its resolved path and base filename.
+// Returns empty strings with nil error when no valid GGUF model is present.
+func ResolveActiveGGUFModel(modelsDir string) (string, string, error) {
 	entries, err := os.ReadDir(modelsDir)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read models directory %q: %w", modelsDir, err)
+		return "", "", fmt.Errorf("failed to read models directory %q: %w", modelsDir, err)
 	}
 
 	var candidateFiles []string
@@ -333,6 +303,56 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 	}
 
 	if targetModel == "" {
+		return "", "", nil
+	}
+
+	resolvedModel, err := filepath.EvalSymlinks(targetModel)
+	if err != nil {
+		resolvedModel = targetModel
+	}
+	return resolvedModel, filepath.Base(resolvedModel), nil
+}
+
+// Provision inspects /data/models, verifies GGUF headers, probes hardware, and synthesizes ContainerSpec.
+// If /data/models contains no valid GGUF model, returns InSafeStub: true without launching a container.
+// If a model has a corrupted GGUF header, rejects it with ai.ErrInvalidGGUFMagic.
+func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
+	p.mu.RLock()
+	modelsDir := p.modelsDir
+	hwOpts := p.hwOpts
+	cpuFn := p.numCPU
+	p.mu.RUnlock()
+
+	// 1. Ensure models directory exists with 0755 permissions
+	if err := fsutil.MkdirAllSafe(modelsDir, 0755); err != nil {
+		return nil, fmt.Errorf("failed to ensure models directory %q: %w", modelsDir, err)
+	}
+
+	// 2. Probe hardware acceleration & calculate thread budget (with optional GPU override)
+	hw, isGPU := DetectLlamaHardware(hwOpts)
+	p.mu.RLock()
+	store := p.settingStore
+	p.mu.RUnlock()
+	if store != nil {
+		if override, sErr := store.GetSetting(ctx, "gpu_llama_device"); sErr == nil && override != "" {
+			overridden := applyGPUOverride(override, hwOpts, hw)
+			hw = overridden
+			isGPU = overridden.Type != HWAccelNone && len(overridden.Devices) > 0
+		}
+	}
+	threads := CalculateLlamaThreads(cpuFn())
+
+	// 3. Scan models directory for candidate model files
+	targetModel, modelFilename, err := ResolveActiveGGUFModel(modelsDir)
+	if err != nil {
+		return nil, err
+	}
+
+	if targetModel == "" {
 		// No valid GGUF models provisioned in /data/models: enter Safe Stub Mode gracefully
 		p.logger.Info("no valid GGUF models provisioned in /data/models; entering safe stub mode")
 		return &LlamaProvisionResult{
@@ -345,12 +365,6 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 		}, nil
 	}
 
-	// Resolve symlinks to avoid container mount path mismatch
-	resolvedModel, err := filepath.EvalSymlinks(targetModel)
-	if err != nil {
-		resolvedModel = targetModel
-	}
-	modelFilename := filepath.Base(resolvedModel)
 	containerModelPath := "/models/" + modelFilename
 
 	// 5. Build standardized command line arguments

@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.39] - 2027-01-02
+
+Pre-configures Paperless-ngx v3.3.1's native AI backend to use Sovereign's local AI gateway and active GGUF model (keeping embeddings disabled to stay offline and within memory limits).
+
+### Added
+- **Default Paperless local LLM integration (`internal/supervisor/llama.go`, `internal/supervisor/paperless.go`, `internal/supervisor/docker.go`, `cmd/sovereign-daemon/handlers_ai.go`):** Extracted `ResolveActiveGGUFModel` to share active model discovery between `llama.cpp` and Paperless; configured `PAPERLESS_AI_LLM_BACKEND=openai-like`, `PAPERLESS_AI_LLM_ENDPOINT=http://sovereign-daemon:8080/v1`, `PAPERLESS_AI_LLM_API_KEY=sk-sovereign-local`, and `PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS=true`; enabled `PAPERLESS_AI_ENABLED=true` with `PAPERLESS_AI_LLM_MODEL=/models/<filename>` automatically when a valid local GGUF model is installed (leaving embeddings unconfigured); added the AI env keys to `requiredEnvKeys` and synced running Paperless containers on active model switch.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.39` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.38] - 2027-01-02
 
 Fixes Paperless-ngx v3.3.1 Django system check failure (`corsheaders.E014`) caused by the `/docs` path suffix in `PAPERLESS_URL`.

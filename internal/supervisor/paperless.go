@@ -235,33 +235,51 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		redisURL = "redis://sovereign-redis:6379"
 	}
 
+	gatewayURL := strings.TrimRight(strings.TrimSpace(os.Getenv("SOVEREIGN_AI_GATEWAY_URL")), "/")
+	if gatewayURL == "" {
+		gatewayURL = DefaultOpenWebUIGateway
+	}
+
 	originURL := paperlessOriginURL(p.resolveBaseURL())
 	env := map[string]string{
-		"PAPERLESS_SECRET_KEY":           secretKey,
-		"PAPERLESS_DBENGINE":             "sqlite",
-		"PAPERLESS_OCR_WORKERS":          strconv.Itoa(workers),
-		"PAPERLESS_TASK_WORKERS":         strconv.Itoa(workers),
-		"PAPERLESS_OCR_PROCESSES":        "1",
-		"PAPERLESS_THREADS_PER_WORKER":   "1",
-		"PAPERLESS_WEBSERVER_WORKERS":    "1",
-		"PAPERLESS_FORCE_SCRIPT_NAME":    DefaultPaperlessSubpath,
-		"GRANIAN_URL_PATH_PREFIX":        DefaultPaperlessSubpath,
-		"PAPERLESS_STATIC_URL":           DefaultPaperlessSubpath + "/static/",
-		"PAPERLESS_URL":                  originURL,
-		"PAPERLESS_ALLOWED_HOSTS":        "*",
-		"PAPERLESS_USE_X_FORWARD_HOST":   "true",
-		"PAPERLESS_USE_X_FORWARD_PORT":   "true",
-		"PAPERLESS_CSRF_TRUSTED_ORIGINS": buildPaperlessCSRFOrigins(originURL),
-		"PAPERLESS_DATA_DIR":             "/usr/src/paperless/data",
-		"PAPERLESS_MEDIA_ROOT":           "/usr/src/paperless/media",
-		"PAPERLESS_CONSUMPTION_DIR":      "/usr/src/paperless/consume",
-		"PAPERLESS_EXPORT_DIR":           "/usr/src/paperless/export",
-		"PAPERLESS_PORT":                 "8000",
-		"PAPERLESS_REDIS":                redisURL,
-		"USERMAP_UID":                    "1000",
-		"USERMAP_GID":                    "1000",
-		"PAPERLESS_OCR_LANGUAGES":        "deu eng",
-		"PAPERLESS_OCR_LANGUAGE":         "eng",
+		"PAPERLESS_SECRET_KEY":                     secretKey,
+		"PAPERLESS_DBENGINE":                       "sqlite",
+		"PAPERLESS_OCR_WORKERS":                    strconv.Itoa(workers),
+		"PAPERLESS_TASK_WORKERS":                   strconv.Itoa(workers),
+		"PAPERLESS_OCR_PROCESSES":                  "1",
+		"PAPERLESS_THREADS_PER_WORKER":             "1",
+		"PAPERLESS_WEBSERVER_WORKERS":              "1",
+		"PAPERLESS_FORCE_SCRIPT_NAME":              DefaultPaperlessSubpath,
+		"GRANIAN_URL_PATH_PREFIX":                  DefaultPaperlessSubpath,
+		"PAPERLESS_STATIC_URL":                     DefaultPaperlessSubpath + "/static/",
+		"PAPERLESS_URL":                            originURL,
+		"PAPERLESS_ALLOWED_HOSTS":                  "*",
+		"PAPERLESS_USE_X_FORWARD_HOST":             "true",
+		"PAPERLESS_USE_X_FORWARD_PORT":             "true",
+		"PAPERLESS_CSRF_TRUSTED_ORIGINS":           buildPaperlessCSRFOrigins(originURL),
+		"PAPERLESS_DATA_DIR":                       "/usr/src/paperless/data",
+		"PAPERLESS_MEDIA_ROOT":                     "/usr/src/paperless/media",
+		"PAPERLESS_CONSUMPTION_DIR":                "/usr/src/paperless/consume",
+		"PAPERLESS_EXPORT_DIR":                     "/usr/src/paperless/export",
+		"PAPERLESS_PORT":                           "8000",
+		"PAPERLESS_REDIS":                          redisURL,
+		"USERMAP_UID":                              "1000",
+		"USERMAP_GID":                              "1000",
+		"PAPERLESS_OCR_LANGUAGES":                  "deu eng",
+		"PAPERLESS_OCR_LANGUAGE":                   "eng",
+		"PAPERLESS_AI_LLM_BACKEND":                 "openai-like",
+		"PAPERLESS_AI_LLM_ENDPOINT":                gatewayURL,
+		"PAPERLESS_AI_LLM_API_KEY":                 "sk-sovereign-local",
+		"PAPERLESS_AI_LLM_ALLOW_INTERNAL_ENDPOINTS": "true",
+		"PAPERLESS_AI_ENABLED":                     "false",
+	}
+
+	// Enable native Paperless-ngx v3 AI only when a valid local GGUF model is present.
+	// Embeddings stay intentionally unconfigured to avoid unrequested HuggingFace downloads
+	// and keep Paperless well within its 1024 MB memory limit (Sovereign provides local FTS5 RAG).
+	if _, modelFilename, mErr := ResolveActiveGGUFModel(filepath.Join(p.dataDir, "models")); mErr == nil && modelFilename != "" {
+		env["PAPERLESS_AI_ENABLED"] = "true"
+		env["PAPERLESS_AI_LLM_MODEL"] = "/models/" + modelFilename
 	}
 
 	p.logger.Info("provisioned paperless-ngx environment successfully",
