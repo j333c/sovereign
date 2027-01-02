@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hardware Boxes &amp; Tiers — Sovereign</title>
+  <meta name="description" content="Explore Sovereign Mini, Sovereign Home, and Sovereign Pro Studio hardware appliances, plus DIY sizing specs, hybrid GPU pinning, and interactive tier calculator.">
+  <meta property="og:title" content="Sovereign Hardware Guide & Turnkey Appliances">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://crins.com/sovereign/hardware.html">
+  <meta property="og:image" content="https://crins.com/sovereign/assets/sovereign-home.jpg">
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to content</a>
+
+  <header class="site-header is-dark">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Sovereign Home">
+        <span class="brand-mark" aria-hidden="true"><span class="brand-led"></span></span>
+        <span class="brand-wordmark">
+          <span>Sovereign</span>
+          <span class="brand-tag" data-i18n="brandTag">Hardware</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="index.html" class="nav-link" data-i18n="navHome">Overview</a>
+        <a href="showcase.html" class="nav-link" data-i18n="navShowcase">Showcase</a>
+        <a href="hardware.html" class="nav-link" aria-current="page" data-i18n="navHardware">Hardware</a>
+      </nav>
+
+      <div class="header-actions">
+        <select id="lang-select" class="lang-select" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="de">DE</option>
+          <option value="es">ES</option>
+          <option value="fr">FR</option>
+        </select>
+        <a href="https://github.com/j333c/sovereign" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-ghost-dark header-github-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.9 10.9 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13v3.16c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>GitHub</span>
+        </a>
+        <button id="mobile-menu-btn" type="button" class="mobile-menu-btn" aria-label="Toggle menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile Navigation">
+    <a href="index.html" data-i18n="navHome">Overview</a>
+    <a href="showcase.html" data-i18n="navShowcase">Showcase</a>
+    <a href="hardware.html" aria-current="page" data-i18n="navHardware">Hardware</a>
+    <a href="https://github.com/j333c/sovereign" target="_blank" rel="noopener noreferrer" data-i18n="navGithub">Sovereign OS on GitHub</a>
+  </nav>
+
+  <main id="main-content">
+    <section class="page-hero">
+      <div class="container">
+        <span class="eyebrow eyebrow-dark">
+          <span class="led led-green" aria-hidden="true"></span>
+          <span data-i18n="hwEyebrow">Hardware Boxes &amp; DIY Sizing</span>
+        </span>
+        <h1 data-i18n="hwHeroTitle">Hardware Guide &amp; Tiers</h1>
+        <p data-i18n="hwHeroSubtitle">
+          Reserve a turnkey anodized-aluminum appliance, or assemble your own ideal DIY profile powered by free Sovereign OS.
+        </p>
+      </div>
+    </section>
+
+    <!-- TURNKEY APPLIANCE EDITIONS -->
+    <section id="turnkey" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title" data-i18n="lineupTitle">Three quiet boxes. One open operating system.</h2>
+          <p class="section-subtitle" data-i18n="lineupSubtitle">
+            Factory pre-configured hardware built for your shelf — or build your own with the exact same free Sovereign OS from GitHub.
+          </p>
+        </div>
+
+        <div class="lineup-grid">
+          <!-- Sovereign Mini -->
+          <article class="box-card is-recommended" data-tier-card="light">
+            <div class="box-media">
+              <span class="box-phase-badge"><span class="led led-green"></span><span data-i18n="phase1">Phase 1 · Q2 2027</span></span>
+              <span class="box-rec-badge" data-i18n="recommendedLabel">Recommended Tier</span>
+              <img src="assets/sovereign-mini.jpg" alt="Sovereign Mini 0.6L fanless silver aluminum cube" loading="lazy">
+            </div>
+            <div class="box-body">
+              <div class="box-head">
+                <h3>Sovereign Mini <span style="font-size:0.85rem; color:var(--ink-muted); font-weight:600;">· Light</span></h3>
+                <p data-i18n="miniDesc">0.6L CNC-milled fanless aluminum cube. Zero noise, sub-8W idle. Built for private document archives and lossless music.</p>
+              </div>
+              <div class="spec-list">
+                <div class="spec-row"><span class="spec-key">CPU</span><span class="spec-val" data-i18n="tierLightCpu">Dual-core x86 or ARM64 (Intel N100, RPi 5)</span></div>
+                <div class="spec-row"><span class="spec-key">RAM</span><span class="spec-val mono" data-i18n="tierLightRam">4–8 GB DDR4 / DDR5</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblStorage">Storage</span><span class="spec-val mono" data-i18n="tierLightStorage">64 GB SSD + 250 GB–1 TB</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblIdle">Idle Power</span><span class="spec-val power" data-i18n="tierLightPower">5W – 10W idle</span></div>
+              </div>
+              <div class="box-footer">
+                <button type="button" class="btn btn-primary" data-open-preorder="mini" data-i18n="lblReserve">Reserve Priority Slot</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Sovereign Home -->
+          <article class="box-card" data-tier-card="media">
+            <div class="box-media">
+              <span class="box-phase-badge"><span class="led led-blue"></span><span data-i18n="phase2">Phase 2 · Q4 2027</span></span>
+              <span class="box-rec-badge" data-i18n="recommendedLabel">Recommended Tier</span>
+              <img src="assets/sovereign-home.jpg" alt="Sovereign Home 4-bay graphite mini-tower with slot-loading optical drive" loading="lazy">
+            </div>
+            <div class="box-body">
+              <div class="box-head">
+                <h3>Sovereign Home <span style="font-size:0.85rem; color:var(--ink-muted); font-weight:600;">· Media</span></h3>
+                <p data-i18n="homeDesc">4-bay hot-swap mini tower with integrated slot-loading Blu-ray drive and dual 2.5 GbE. Replaces your streaming stack.</p>
+              </div>
+              <div class="spec-list">
+                <div class="spec-row"><span class="spec-key">CPU</span><span class="spec-val" data-i18n="tierMediaCpu">Quad-core x86 w/ QSV or VAAPI (N100, i3/i5)</span></div>
+                <div class="spec-row"><span class="spec-key">RAM</span><span class="spec-val mono" data-i18n="tierMediaRam">8–16 GB DDR4 / DDR5</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblStorage">Storage</span><span class="spec-val mono" data-i18n="tierMediaStorage">2 TB – 8 TB SATA / NVMe pool</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblIdle">Idle Power</span><span class="spec-val power" data-i18n="tierMediaPower">10W – 25W idle</span></div>
+              </div>
+              <div class="box-footer">
+                <button type="button" class="btn btn-primary" data-open-preorder="home" data-i18n="lblReserve">Reserve Priority Slot</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Sovereign Pro Studio -->
+          <article class="box-card" data-tier-card="ai">
+            <div class="box-media">
+              <span class="box-phase-badge"><span class="led led-violet"></span><span data-i18n="phase3">Phase 3 · 2028</span></span>
+              <span class="box-rec-badge" data-i18n="recommendedLabel">Recommended Tier</span>
+              <img src="assets/sovereign-studio.jpg" alt="Sovereign Pro Studio matte obsidian compact AI workstation" loading="lazy">
+            </div>
+            <div class="box-body">
+              <div class="box-head">
+                <h3>Sovereign Pro Studio <span style="font-size:0.85rem; color:var(--ink-muted); font-weight:600;">· AI</span></h3>
+                <p data-i18n="studioDesc">Chambered acoustic workstation with 16 GB VRAM AI accelerator and integrated UPS battery protection for real-time local AI.</p>
+              </div>
+              <div class="spec-list">
+                <div class="spec-row"><span class="spec-key">CPU</span><span class="spec-val" data-i18n="tierAICpu">6+ core x86 (Core i5/i7, Ryzen 7)</span></div>
+                <div class="spec-row"><span class="spec-key">RAM / VRAM</span><span class="spec-val mono" data-i18n="tierAIRam">16–32 GB RAM + 8–16 GB VRAM GPU</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblStorage">Storage</span><span class="spec-val mono" data-i18n="tierAIStorage">4 TB – 16 TB NVMe / SATA pool</span></div>
+                <div class="spec-row"><span class="spec-key" data-i18n="lblIdle">Idle Power</span><span class="spec-val power" data-i18n="tierAIPower">25W – 45W idle</span></div>
+              </div>
+              <div class="box-footer">
+                <button type="button" class="btn btn-primary" data-open-preorder="studio" data-i18n="lblReserve">Reserve Priority Slot</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE HARDWARE TIER CALCULATOR -->
+    <section id="calculator" class="section section-white">
+      <div class="container">
+        <div class="calc-card">
+          <div class="section-header section-header-left" style="margin-bottom: 24px;">
+            <span class="eyebrow eyebrow-blue" data-i18n="tiersHeading">Three Standard Hardware Profiles</span>
+            <h2 class="section-title" style="font-size: clamp(1.5rem, 3vw, 2.2rem);" data-i18n="calcTitle">Interactive Hardware Tier Calculator</h2>
+            <p class="section-subtitle" data-i18n="calcSubtitle">
+              Select the features you plan to run to calculate your optimal hardware tier and matching Sovereign box.
+            </p>
+          </div>
+
+          <form id="hw-calculator" class="calc-grid" aria-label="Hardware Tier Calculator">
+            <label class="calc-option">
+              <input id="calc-dms" type="checkbox" checked>
+              <span data-i18n="featDms">Document Archiving &amp; OCR (Paperless-ngx)</span>
+            </label>
+            <label class="calc-option">
+              <input id="calc-audio" type="checkbox" checked>
+              <span data-i18n="featAudio">Music &amp; Audiobooks (Navidrome &amp; Audiobookshelf)</span>
+            </label>
+            <label class="calc-option">
+              <input id="calc-video" type="checkbox">
+              <span data-i18n="featVideo">4K Video Streaming &amp; Transcoding (Jellyfin)</span>
+            </label>
+            <label class="calc-option">
+              <input id="calc-disc" type="checkbox">
+              <span data-i18n="featDisc">Automatic Optical Disc Ripping (ARM / sovereign-ripper)</span>
+            </label>
+            <label class="calc-option">
+              <input id="calc-ai" type="checkbox">
+              <span data-i18n="featAi">Local Private AI Chat &amp; Document RAG (llama.cpp)</span>
+            </label>
+          </form>
+
+          <div class="calc-result" aria-live="polite">
+            <div class="calc-result-main">
+              <div class="calc-result-kicker">
+                <span data-i18n="recommendedLabel">Recommended Tier</span>
+                <span id="calc-baseline-badge" class="calc-baseline-badge" hidden data-i18n="baselineBadge">Baseline Profile</span>
+              </div>
+              <h3 id="calc-tier-title">Light Tier</h3>
+              <p id="calc-tier-desc">Document archiving, OCR text search, and lossless music streaming. Ultra-low power, silent, and fanless.</p>
+              <div class="calc-specs">
+                <span class="calc-chip"><strong>CPU:</strong> <span id="calc-cpu">Dual-core x86 or ARM64 (Intel N100, RPi 5)</span></span>
+                <span class="calc-chip"><strong>RAM:</strong> <span id="calc-ram">4–8 GB DDR4 / DDR5</span></span>
+                <span class="calc-chip"><strong data-i18n="lblStorage">Storage:</strong> <span id="calc-storage">64 GB SSD + 250 GB–1 TB</span></span>
+              </div>
+            </div>
+            <span id="calc-power" class="calc-power-badge">5W – 10W idle</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DIY TIER MATRIX & HYBRID GPU PINNING -->
+    <section id="tiers" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2 class="section-title">Build Your Own with Sovereign OS</h2>
+          <p class="section-subtitle">
+            No lock-in. Sovereign runs on standard x86-64 and ARM64 hardware — from silent mini-PCs to dual-GPU workstations.
+          </p>
+        </div>
+
+        <div class="spec-table-wrap">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>Tier</th>
+                <th>Target Workloads</th>
+                <th>Recommended CPU</th>
+                <th>RAM / GPU</th>
+                <th>Storage &amp; Redundancy</th>
+                <th>UPS &amp; Idle</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Light Tier</strong><br><span style="color:var(--ink-muted); font-size:0.78rem;">Sovereign Mini</span></td>
+                <td>Paperless-ngx OCR, Navidrome lossless audio, Caddy ingress</td>
+                <td>Intel N100, J4125, N5105, RK3588, RPi 5</td>
+                <td>4–8 GB DDR4/DDR5</td>
+                <td>64 GB OS SSD + 250 GB–1 TB; daily snapshots</td>
+                <td>350–500VA mini-UPS · <strong>5–10W</strong></td>
+              </tr>
+              <tr>
+                <td><strong>Media Tier</strong><br><span style="color:var(--ink-muted); font-size:0.78rem;">Sovereign Home</span></td>
+                <td>+ Jellyfin 4K transcode, Audiobookshelf, optional disc ripper</td>
+                <td>Intel N100/N305, Core i3/i5 QSV, Ryzen 5 5600G/7600</td>
+                <td>8–16 GB DDR4/DDR5 + iGPU</td>
+                <td>NVMe cache + 2–8 TB RAID 1 / Btrfs / ZFS mirror</td>
+                <td>500–750VA USB UPS · <strong>10–25W</strong></td>
+              </tr>
+              <tr>
+                <td><strong>AI &amp; Power Tier</strong><br><span style="color:var(--ink-muted); font-size:0.78rem;">Sovereign Pro Studio</span></td>
+                <td>+ llama.cpp 7B/8B RAG, Open WebUI, overnight batch transcode</td>
+                <td>Core i5-12600K / 13500 / 14500, Ryzen 7 5700X / 7840HS</td>
+                <td>16–32 GB DDR5 + 8–16 GB VRAM (RTX / Arc / RX)</td>
+                <td>PCIe 4.0 NVMe OS/models + 4–16 TB bulk pool</td>
+                <td>650–1000VA NUT UPS · <strong>25–45W</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="feature-split" style="margin-top: 28px;">
+          <div class="info-panel">
+            <span class="spoke-pill pill-violet">Hybrid GPU Topology</span>
+            <h3>Automatic Hybrid GPU Pinning</h3>
+            <p>On systems with both an integrated GPU (iGPU) and a dedicated GPU (dGPU), Sovereign inspects <code>/sys/class/drm/renderD*</code> PCI topology (<code>boot_vga</code>, PCIe hop depth, VRAM) and NVIDIA device presence regardless of numbering order:</p>
+            <ul>
+              <li><strong>Jellyfin</strong> daytime streaming is pinned to the <strong>iGPU</strong> (QSV / VA-API).</li>
+              <li><strong>Local AI (<code>llama.cpp</code>)</strong> and overnight batch transcoding use the <strong>dGPU</strong> with automatic idle VRAM surrender via <code>GPUArbitrator</code>.</li>
+            </ul>
+          </div>
+
+          <div class="info-panel">
+            <span class="spoke-pill pill-slate">Optional Peripheral</span>
+            <h3>Optical Drives &amp; LibreDrive Support</h3>
+            <p>Attach any USB or SATA optical drive (<code>/dev/sr*</code>, <code>/dev/sg*</code>). Sovereign's optional <code>sovereign-ripper</code> add-on detects it automatically via sysfs while keeping the core daemon isolated from block devices.</p>
+            <ul>
+              <li>For 4K UHD Blu-ray ingestion, choose LibreDrive-compatible drives (e.g. LG WH16NS40, Archgon MD-3102).</li>
+              <li>For external USB optical drives, use an independent 12V AC supply to prevent bus brownouts during spin-up.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="disclaimer-note">
+          <strong>Open-Source Software &amp; Hardware Warranty Boundary:</strong>
+          Sovereign OS software is distributed under the <a href="https://github.com/j333c/sovereign/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">Apache License 2.0</a> on an "AS IS" basis without warranty. DIY builders are responsible for electrical compliance, cooling clearance, and backup routines. Future turnkey hardware appliances (Sovereign Mini, Home, Pro Studio) carry statutory manufacturer hardware warranties (24 months EU / 12 months international) covering physical defects and factory assembly only.
+        </div>
+
+        <div class="guide-links-row">
+          <a href="https://github.com/j333c/sovereign/blob/main/docs/hardware/TIERS.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Full TIERS.md on GitHub</a>
+          <a href="https://github.com/j333c/sovereign/blob/main/docs/hardware/ROADMAP.md" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Hardware ROADMAP.md</a>
+          <a href="https://github.com/j333c/sovereign/wiki/Hardware-Tiers" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Wiki: Hardware Tiers</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- PRIORITY RESERVATION MODAL -->
+  <div id="preorder-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-preorder-title" hidden>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="modal-preorder-title" data-i18n="modalTitle">Priority Hardware Reservation</h3>
+          <span class="modal-model-chip">
+            <span class="led led-blue" aria-hidden="true"></span>
+            <span id="modal-model-name">Sovereign Mini (Phase 1 · Q2 2027)</span>
+          </span>
+        </div>
+        <button type="button" class="modal-close" data-close-modal aria-label="Close">✕</button>
+      </div>
+
+      <form id="preorder-form" class="modal-form">
+        <div>
+          <label for="preorder-email" data-i18n="modalEmail">Email for notification</label>
+          <input id="preorder-email" type="email" required placeholder="family@household.local">
+        </div>
+        <p class="modal-disclaimer" data-i18n="modalDisclaimer">
+          All software is 100% open source under Apache 2.0. Hardware components are backed by statutory manufacturer warranties (24 months EU / 12 months international).
+        </p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary btn-sm" data-close-modal data-i18n="cancel">Cancel</button>
+          <button type="submit" class="btn btn-blue btn-sm" data-i18n="modalSubmit">Confirm Priority Reservation</button>
+        </div>
+      </form>
+
+      <div id="preorder-success" class="token-box" hidden>
+        <p data-i18n="modalReserved">Reservation confirmed! Your manufacturing token has been recorded locally.</p>
+        <span id="preorder-token" class="token-code">SOV-HW-000000</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="copy-token-btn" type="button" class="btn btn-secondary btn-sm" data-i18n="copyToken">Copy Token</button>
+          <button type="button" class="btn btn-primary btn-sm" data-close-modal data-i18n="close">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a href="index.html" class="brand" style="margin-bottom: 12px;">
+            <span class="brand-mark" aria-hidden="true"><span class="brand-led"></span></span>
+            <span>Sovereign</span>
+          </a>
+          <p style="margin: 0; max-width: 320px;" data-i18n="footerDesc">
+            Private hardware appliances powered by 100% open-source Sovereign OS. Zero telemetry. Zero subscriptions.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footerNavSite">Product</h4>
+          <ul>
+            <li><a href="index.html" data-i18n="navHome">Overview</a></li>
+            <li><a href="showcase.html" data-i18n="navShowcase">Showcase</a></li>
+            <li><a href="hardware.html" data-i18n="navHardware">Hardware</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footerNavSoftware">Sovereign OS</h4>
+          <ul>
+            <li><a href="https://github.com/j333c/sovereign" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/j333c/sovereign/releases" target="_blank" rel="noopener noreferrer">Releases</a></li>
+            <li><a href="https://github.com/j333c/sovereign/wiki/Hardware-Tiers" target="_blank" rel="noopener noreferrer">Wiki: Hardware Tiers</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4 data-i18n="footerNavLegal">Open Source</h4>
+          <ul>
+            <li><a href="https://github.com/j333c/sovereign/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Apache License 2.0</a></li>
+            <li><a href="https://github.com/j333c/sovereign/blob/main/LICENSES.md" target="_blank" rel="noopener noreferrer">Spoke Notices</a></li>
+            <li><a href="https://github.com/j333c/sovereign/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security Policy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>Sovereign · crins.com/sovereign</span>
+        <span>0% Analytics · 0 Remote Fonts · 0 External Trackers</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

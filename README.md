@@ -1,12 +1,15 @@
 # Sovereign: The 100% Private Self-Hosted Home Appliance
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![Website](https://img.shields.io/badge/Website-crins.com%2Fsovereign-2563EB.svg)](https://crins.com/sovereign/)
 [![GitHub](https://img.shields.io/badge/GitHub-j333c%2Fsovereign-181717?logo=github)](https://github.com/j333c/sovereign)
 [![Zero Cloud Telemetry](https://img.shields.io/badge/Telemetry-0%25%20Air--Gapped-emerald.svg)](#zero-telemetry-privacy-invariants)
 [![Method](https://img.shields.io/badge/Built%20with-BMad%20Method-8A2BE2.svg)](#bmad-method-attribution)
 [![AI Assisted](https://img.shields.io/badge/Development-AI--Assisted-informational.svg)](#transparent-ai-assisted-development-notice)
 
 **Sovereign** transforms standard consumer hardware (from an ultra-low-power Intel N100 mini-PC to high-end workstations) into a private, self-hosted, appliance-grade household server. It replaces fragmented proprietary cloud subscriptions with unified, beautiful, and autonomous local spokes—engineered with zero external telemetry, air-gapped AI inference, and atomic crash resilience.
+
+🌐 **Product Website:** [crins.com/sovereign](https://crins.com/sovereign/) — [Showcase](https://crins.com/sovereign/showcase.html) · [Hardware Boxes & Tier Calculator](https://crins.com/sovereign/hardware.html)
 
 ---
 
@@ -82,7 +85,7 @@ Sovereign supports three standard hardware profiles designed for different house
 | **Media Tier** | Video Transcode + Audio + DMS + Disc Rip | Quad-core x86 w/ Intel QuickSync · 8 GB RAM | 128 GB NVMe + 2–8 TB Pool · **10W–25W idle** |
 | **AI & Power Tier** | Local 7B/8B LLM RAG + All Media & DMS | 6+ Core CPU · 16–32 GB RAM · RTX 3060/4060 or unified APU | 256 GB NVMe + 4–16 TB Pool · **25W–45W idle** |
 
-Detailed guides and bill-of-materials recommendations are available in [docs/hardware/TIERS.md](docs/hardware/TIERS.md) and [docs/hardware/ROADMAP.md](docs/hardware/ROADMAP.md).
+Detailed guides and bill-of-materials recommendations are available on the [Hardware page](https://crins.com/sovereign/hardware.html) as well as in [docs/hardware/TIERS.md](docs/hardware/TIERS.md) and [docs/hardware/ROADMAP.md](docs/hardware/ROADMAP.md).
 
 ---
 
