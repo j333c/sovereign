@@ -318,11 +318,13 @@ export function AISettingsTab({
               <p className="text-xs text-[#64748B]">
                 {t.contextLengthDesc.replace(
                   "{mem}",
-                  aiSettings?.context_length === 8192
+                  aiSettings?.context_length === 32768
+                    ? "6.4 GB"
+                    : aiSettings?.context_length === 16384
                     ? "3.2 GB"
-                    : aiSettings?.context_length === 2048
-                    ? "0.8 GB"
-                    : "1.6 GB"
+                    : aiSettings?.context_length === 8192
+                    ? "1.6 GB"
+                    : "0.8 GB"
                 )}
               </p>
             </div>
@@ -332,7 +334,7 @@ export function AISettingsTab({
               role="radiogroup"
               aria-label={t.contextLengthLabel}
             >
-              {[2048, 4096, 8192].map((len) => (
+              {[4096, 8192, 16384, 32768].map((len) => (
                 <button
                   key={len}
                   type="button"

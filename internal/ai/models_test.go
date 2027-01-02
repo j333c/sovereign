@@ -546,13 +546,13 @@ func TestModelManager_SettingsTuningAndArbitratorSync(t *testing.T) {
 	if settings.IdleTimeoutSeconds != 300 {
 		t.Errorf("expected default idle timeout 300, got %d", settings.IdleTimeoutSeconds)
 	}
-	if settings.ContextLength != 4096 {
-		t.Errorf("expected default context length 4096, got %d", settings.ContextLength)
+	if settings.ContextLength != 8192 {
+		t.Errorf("expected default context length 8192, got %d", settings.ContextLength)
 	}
 
 	// Update settings
 	newLayers := 45
-	newCtx := 8192
+	newCtx := 16384
 	newIdle := 600
 	updated, err := mgr.UpdateSettings(ctx, AISettingsUpdate{
 		GPULayers:          &newLayers,
@@ -566,8 +566,8 @@ func TestModelManager_SettingsTuningAndArbitratorSync(t *testing.T) {
 	if updated.GPULayers != 45 {
 		t.Errorf("expected GPULayers 45, got %d", updated.GPULayers)
 	}
-	if updated.ContextLength != 8192 {
-		t.Errorf("expected ContextLength 8192, got %d", updated.ContextLength)
+	if updated.ContextLength != 16384 {
+		t.Errorf("expected ContextLength 16384, got %d", updated.ContextLength)
 	}
 	if updated.IdleTimeoutSeconds != 600 {
 		t.Errorf("expected IdleTimeoutSeconds 600, got %d", updated.IdleTimeoutSeconds)

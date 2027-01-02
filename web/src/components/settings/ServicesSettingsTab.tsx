@@ -240,7 +240,7 @@ export function ServicesSettingsTab({
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                {renderStatusBadge(row.id, status, t)}
+                {renderStatusBadge(row.id, isBusy ? "starting" : status, t)}
 
                 {onToggleAutoStart && (
                   <button

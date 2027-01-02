@@ -54,7 +54,7 @@ func (m *ModelManager) GetSettings(ctx context.Context) (*AISettings, error) {
 	if isGPU {
 		gpuLayers = 99
 	}
-	ctxLength := 4096
+	ctxLength := 8192
 	presetID := PresetBalanced.ID
 
 	if store != nil {

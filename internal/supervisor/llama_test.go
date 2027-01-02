@@ -250,7 +250,7 @@ func TestLlamaProvisioner_SuccessCPU(t *testing.T) {
 		t.Errorf("expected volume %s, got %v", expectedVol, spec.Volumes)
 	}
 
-	// Invariant 5: Standard execution parameters (-np 2, -fa auto, -c 4096, -t 6)
+	// Invariant 5: Standard execution parameters (-np 2, -fa auto, -c 16384 [8192/slot], -t 6)
 	cmdStr := " " + strings.Join(spec.Command, " ") + " "
 	if !strings.Contains(cmdStr, " -np 2 ") {
 		t.Errorf("expected -np 2 in command: %s", cmdStr)
@@ -261,8 +261,8 @@ func TestLlamaProvisioner_SuccessCPU(t *testing.T) {
 	if spec.Env["LLAMA_ARG_FLASH_ATTN"] != "auto" {
 		t.Errorf("expected LLAMA_ARG_FLASH_ATTN=auto, got %q", spec.Env["LLAMA_ARG_FLASH_ATTN"])
 	}
-	if !strings.Contains(cmdStr, " -c 4096 ") {
-		t.Errorf("expected -c 4096 in command: %s", cmdStr)
+	if !strings.Contains(cmdStr, " -c 16384 ") {
+		t.Errorf("expected -c 16384 (8192 per slot * 2) in command: %s", cmdStr)
 	}
 	if !strings.Contains(cmdStr, " -t 6 ") {
 		t.Errorf("expected -t 6 in command: %s", cmdStr)
@@ -358,14 +358,14 @@ func TestLlamaProvisioner_ConfiguredContextLengthAndGPULayers(t *testing.T) {
 	}
 
 	cmdStr := " " + strings.Join(res.ContainerSpec.Command, " ") + " "
-	if !strings.Contains(cmdStr, " -c 8192 ") {
-		t.Errorf("expected -c 8192 in command: %s", cmdStr)
+	if !strings.Contains(cmdStr, " -c 16384 ") {
+		t.Errorf("expected -c 16384 (8192 per slot * 2) in command: %s", cmdStr)
 	}
 	if !strings.Contains(cmdStr, " -ngl 33 ") {
 		t.Errorf("expected -ngl 33 in command: %s", cmdStr)
 	}
-	if res.ContainerSpec.Env["LLAMA_ARG_CTX_SIZE"] != "8192" {
-		t.Errorf("expected LLAMA_ARG_CTX_SIZE=8192, got %s", res.ContainerSpec.Env["LLAMA_ARG_CTX_SIZE"])
+	if res.ContainerSpec.Env["LLAMA_ARG_CTX_SIZE"] != "16384" {
+		t.Errorf("expected LLAMA_ARG_CTX_SIZE=16384, got %s", res.ContainerSpec.Env["LLAMA_ARG_CTX_SIZE"])
 	}
 	if res.ContainerSpec.Env["LLAMA_ARG_N_GPU_LAYERS"] != "33" {
 		t.Errorf("expected LLAMA_ARG_N_GPU_LAYERS=33, got %s", res.ContainerSpec.Env["LLAMA_ARG_N_GPU_LAYERS"])

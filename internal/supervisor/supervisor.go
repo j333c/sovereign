@@ -1272,10 +1272,52 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 		}
 		if err == nil && llamaRes != nil && !llamaRes.InSafeStub {
 			_, _ = SynthesizeComposeSpec(m.dataDir, llamaRes.ContainerSpec)
+			m.mu.Lock()
+			st.Status = StatusStarting
+			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+			m.mu.Unlock()
+			if m.broadcaster != nil {
+				m.broadcaster("service.health_changed", ServiceHealthChanged{
+					ServiceID: id,
+					Status:    StatusStarting,
+					Health:    st.Health,
+					Detail:    "Restarting service",
+					Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+				})
+			}
+
 			if present, _ := m.engine.IsImagePresent(ctx, llamaRes.ContainerSpec.Image); !present {
 				m.logger.Info("pulling llama image matching detected hardware", "service", id, "image", llamaRes.ContainerSpec.Image)
-				if pullErr := m.engine.PullImage(ctx, llamaRes.ContainerSpec.Image, nil); pullErr != nil {
+				progressCb := func(percent float64, status string) {
+					if m.broadcaster != nil {
+						m.broadcaster("service.pull_progress", ServicePullProgress{
+							ServiceID:       id,
+							ProgressPercent: percent,
+							Status:          status,
+						})
+					}
+				}
+				if pullErr := m.engine.PullImage(ctx, llamaRes.ContainerSpec.Image, progressCb); pullErr != nil {
 					m.logger.Error("failed to pull llama image on restart", "service", id, "image", llamaRes.ContainerSpec.Image, "error", pullErr)
+					m.mu.Lock()
+					st.Status = StatusError
+					st.Health = HealthUnhealthy
+					st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+					m.mu.Unlock()
+					if m.broadcaster != nil {
+						m.broadcaster("service.error", ServiceError{
+							ServiceID: id,
+							Message:   "Unable to download the service image right now. Please check your internet connection and try again.",
+							Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+						})
+						m.broadcaster("service.health_changed", ServiceHealthChanged{
+							ServiceID: id,
+							Status:    StatusError,
+							Health:    HealthUnhealthy,
+							Detail:    "Image pull failed",
+							Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+						})
+					}
 					return nil, fmt.Errorf("%w: %v", ErrPullFailed, pullErr)
 				}
 			}
@@ -1283,6 +1325,20 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 			// or -fa -> -fa auto) instead of blindly restarting an outdated/exited container.
 			if startErr := m.engine.StartContainer(ctx, llamaRes.ContainerSpec); startErr != nil {
 				m.logger.Error("failed to start container on restart", "service", id, "error", startErr)
+				m.mu.Lock()
+				st.Status = StatusError
+				st.Health = HealthUnhealthy
+				st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+				m.mu.Unlock()
+				if m.broadcaster != nil {
+					m.broadcaster("service.health_changed", ServiceHealthChanged{
+						ServiceID: id,
+						Status:    StatusError,
+						Health:    HealthUnhealthy,
+						Detail:    "Failed to start service",
+						Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+					})
+				}
 				return nil, fmt.Errorf("failed to restart service: %w", startErr)
 			}
 			m.debouncer.Reset(id)

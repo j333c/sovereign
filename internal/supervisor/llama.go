@@ -354,25 +354,34 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 	containerModelPath := "/models/" + modelFilename
 
 	// 5. Build standardized command line arguments
-	// Always: -np 2 (parallel slots), -fa (FlashAttention)
-	// Context length and GPU offload layers are dynamically read from settingStore (defaults: 4096, 99)
-	ctxLength := "4096"
+	// Always: -np 2 (parallel slots), -fa auto (FlashAttention)
+	// ai_context_length represents the per-slot context window; llama-server splits
+	// -c equally across -np slots, so multiply by parallelSlots (default: 8192/slot -> -c 16384).
+	const parallelSlots = 2
+	perSlotCtx := 8192
 	gpuLayers := "99"
 	if store != nil {
 		if val, err := store.GetSetting(ctx, "ai_context_length"); err == nil && val != "" {
-			ctxLength = val
+			if parsed, pErr := strconv.Atoi(strings.TrimSpace(val)); pErr == nil && parsed > 0 {
+				perSlotCtx = parsed
+			}
 		}
 		if val, err := store.GetSetting(ctx, "ai_gpu_layers"); err == nil && val != "" {
 			gpuLayers = val
 		}
 	}
+	totalCtx := perSlotCtx * parallelSlots
+	if totalCtx > 262144 {
+		totalCtx = 262144
+	}
+	ctxLength := strconv.Itoa(totalCtx)
 
 	cmd := []string{
 		"--host", "0.0.0.0",
 		"--port", strconv.Itoa(DefaultLlamaPort),
 		"-m", containerModelPath,
 		"-c", ctxLength,
-		"-np", "2",
+		"-np", strconv.Itoa(parallelSlots),
 		"-fa", "auto",
 	}
 
@@ -381,7 +390,7 @@ func (p *LlamaProvisioner) Provision(ctx context.Context) (*LlamaProvisionResult
 		"LLAMA_ARG_PORT":       strconv.Itoa(DefaultLlamaPort),
 		"LLAMA_ARG_MODEL":      containerModelPath,
 		"LLAMA_ARG_CTX_SIZE":   ctxLength,
-		"LLAMA_ARG_PARALLEL":   "2",
+		"LLAMA_ARG_PARALLEL":   strconv.Itoa(parallelSlots),
 		"LLAMA_ARG_FLASH_ATTN": "auto",
 	}
 

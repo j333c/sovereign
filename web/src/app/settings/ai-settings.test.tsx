@@ -292,9 +292,10 @@ describe("SettingsPage & AI Administration Interface", () => {
 
     // Context Length buttons
     assert.ok(html.includes("Context Window Size"), "renders Context Window Size control");
-    assert.ok(html.includes(">2048<"), "renders 2048 context pill");
     assert.ok(html.includes(">4096<"), "renders 4096 context pill");
     assert.ok(html.includes(">8192<"), "renders 8192 context pill");
+    assert.ok(html.includes(">16384<"), "renders 16384 context pill");
+    assert.ok(html.includes(">32768<"), "renders 32768 context pill");
 
     // Sliders
     assert.ok(html.includes("GPU Layer Offload (-ngl)"), "renders GPU layers slider");

@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.30] - 2027-01-02
+
+Fixes `llama.cpp` displaying green while pulling an image during restart and increases per-slot context size so large chat requests (e.g. 6k+ tokens) fit out of the box.
+
+### Fixed
+- **Restart status & pull progress (`internal/supervisor/supervisor.go`, `web/src/components/settings/ServicesSettingsTab.tsx`):** `RestartService(ServiceLlama)` now transitions to `StatusStarting`, broadcasts `service.health_changed` and `service.pull_progress` while pulling/recreating, and marks `StatusError` / `HealthUnhealthy` on failure. Settings rows render `◌ Starting` immediately whenever `isBusy` is true.
+- **Per-slot `llama-server` context size (`internal/supervisor/llama.go`, `internal/supervisor/docker.go`, `internal/ai/ai_settings.go`, `web/src/components/settings/AISettingsTab.tsx`):** Treats `ai_context_length` as per-slot context (multiplied by `-np 2` for `-c` / `LLAMA_ARG_CTX_SIZE`), raises the default to `8192` per slot (`-c 16384 -np 2`, replacing the old `2048`/slot effective cap), expands the UI selector to `[4096, 8192, 16384, 32768]`, and adds `LLAMA_ARG_CTX_SIZE` to `requiredEnvKeys` so existing containers recreate automatically.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.30` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.29] - 2027-01-02
 
 Fixes `llama.cpp` failing to start on `-fa` and automatically selects and pulls the right GPU-accelerated `llama.cpp` image (CUDA for NVIDIA, Vulkan for Intel Arc / AMD) during install, restart, and reconcile.

@@ -793,6 +793,44 @@ func TestSupervisor_AIBundleRestartActivatesInactiveOpenWebUI(t *testing.T) {
 	}
 }
 
+func TestSupervisor_RestartLlamaEmitsStartingStatus(t *testing.T) {
+	mgr, _, tempDir, _ := setupTestManager(t, nil)
+	defer mgr.Close()
+
+	var events []string
+	var evMu sync.Mutex
+	mgr.broadcaster = func(eventType string, payload any) {
+		evMu.Lock()
+		defer evMu.Unlock()
+		if hc, ok := payload.(ServiceHealthChanged); ok && hc.ServiceID == ServiceLlama {
+			events = append(events, hc.Status)
+		}
+	}
+
+	ctx := context.Background()
+	modelsDir := filepath.Join(tempDir, "models")
+	_ = os.MkdirAll(modelsDir, 0755)
+	createMockGGUFFile(t, modelsDir, "qwen2.5.gguf", 3)
+
+	if _, err := mgr.ActivateService(ctx, ServiceLlama); err != nil {
+		t.Fatalf("ActivateService(llama) failed: %v", err)
+	}
+
+	evMu.Lock()
+	events = nil
+	evMu.Unlock()
+
+	if _, err := mgr.RestartService(ctx, ServiceLlama); err != nil {
+		t.Fatalf("RestartService(llama) failed: %v", err)
+	}
+
+	evMu.Lock()
+	defer evMu.Unlock()
+	if len(events) < 2 || events[0] != StatusStarting || events[len(events)-1] != StatusRunning {
+		t.Fatalf("expected restart events [starting ... running], got %v", events)
+	}
+}
+
 func TestSupervisor_Llama_WatchdogAutoTransition(t *testing.T) {
 	mgr, mockEngine, tempDir, _ := setupTestManager(t, nil)
 	defer mgr.Close()
