@@ -751,6 +751,48 @@ func TestSupervisor_Llama_TransitionFromSafeStubToHealthy(t *testing.T) {
 	}
 }
 
+func TestSupervisor_AIBundleRestartActivatesInactiveOpenWebUI(t *testing.T) {
+	mgr, mockEngine, tempDir, _ := setupTestManager(t, nil)
+	defer mgr.Close()
+
+	ctx := context.Background()
+	modelsDir := filepath.Join(tempDir, "models")
+	_ = os.MkdirAll(modelsDir, 0755)
+	createMockGGUFFile(t, modelsDir, "qwen2.5.gguf", 3)
+
+	// Simulate pre-fix state where only llama was activated and openwebui remained inactive.
+	if _, err := mgr.ActivateService(ctx, ServiceLlama); err != nil {
+		t.Fatalf("ActivateService(llama) failed: %v", err)
+	}
+	if ow, err := mgr.GetService(ctx, ServiceOpenWebUI); err != nil || ow.Status != StatusInactive {
+		t.Fatalf("expected openwebui to start inactive, got %+v (err=%v)", ow, err)
+	}
+
+	// Restarting the "ai" bundle must activate the inactive openwebui companion spoke.
+	if _, err := mgr.RestartService(ctx, "ai"); err != nil {
+		t.Fatalf("RestartService(\"ai\") failed: %v", err)
+	}
+
+	ow, err := mgr.GetService(ctx, ServiceOpenWebUI)
+	if err != nil {
+		t.Fatalf("GetService(openwebui) failed: %v", err)
+	}
+	if ow.Status != StatusRunning {
+		t.Fatalf("expected openwebui to be running after AI bundle restart, got %s", ow.Status)
+	}
+
+	foundOpenWebUI := false
+	for _, s := range mockEngine.GetStartedHistory() {
+		if s.Name == ServiceOpenWebUI {
+			foundOpenWebUI = true
+			break
+		}
+	}
+	if !foundOpenWebUI {
+		t.Fatal("expected openwebui container to be started by AI bundle restart")
+	}
+}
+
 func TestSupervisor_Llama_WatchdogAutoTransition(t *testing.T) {
 	mgr, mockEngine, tempDir, _ := setupTestManager(t, nil)
 	defer mgr.Close()

@@ -14,7 +14,7 @@ import { SystemSettingsTab } from "@/components/settings/SystemSettingsTab";
 import { DashboardTranslations, Language } from "@/lib/i18n";
 import { formatBytes, formatSpeed, formatDuration } from "@/lib/format";
 import { useLanguage } from "@/lib/hooks";
-import { BACKEND_SERVICE_MAP } from "@/lib/service-status";
+import { BACKEND_SERVICE_MAP, LIFECYCLE_SERVICE_MAP } from "@/lib/service-status";
 import {
   apiClient as defaultApiClient,
   SovereignApiClient,
@@ -229,7 +229,7 @@ export default function SettingsPage({
 
   const handleActivateService = useCallback(
     async (serviceId: string) => {
-      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      const backendId = LIFECYCLE_SERVICE_MAP[serviceId] || serviceId;
       setBusyServiceId(serviceId);
       setServicesError(null);
       try {
@@ -247,7 +247,7 @@ export default function SettingsPage({
 
   const handleRestartService = useCallback(
     async (serviceId: string) => {
-      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      const backendId = LIFECYCLE_SERVICE_MAP[serviceId] || serviceId;
       setBusyServiceId(serviceId);
       setServicesError(null);
       try {
@@ -265,7 +265,7 @@ export default function SettingsPage({
 
   const handleToggleAutoStart = useCallback(
     async (serviceId: string, enabled: boolean) => {
-      const backendId = BACKEND_SERVICE_MAP[serviceId] || serviceId;
+      const backendId = LIFECYCLE_SERVICE_MAP[serviceId] || serviceId;
       setBusyServiceId(serviceId);
       setServicesError(null);
       try {
@@ -376,7 +376,7 @@ export default function SettingsPage({
 
   // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
-  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.25");
+  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.26");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
   const [fallbackUrl, setFallbackUrl] = useState<string | undefined>(undefined);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);

@@ -40,18 +40,11 @@
 		}
 	}
 
-	# Redirect /chat to /chat/ for correct relative asset resolution
-	redir /chat /chat/ permanent
-
-	# Route Open WebUI chat interface with prefix stripping (/chat/*)
-	@chat path /chat/*
+	# Open WebUI is compiled with a root base path (/) and does not support /chat prefix stripping.
+	# Redirect /chat and /chat/* to the dedicated Caddy :3001 listener.
+	@chat path /chat /chat/*
 	handle @chat {
-		uri strip_prefix /chat
-		reverse_proxy sovereign-openwebui:3001 {
-			header_up Host {host}
-			header_up X-Real-IP {remote_host}
-			header_up X-Forwarded-Prefix /chat
-		}
+		redir http://{http.request.host}:3001/ temporary
 	}
 
 	# Route UI root (/) and all remaining web client assets to web frontend

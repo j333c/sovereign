@@ -481,49 +481,35 @@ func TestCaddyClient_OpenWebUIRoutes_ChatAndPort3001(t *testing.T) {
 	// Route 0: /api
 	// Route 1: /v1
 	// Route 2: /drop
-	// Route 3: /chat -> /chat/ permanent redirect
-	// Route 4: /chat/* -> sovereign-openwebui:3001
-	// Route 5: fallback web
-	if len(caddyRoutes) != 6 {
-		t.Fatalf("expected 6 routes in caddy config, got %d", len(caddyRoutes))
+	// Route 3: /chat and /chat/* -> redirect to http://{http.request.host}:3001/
+	// Route 4: fallback web
+	if len(caddyRoutes) != 5 {
+		t.Fatalf("expected 5 routes in caddy config, got %d", len(caddyRoutes))
 	}
 
-	// Verify /chat -> /chat/ permanent redirect
-	if caddyRoutes[3]["@id"] != "route-chat-redirect" {
-		t.Errorf("expected route 3 to be route-chat-redirect, got %v", caddyRoutes[3]["@id"])
+	// Verify /chat and /chat/* redirect to dedicated :3001 listener
+	chatRedirect := caddyRoutes[3]
+	if chatRedirect["@id"] != "route-chat-redirect" {
+		t.Errorf("expected route 3 to be route-chat-redirect, got %v", chatRedirect["@id"])
 	}
-
-	// Verify Open WebUI subpath route
-	chatRoute := caddyRoutes[4]
-	if chatRoute["@id"] != "route-spoke-chat" {
-		t.Errorf("expected chat route id route-spoke-chat, got %v", chatRoute["@id"])
+	matchers, ok := chatRedirect["match"].([]map[string]any)
+	if !ok || len(matchers) == 0 {
+		t.Fatalf("expected match block in route-chat-redirect")
 	}
-
-	chatHandles, ok := chatRoute["handle"].([]map[string]any)
-	if !ok || len(chatHandles) < 2 {
-		t.Fatalf("expected at least 2 handles in chat route (rewrite + reverse_proxy)")
+	paths, ok := matchers[0]["path"].([]string)
+	if !ok || len(paths) != 2 || paths[0] != "/chat" || paths[1] != "/chat/*" {
+		t.Errorf("expected redirect paths [/chat /chat/*], got %v", matchers[0]["path"])
 	}
-	if chatHandles[0]["handler"] != "rewrite" || chatHandles[0]["strip_path_prefix"] != "/chat" {
-		t.Errorf("expected rewrite with strip_path_prefix /chat, got %v", chatHandles[0])
+	redirHandles, ok := chatRedirect["handle"].([]map[string]any)
+	if !ok || len(redirHandles) == 0 {
+		t.Fatalf("expected handle block in route-chat-redirect")
 	}
-
-	chatProxyUpstreams := chatHandles[1]["upstreams"].([]map[string]any)
-	if len(chatProxyUpstreams) == 0 || chatProxyUpstreams[0]["dial"] != "sovereign-openwebui:3001" {
-		t.Errorf("expected dial sovereign-openwebui:3001, got %v", chatProxyUpstreams)
+	if redirHandles[0]["handler"] != "static_response" || redirHandles[0]["status_code"] != 302 {
+		t.Errorf("expected 302 static_response redirect, got %v", redirHandles[0])
 	}
-
-	// Verify headers for X-Forwarded-Prefix
-	headers, ok := chatHandles[1]["headers"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected headers map in reverse_proxy")
-	}
-	reqHeaders, ok := headers["request"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected request headers map in reverse_proxy")
-	}
-	setHeaders, ok := reqHeaders["set"].(map[string][]string)
-	if !ok || len(setHeaders["X-Forwarded-Prefix"]) == 0 || setHeaders["X-Forwarded-Prefix"][0] != "/chat" {
-		t.Errorf("expected X-Forwarded-Prefix [/chat], got %v", setHeaders["X-Forwarded-Prefix"])
+	redirHeaders, ok := redirHandles[0]["headers"].(map[string][]string)
+	if !ok || len(redirHeaders["Location"]) == 0 || redirHeaders["Location"][0] != "http://{http.request.host}:3001/" {
+		t.Errorf("expected Location [http://{http.request.host}:3001/], got %v", redirHandles[0]["headers"])
 	}
 
 	// Verify dedicated port listener srv_3001

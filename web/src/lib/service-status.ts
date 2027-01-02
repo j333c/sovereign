@@ -28,6 +28,18 @@ export const BACKEND_SERVICE_MAP: Record<string, string> = {
   optical: "ripper",
 };
 
+// LIFECYCLE_SERVICE_MAP preserves bundle IDs ("ai", "audio") for activate, restart,
+// deactivate, and auto-start operations so all companion spokes (e.g. Open WebUI and
+// Audiobookshelf) are managed together, while BACKEND_SERVICE_MAP remains mapped to
+// the primary canonical spoke for rollback/revisions.
+export const LIFECYCLE_SERVICE_MAP: Record<string, string> = {
+  video: "jellyfin",
+  audio: "audio",
+  dms: "paperless",
+  ai: "ai",
+  optical: "ripper",
+};
+
 export function mapServiceStatus(status?: string, health?: string): StatusLevel {
   const s = (status || "").toLowerCase().trim();
   const h = (health || "").toLowerCase().trim();

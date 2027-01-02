@@ -14,7 +14,12 @@ import {
   OpticalStatusResponse,
 } from "@/lib/api";
 import { Language, translations, getInitialLanguage, normalizeLanguageTag, persistLanguage } from "@/lib/i18n";
-import { SERVICE_ID_MAP as serviceIdMap, BACKEND_SERVICE_MAP as backendServiceMap, mapServiceStatus } from "@/lib/service-status";
+import {
+  SERVICE_ID_MAP as serviceIdMap,
+  BACKEND_SERVICE_MAP as backendServiceMap,
+  LIFECYCLE_SERVICE_MAP as lifecycleServiceMap,
+  mapServiceStatus,
+} from "@/lib/service-status";
 import { useTelemetry, ServicePullProgressEvent } from "@/lib/useTelemetry";
 import { AppHeader } from "@/components/AppHeader";
 import { TelemetryBar } from "@/components/TelemetryBar";
@@ -177,6 +182,15 @@ function HomeScreenContent({
   const [aiStatus, setAIStatus] = useState<AIStatusResponse | null>(initialAIStatus);
   const [opticalStatus, setOpticalStatus] = useState<OpticalStatusResponse | null>(null);
   const [isEjectingOptical, setIsEjectingOptical] = useState(false);
+  const [chatUrl, setChatUrl] = useState<string>("/chat/");
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.location?.hostname) {
+      const host = window.location.hostname;
+      const formattedHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+      setChatUrl(`http://${formattedHost}:3001/`);
+    }
+  }, []);
   const [restartError, setRestartError] = useState<{
     title: string;
     detail: string;
@@ -388,7 +402,7 @@ function HomeScreenContent({
 
   const executeRestart = useCallback(
     async (serviceId: string) => {
-      const backendId = backendServiceMap[serviceId] || serviceId;
+      const backendId = lifecycleServiceMap[serviceId] || serviceId;
       const previousState = serviceStates[serviceId];
       setServiceStates((prev) => ({
         ...prev,
@@ -713,7 +727,7 @@ function HomeScreenContent({
       secondaryDescriptor: aiStatus?.cpu_optimized
         ? t.aiCpuOptimized
         : t.aiDesc,
-      actionUrl: "/chat/",
+      actionUrl: chatUrl,
       actionLabel: t.aiAction,
       isRestarting: Boolean(serviceStates.ai?.isRestarting),
       imageDownloaded: serviceStates.ai?.imageDownloaded,

@@ -181,6 +181,26 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 		upstreamDial := fmt.Sprintf("%s:%d", upstreamHost, r.Port)
 
 		matchPaths := []string{cleanSubpath, cleanSubpath + "/*"}
+		if cleanSubpath == "/chat" {
+			// Open WebUI is compiled with a root base path (/) and breaks under subpath prefix stripping.
+			// Redirect /chat and /chat/* to the dedicated Caddy listener on :3001 (srv_3001).
+			caddyRoutes = append(caddyRoutes, map[string]any{
+				"@id": "route-chat-redirect",
+				"match": []map[string]any{
+					{"path": []string{"/chat", "/chat/*"}},
+				},
+				"handle": []map[string]any{
+					{
+						"handler":     "static_response",
+						"status_code": 302,
+						"headers": map[string][]string{
+							"Location": {fmt.Sprintf("http://{http.request.host}:%d/", r.Port)},
+						},
+					},
+				},
+			})
+			continue
+		}
 		if cleanSubpath == "/media" {
 			// Redirect /media and /media/ directly to /media/web/ to bypass Jellyfin's relative 302 Location: web/.
 			caddyRoutes = append(caddyRoutes, map[string]any{
@@ -199,7 +219,7 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 				},
 			})
 			matchPaths = []string{"/media/*"}
-		} else if cleanSubpath == "/chat" || cleanSubpath == "/music" || cleanSubpath == "/audiobooks" || cleanSubpath == "/docs" {
+		} else if cleanSubpath == "/music" || cleanSubpath == "/audiobooks" || cleanSubpath == "/docs" {
 			// Redirect /<subpath> -> /<subpath>/ permanently so relative redirects and assets resolve inside the subpath.
 			redirectID := fmt.Sprintf("route-%s-redirect", trimmed)
 			caddyRoutes = append(caddyRoutes, map[string]any{

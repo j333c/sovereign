@@ -43,9 +43,9 @@ func TestOpenWebUIProvisioner_ContainerSpec(t *testing.T) {
 		t.Errorf("expected memory reservation %d, got %d", MemReservationOpenWebUI, spec.MemoryReservationBytes)
 	}
 
-	// 3. Ports
-	if spec.Ports[3001] != 3001 {
-		t.Errorf("expected port 3001:3001, got %v", spec.Ports)
+	// 3. Ports: Open WebUI must NOT bind host port 3001 directly (Caddy owns host :3001 and proxies internally)
+	if len(spec.Ports) != 0 {
+		t.Errorf("expected zero direct host port bindings (Caddy owns :3001), got %v", spec.Ports)
 	}
 
 	// 4. Networks: Open WebUI must stay off sovereign-ai so inference flows strictly through the daemon gateway

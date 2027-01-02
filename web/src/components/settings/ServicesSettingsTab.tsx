@@ -181,6 +181,10 @@ export function ServicesSettingsTab({
           const isBusy = busyServiceId === row.id || status === "starting";
           const isRunning = status === "healthy" || status === "degraded";
           const isStoppedOrMissing = !status || status === "stopped" || status === "error";
+          const hasInactiveMember = services.some(
+            (svc) => SERVICE_ID_MAP[svc.id] === row.id && (svc.status === "inactive" || svc.status === "stopped")
+          );
+          const needsCompanionInstall = !isStoppedOrMissing && hasInactiveMember;
           const isLlamaMissingModel =
             row.id === "ai" &&
             !imageDownloaded &&
@@ -265,7 +269,7 @@ export function ServicesSettingsTab({
                   </button>
                 )}
 
-                {isStoppedOrMissing && onActivateService && (
+                {(isStoppedOrMissing || needsCompanionInstall) && onActivateService && (
                   <button
                     type="button"
                     onClick={() => void onActivateService(row.id)}

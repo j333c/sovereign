@@ -815,6 +815,7 @@ func (m *ServiceManager) ActivateService(ctx context.Context, id string) (*Servi
 		}
 		if _, err := m.ActivateService(ctx, ServiceOpenWebUI); err != nil {
 			m.logger.Warn("ai bundle failed to activate openwebui", "error", err)
+			return nil, fmt.Errorf("ai bundle failed to activate %s: %w", ServiceOpenWebUI, err)
 		}
 		return llamaSvc, nil
 	}
@@ -1194,6 +1195,9 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 	if id == "audio" {
 		navSt, errNav := m.RestartService(ctx, ServiceNavidrome)
 		_, errAbs := m.RestartService(ctx, ServiceAudiobookshelf)
+		if errors.Is(errAbs, ErrInactiveService) {
+			_, errAbs = m.ActivateService(ctx, ServiceAudiobookshelf)
+		}
 		if errNav != nil && errAbs != nil {
 			return nil, fmt.Errorf("audio bundle failed to restart: navidrome: %w, audiobookshelf: %v", errNav, errAbs)
 		}
@@ -1211,7 +1215,12 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 		if errLlama != nil {
 			return nil, errLlama
 		}
-		_, _ = m.RestartService(ctx, ServiceOpenWebUI)
+		if _, errWeb := m.RestartService(ctx, ServiceOpenWebUI); errors.Is(errWeb, ErrInactiveService) {
+			if _, actErr := m.ActivateService(ctx, ServiceOpenWebUI); actErr != nil {
+				m.logger.Warn("ai bundle restart failed to activate inactive openwebui", "error", actErr)
+				return nil, fmt.Errorf("ai bundle failed to activate %s: %w", ServiceOpenWebUI, actErr)
+			}
+		}
 		return llamaSt, nil
 	}
 

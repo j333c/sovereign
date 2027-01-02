@@ -15,7 +15,7 @@ import { ServicesSettingsTab, resolveServiceRowStatus } from "@/components/setti
 import { StorageSettingsTab } from "@/components/settings/StorageSettingsTab";
 import { DestructiveModal } from "@/components/DestructiveModal";
 import { AdminLoginModal } from "@/components/AdminLoginModal";
-import { BACKEND_SERVICE_MAP } from "@/lib/service-status";
+import { BACKEND_SERVICE_MAP, LIFECYCLE_SERVICE_MAP } from "@/lib/service-status";
 import { translations, Language } from "@/lib/i18n";
 import {
   SovereignApiClient,
@@ -806,6 +806,8 @@ describe("SettingsPage & AI Administration Interface", () => {
     });
 
     assert.equal(BACKEND_SERVICE_MAP.ai, "llama");
+    assert.equal(LIFECYCLE_SERVICE_MAP.ai, "ai");
+    assert.equal(LIFECYCLE_SERVICE_MAP.audio, "audio");
 
     const tree = renderComponent(SettingsPage, {
       apiClientOverride: mock,

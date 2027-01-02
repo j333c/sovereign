@@ -11,6 +11,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.26] - 2027-01-02
+
+Fixes `/chat` returning 404 after installing the AI add-on by activating the full `ai` bundle (`llama` + `openwebui`), auto-activating missing companion spokes on bundle restart, and exposing Open WebUI on Caddy's dedicated `:3001` listener (with `/chat` redirecting to `:3001`).
+
+### Fixed
+- **Bundle lifecycle activation (`web/src/lib/service-status.ts`, `web/src/app/settings/page.tsx`, `web/src/app/page.tsx`, `web/src/components/settings/ServicesSettingsTab.tsx`):** Added `LIFECYCLE_SERVICE_MAP` so activating, restarting, or toggling auto-start on **AI** or **Audio** manages the full bundle (`llama` + `openwebui`, `navidrome` + `audiobookshelf`) instead of only the primary spoke, while keeping `BACKEND_SERVICE_MAP` for rollback/revisions. Keeps **Install & Start** visible when any companion spoke is inactive or stopped.
+- **Companion spoke recovery & error propagation (`internal/supervisor/supervisor.go`):** `ActivateService("ai")` now surfaces `openwebui` activation errors instead of silently ignoring them, and `RestartService("ai")` / `RestartService("audio")` automatically activate inactive companion spokes.
+- **Open WebUI dedicated `:3001` ingress (`docker-compose.yml`, `caddy/Caddyfile`, `internal/ingress/caddy.go`, `internal/supervisor/openwebui.go`, `web/src/app/page.tsx`):** Published port `3001:3001` on `caddy`, removed the conflicting host port bind from `sovereign-openwebui` (proxied over `sovereign-ingress`), redirected `/chat` and `/chat/*` to `http://{http.request.host}:3001/` (`302`), and pointed the dashboard AI card directly to `:3001` after hydration.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.26` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.25] - 2027-01-02
 
 Fixes premature timeouts on large multi-GB GGUF model downloads by removing the 30-minute absolute `http.Client.Timeout` wall-clock cap, adding a 2-minute inactivity stall watchdog, and automatically resuming interrupted downloads via HTTP `Range`.

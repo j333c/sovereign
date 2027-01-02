@@ -156,9 +156,8 @@ func (p *OpenWebUIProvisioner) SynthesizeContainerSpec() (ContainerSpec, error) 
 		Image:                  ImageOpenWebUI,
 		MemoryLimitBytes:       MemLimitOpenWebUI,
 		MemoryReservationBytes: MemReservationOpenWebUI,
-		Ports: map[int]int{
-			DefaultOpenWebUIPort: DefaultOpenWebUIPort,
-		},
+		// Do not bind host port 3001 directly; Caddy owns host :3001 and proxies to
+		// sovereign-openwebui:3001 over the sovereign-ingress bridge.
 		// Enforce AI gateway mediation: keep Open WebUI off the air-gapped sovereign-ai bridge
 		// so all inference traffic flows through sovereign-daemon:8080/v1.
 		Networks: []string{"sovereign-ingress"},
