@@ -575,10 +575,13 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 					}
 				}
 			}
-			// Auto-recreate sovereign-paperless if an older container is missing Granian/Django subpath routing env.
+			// Auto-recreate sovereign-paperless if an older container is missing v3 secret key or Granian/Django subpath routing env.
 			if id == ServicePaperless && m.paperlessProvisioner != nil {
-				if plRes, pErr := m.paperlessProvisioner.Provision(ctx); pErr == nil && plRes != nil && requiredEnvMismatch(info.Spec.Env, plRes.Env) {
-					m.logger.Info("recreating running paperless container to apply subpath routing and host env")
+				plRes, pErr := m.paperlessProvisioner.Provision(ctx)
+				if pErr != nil {
+					m.logger.Warn("failed to provision paperless during reconcile", "error", pErr)
+				} else if plRes != nil && requiredEnvMismatch(info.Spec.Env, plRes.Env) {
+					m.logger.Info("recreating running paperless container to apply v3 secret key and routing env")
 					m.mu.RLock()
 					plDef := m.definitions[id]
 					m.mu.RUnlock()
@@ -1499,6 +1502,51 @@ func (m *ServiceManager) RestartService(ctx context.Context, id string) (*Servic
 			st.Health = HealthUnhealthy
 			st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
 			m.mu.Unlock()
+			return nil, fmt.Errorf("failed to restart service: %w", startErr)
+		}
+		m.debouncer.Reset(id)
+		m.mu.Lock()
+		st.Status = StatusRunning
+		st.Health = HealthHealthy
+		st.ImageDownloaded = true
+		st.ReassuranceMessage = ""
+		st.UpdatedAt = m.timeNow().UTC().Format(time.RFC3339)
+		stCopy := *st
+		m.mu.Unlock()
+		if m.broadcaster != nil {
+			m.broadcaster("service.health_changed", ServiceHealthChanged{
+				ServiceID: id,
+				Status:    StatusRunning,
+				Health:    HealthHealthy,
+				Detail:    "Service restarted",
+				Timestamp: m.timeNow().UTC().Format(time.RFC3339),
+			})
+		}
+		return &stCopy, nil
+	}
+
+	if id == ServicePaperless && m.paperlessProvisioner != nil {
+		plRes, err := m.paperlessProvisioner.Provision(ctx)
+		if err != nil {
+			m.logger.Error("failed to provision paperless specialized environment", "service", id, "error", err)
+			return nil, fmt.Errorf("failed to provision %s: %w", id, err)
+		}
+		m.mu.RLock()
+		plDef := m.definitions[id]
+		m.mu.RUnlock()
+		spec := ContainerSpec{
+			Name:                   plDef.ID,
+			Image:                  plDef.Image,
+			MemoryLimitBytes:       plDef.MemLimitBytes,
+			MemoryReservationBytes: plDef.MemReservationBytes,
+			Ports:                  map[int]int{plDef.Port: plDef.Port},
+			Volumes:                resolveVolumes(m.dataDir, plDef.VolumeTemplates),
+			Networks:               []string{"sovereign-ingress", "sovereign-control"},
+			Env:                    plRes.Env,
+		}
+		_, _ = SynthesizeComposeSpec(m.dataDir, spec)
+		if startErr := m.engine.StartContainer(ctx, spec); startErr != nil {
+			m.logger.Error("failed to start paperless container on restart", "service", id, "error", startErr)
 			return nil, fmt.Errorf("failed to restart service: %w", startErr)
 		}
 		m.debouncer.Reset(id)

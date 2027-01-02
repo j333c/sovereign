@@ -378,7 +378,7 @@ export default function SettingsPage({
 
   // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
-  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.36");
+  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.37");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
   const [fallbackUrl, setFallbackUrl] = useState<string | undefined>(undefined);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);

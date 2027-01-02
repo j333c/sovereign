@@ -203,4 +203,10 @@ func TestReconcileServices_RecreatesPaperlessOnRoutingEnvDrift(t *testing.T) {
 	if info.Spec.Env["PAPERLESS_STATIC_URL"] != "/docs/static/" {
 		t.Errorf("expected PAPERLESS_STATIC_URL=/docs/static/ after reconcile, got %q", info.Spec.Env["PAPERLESS_STATIC_URL"])
 	}
+	if info.Spec.Env["PAPERLESS_SECRET_KEY"] == "" {
+		t.Errorf("expected PAPERLESS_SECRET_KEY after reconcile, got empty string")
+	}
+	if info.Spec.Env["PAPERLESS_DBENGINE"] != "sqlite" {
+		t.Errorf("expected PAPERLESS_DBENGINE=sqlite after reconcile, got %q", info.Spec.Env["PAPERLESS_DBENGINE"])
+	}
 }

@@ -213,6 +213,18 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 		if env["PAPERLESS_THREADS_PER_WORKER"] != "1" {
 			t.Errorf("expected PAPERLESS_THREADS_PER_WORKER='1', got %s", env["PAPERLESS_THREADS_PER_WORKER"])
 		}
+		if env["PAPERLESS_SECRET_KEY"] == "" || env["PAPERLESS_SECRET_KEY"] == "change-me" {
+			t.Errorf("expected non-empty PAPERLESS_SECRET_KEY, got %q", env["PAPERLESS_SECRET_KEY"])
+		}
+		if len(env["PAPERLESS_SECRET_KEY"]) < 48 {
+			t.Errorf("expected strong PAPERLESS_SECRET_KEY (>=48 chars), got len=%d", len(env["PAPERLESS_SECRET_KEY"]))
+		}
+		if env["PAPERLESS_DBENGINE"] != "sqlite" {
+			t.Errorf("expected PAPERLESS_DBENGINE='sqlite', got %s", env["PAPERLESS_DBENGINE"])
+		}
+		if env["PAPERLESS_WEBSERVER_WORKERS"] != "1" {
+			t.Errorf("expected PAPERLESS_WEBSERVER_WORKERS='1', got %s", env["PAPERLESS_WEBSERVER_WORKERS"])
+		}
 		if env["PAPERLESS_FORCE_SCRIPT_NAME"] != "/docs" {
 			t.Errorf("expected PAPERLESS_FORCE_SCRIPT_NAME='/docs', got %s", env["PAPERLESS_FORCE_SCRIPT_NAME"])
 		}
@@ -519,6 +531,35 @@ func TestPaperless_SetNumCPUFuncSafety(t *testing.T) {
 	}
 	if res.OCRWorkers < 1 {
 		t.Errorf("expected at least 1 OCR worker, got %d", res.OCRWorkers)
+	}
+}
+
+func TestPaperless_SecretKeyPersistence(t *testing.T) {
+	tempDir := t.TempDir()
+	prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{})
+	res1, err := prov.Provision(context.Background())
+	if err != nil {
+		t.Fatalf("first Provision failed: %v", err)
+	}
+	res2, err := prov.Provision(context.Background())
+	if err != nil {
+		t.Fatalf("second Provision failed: %v", err)
+	}
+	key1 := res1.Env["PAPERLESS_SECRET_KEY"]
+	key2 := res2.Env["PAPERLESS_SECRET_KEY"]
+	if key1 == "" || key1 == "change-me" {
+		t.Fatalf("expected strong secret key, got %q", key1)
+	}
+	if key1 != key2 {
+		t.Fatalf("expected PAPERLESS_SECRET_KEY to persist across provisions, got %q vs %q", key1, key2)
+	}
+	secretPath := filepath.Join(tempDir, "state", "services", "paperless", "secret_key")
+	fi, err := os.Stat(secretPath)
+	if err != nil {
+		t.Fatalf("expected secret_key file at %s: %v", secretPath, err)
+	}
+	if fi.Mode().Perm() != 0600 {
+		t.Errorf("expected secret_key mode 0600, got %04o", fi.Mode().Perm())
 	}
 }
 

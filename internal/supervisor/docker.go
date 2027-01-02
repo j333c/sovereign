@@ -792,6 +792,8 @@ func requiredDevicesMissing(existing, desired []string) bool {
 // requiredEnvKeys lists routing environment keys that force a container recreate if drifted on upgrade.
 var requiredEnvKeys = []string{
 	"ND_BASEURL",
+	"PAPERLESS_SECRET_KEY",
+	"PAPERLESS_DBENGINE",
 	"PAPERLESS_FORCE_SCRIPT_NAME",
 	"GRANIAN_URL_PATH_PREFIX",
 	"PAPERLESS_STATIC_URL",

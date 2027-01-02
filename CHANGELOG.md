@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.37] - 2027-01-02
+
+Fixes Paperless-ngx v3.3.1 crashing on startup (`502 Bad Gateway` / connection refused) due to the missing mandatory `PAPERLESS_SECRET_KEY`.
+
+### Fixed
+- **Paperless-ngx v3 startup secret key & DB engine (`internal/supervisor/paperless.go`, `internal/supervisor/docker.go`, `internal/supervisor/supervisor.go`):** Generated and atomically persisted a 64-character CSPRNG `PAPERLESS_SECRET_KEY` at `<dataDir>/state/services/paperless/secret_key` (`0600`), set `PAPERLESS_DBENGINE=sqlite` and `PAPERLESS_WEBSERVER_WORKERS=1`, added `PAPERLESS_SECRET_KEY` and `PAPERLESS_DBENGINE` to `requiredEnvKeys`, logged provisioning errors during `ReconcileServices`, and re-provisioned/recreated `sovereign-paperless` on `RestartService`.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.37` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.36] - 2027-01-02
 
 Fixes Paperless-ngx reachability behind Caddy, corrects partial-bundle install status in Settings, overhauls the Services tab layout, and defaults Settings to the Services tab.

@@ -2,7 +2,9 @@ package supervisor
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"fmt"
 	"log/slog"
 	"net"
@@ -216,11 +218,18 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		return nil, fmt.Errorf("failed to enforce SQLite WAL mode on %s: %w", dbPath, err)
 	}
 
-	// 3. Calculate bounded OCR and task worker concurrency: max(1, physical_cores / 2)
+	// 3. Ensure persistent cryptographic PAPERLESS_SECRET_KEY (mandatory in Paperless-ngx v3+)
+	secretKey, err := p.ensureSecretKey()
+	if err != nil {
+		p.logger.Error("failed to provision paperless secret key", "error", err)
+		return nil, fmt.Errorf("failed to provision paperless secret key: %w", err)
+	}
+
+	// 4. Calculate bounded OCR and task worker concurrency: max(1, physical_cores / 2)
 	cores := cpuFn()
 	workers := CalculateOCRWorkers(cores)
 
-	// 4. Synthesize environment variables
+	// 5. Synthesize environment variables
 	redisURL := os.Getenv("SOVEREIGN_PAPERLESS_REDIS_URL")
 	if redisURL == "" {
 		redisURL = "redis://sovereign-redis:6379"
@@ -228,10 +237,13 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 
 	baseURL := strings.TrimRight(p.resolveBaseURL(), "/")
 	env := map[string]string{
+		"PAPERLESS_SECRET_KEY":           secretKey,
+		"PAPERLESS_DBENGINE":             "sqlite",
 		"PAPERLESS_OCR_WORKERS":          strconv.Itoa(workers),
 		"PAPERLESS_TASK_WORKERS":         strconv.Itoa(workers),
 		"PAPERLESS_OCR_PROCESSES":        "1",
 		"PAPERLESS_THREADS_PER_WORKER":   "1",
+		"PAPERLESS_WEBSERVER_WORKERS":    "1",
 		"PAPERLESS_FORCE_SCRIPT_NAME":    DefaultPaperlessSubpath,
 		"GRANIAN_URL_PATH_PREFIX":        DefaultPaperlessSubpath,
 		"PAPERLESS_STATIC_URL":           DefaultPaperlessSubpath + "/static/",
@@ -264,6 +276,34 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		Devices:    nil,
 		OCRWorkers: workers,
 	}, nil
+}
+
+// ensureSecretKey loads or generates and atomically persists a 64-character URL-safe
+// PAPERLESS_SECRET_KEY required by Paperless-ngx v3.x.
+func (p *PaperlessProvisioner) ensureSecretKey() (string, error) {
+	if envKey := strings.TrimSpace(os.Getenv("SOVEREIGN_PAPERLESS_SECRET_KEY")); envKey != "" {
+		return envKey, nil
+	}
+
+	secretPath := filepath.Join(p.dataDir, "state", "services", "paperless", "secret_key")
+	if data, err := os.ReadFile(secretPath); err == nil {
+		if existing := strings.TrimSpace(string(data)); existing != "" && existing != "change-me" {
+			return existing, nil
+		}
+	} else if !os.IsNotExist(err) {
+		return "", fmt.Errorf("failed to read %s: %w", secretPath, err)
+	}
+
+	raw := make([]byte, 48)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("failed to generate random bytes for paperless secret key: %w", err)
+	}
+	key := base64.RawURLEncoding.EncodeToString(raw)
+
+	if err := fsutil.AtomicWriteFile(secretPath, []byte(key+"\n"), 0600); err != nil {
+		return "", fmt.Errorf("failed to persist paperless secret key at %s: %w", secretPath, err)
+	}
+	return key, nil
 }
 
 // buildPaperlessCSRFOrigins constructs a deduplicated comma-separated list of valid Django
