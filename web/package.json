@@ -1,6 +1,6 @@
 {
   "name": "sovereign-web",
-  "version": "1.0.0-rc.41",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {

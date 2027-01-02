@@ -201,7 +201,7 @@ func NewHTTPMetadataClient(cfg HTTPMetadataConfig) *HTTPMetadataClient {
 		cfg.CoverArtBaseURL = "https://coverartarchive.org/release"
 	}
 	if cfg.UserAgent == "" {
-		cfg.UserAgent = "Sovereign/1.0.0-rc.41 ( support@sovereign.local )"
+		cfg.UserAgent = "Sovereign/1.0.0 ( support@sovereign.local )"
 	}
 
 	bo := DefaultBackoffConfig()

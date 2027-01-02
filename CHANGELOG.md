@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0] - 2027-01-02
+
+First stable general-availability release of **Sovereign** — a private, self-hosted, zero-telemetry home server appliance uniting video streaming (Jellyfin), music & audiobooks (Navidrome / Audiobookshelf), document management (Paperless-ngx v3), local AI inference & chat (`llama.cpp` + Open WebUI), optional optical disc ripping, and turnkey host provisioning behind Caddy.
+
+### Highlights
+- **Turnkey appliance & supervisor daemon (`cmd/sovereign-daemon/`, `internal/`):** Go `1.27.5` static control daemon mediating all Docker container lifecycles with `no-new-privileges:true`, zero Docker socket mounts in spokes, crash-safe SQLite WAL storage, SSRF-guarded outbound HTTP clients, automatic rollback protection, and `HEALTHCHECK`-aware startup status transitions.
+- **Unified consumer dashboard & multilingual UI (`web/`):** Next.js 16 / React / TypeScript client with full key and placeholder parity across English, German, Spanish, and French; live SSE telemetry; Services-first Settings with partial-bundle awareness and per-component status chips; storage/NAS management; GPU assignment overrides; and release channel controls.
+- **Hardware-aware local AI & private RAG:** Automatic GPU-accelerated `llama.cpp` selection (CUDA / Vulkan / CPU fallback), per-slot context sizing, idle VRAM surrender with automatic wake on request, live RAM / multi-GPU VRAM / tok/s metrics, offline Open WebUI startup on `:3001`, and pre-wired Paperless-ngx v3 local LLM defaults synced with Sovereign's active model and configured language.
+- **Security & release hygiene:** Strict SemVer/build-tag pinning across all 18 gateway, base, and spoke images, SHA-pinned GitHub Actions, Go `1.27.5` stdlib security baseline (`govulncheck` clean), and clean dual-repository publishing to GitHub.
+
+### Changed
+- Promoted release candidate `v1.0.0-rc.41` to stable `v1.0.0` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.41] - 2027-01-02
 
 Syncs Sovereign's configured language to Paperless-ngx's OCR and AI suggestion output language, and updates the spoke tag audit test suite for Go `1.27.5`.
