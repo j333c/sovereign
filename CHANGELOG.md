@@ -11,6 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.36] - 2027-01-02
+
+Fixes Paperless-ngx reachability behind Caddy, corrects partial-bundle install status in Settings, overhauls the Services tab layout, and defaults Settings to the Services tab.
+
+### Fixed
+- **Paperless-ngx subpath & host routing (`internal/ingress/caddy.go`, `internal/supervisor/paperless.go`, `internal/supervisor/docker.go`, `internal/supervisor/supervisor.go`):** Preserved the `/docs` prefix in Caddy (matching `PAPERLESS_FORCE_SCRIPT_NAME=/docs` and Granian's `GRANIAN_URL_PATH_PREFIX=/docs`), set `PAPERLESS_STATIC_URL=/docs/static/`, `PAPERLESS_ALLOWED_HOSTS=*`, `PAPERLESS_USE_X_FORWARD_HOST=true`, `PAPERLESS_USE_X_FORWARD_PORT=true`, and synthesized `PAPERLESS_CSRF_TRUSTED_ORIGINS` (including `sovereign.local`, `localhost`, `127.0.0.1`, `SOVEREIGN_HOST_IP`, and the configured base URL). Added the routing keys to `requiredEnvKeys` and auto-recreate logic in `ReconcileServices` so existing Paperless containers self-heal on restart.
+- **Partial-bundle install status in Settings (`web/src/components/settings/ServicesSettingsTab.tsx`, `web/src/lib/i18n/`):** Replaced the binary `members.every(...)` install check with `"installed" | "partial" | "missing"` states (so e.g. a running Navidrome without Audiobookshelf shows **Partially installed** instead of **Not installed** alongside a green status), added per-component status chips for multi-service bundles, and labeled companion installs explicitly (e.g. **Install Audiobookshelf**). Added `partiallyInstalled` and `installMissing` across `en`, `de`, `es`, and `fr`.
+- **Default Settings tab (`web/src/app/settings/page.tsx`):** Defaulted Settings to the first sidebar tab (`services`) instead of `ai`, exported `SETTINGS_TAB_ORDER` / `DEFAULT_SETTINGS_TAB`, and aligned JSX panel order with the sidebar.
+
+### Changed
+- **Services Settings tab layout (`web/src/components/settings/ServicesSettingsTab.tsx`):** Upgraded service rows into structured cards with an active count summary pill (`X / 5 Active`), separated auto-start toggle and action toolbar, and disabled **Rollback** / **Deactivate** actions for uninstalled services.
+- Aligned appliance version metadata to `v1.0.0-rc.36` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.35] - 2027-01-02
 
 Replaces placeholder zeroes in the AI settings summary card with live RAM, VRAM (multi-vendor GPU-scoped), and inference speed measurements, and silences redundant `govulncheck-action` CI annotations.

@@ -1000,6 +1000,41 @@ describe("SettingsPage & AI Administration Interface", () => {
     assert.ok(html.includes(translations.en.startService));
   });
 
+  it("defaults SettingsPage to the first sidebar tab (Services)", () => {
+    const mock = createMockApiClient();
+    const html = renderToStaticMarkup(
+      <SettingsPage apiClientOverride={mock} initialAuthenticated={true} initialLanguage="en" />
+    );
+    assert.ok(html.includes(translations.en.servicesTabDesc), "default settings view must be Services tab");
+    assert.ok(html.includes('data-testid="service-row-audio"'), "renders service rows by default");
+  });
+
+  it("shows partially installed state and member chips for audio bundle when Navidrome runs without Audiobookshelf", () => {
+    const liveServices: any[] = [
+      { id: "navidrome", name: "Navidrome", status: "running", health: "healthy", image_downloaded: true, auto_start: true },
+      { id: "audiobookshelf", name: "Audiobookshelf", status: "inactive", health: "unknown", image_downloaded: false, auto_start: false },
+    ];
+    const html = renderToStaticMarkup(
+      <ServicesSettingsTab
+        t={translations.en}
+        services={liveServices}
+        onActivateService={() => {}}
+        onRestartService={() => {}}
+        onToggleAutoStart={() => {}}
+        onSelectRollbackTarget={() => {}}
+        onOpenDestructiveModal={() => {}}
+      />
+    );
+    assert.ok(html.includes('data-testid="service-install-badge-audio"'));
+    assert.ok(html.includes('data-install-state="partial"'), "audio bundle must be marked partial, not missing");
+    assert.ok(html.includes(translations.en.partiallyInstalled), "shows Partially installed badge");
+    assert.ok(html.includes('data-testid="service-member-navidrome"'));
+    assert.ok(html.includes('data-member-state="healthy"'));
+    assert.ok(html.includes('data-testid="service-member-audiobookshelf"'));
+    assert.ok(html.includes('data-member-state="missing"'));
+    assert.ok(html.includes("Install Audiobookshelf"), "activate button names the missing companion");
+  });
+
   it("forwards localized factory-reset and preview tokens and redirects to /setup on reset (E11-REQ-01h / 01i / 02a)", async () => {
     let sentFactoryToken = "";
     let sentPreviewPayload: Record<string, string> | null = null;

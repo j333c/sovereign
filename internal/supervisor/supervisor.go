@@ -575,6 +575,28 @@ func (m *ServiceManager) ReconcileServices(ctx context.Context) int {
 					}
 				}
 			}
+			// Auto-recreate sovereign-paperless if an older container is missing Granian/Django subpath routing env.
+			if id == ServicePaperless && m.paperlessProvisioner != nil {
+				if plRes, pErr := m.paperlessProvisioner.Provision(ctx); pErr == nil && plRes != nil && requiredEnvMismatch(info.Spec.Env, plRes.Env) {
+					m.logger.Info("recreating running paperless container to apply subpath routing and host env")
+					m.mu.RLock()
+					plDef := m.definitions[id]
+					m.mu.RUnlock()
+					spec := ContainerSpec{
+						Name:                   plDef.ID,
+						Image:                  plDef.Image,
+						MemoryLimitBytes:       plDef.MemLimitBytes,
+						MemoryReservationBytes: plDef.MemReservationBytes,
+						Ports:                  map[int]int{plDef.Port: plDef.Port},
+						Volumes:                resolveVolumes(m.dataDir, plDef.VolumeTemplates),
+						Networks:               []string{"sovereign-ingress", "sovereign-control"},
+						Env:                    plRes.Env,
+					}
+					if sErr := m.engine.StartContainer(ctx, spec); sErr != nil {
+						m.logger.Warn("failed to recreate paperless container with updated routing env", "error", sErr)
+					}
+				}
+			}
 			// Auto-recreate sovereign-llama if an older container drifted on required env
 			// (e.g. -fa -> -fa auto or per-slot LLAMA_ARG_CTX_SIZE upgrade).
 			if id == ServiceLlama && m.llamaProvisioner != nil {

@@ -32,7 +32,9 @@ import {
 
 export { formatBytes, formatSpeed, formatDuration };
 
-const SUPPORTED_SETTINGS_TABS = new Set(["ai", "services", "storage", "gpu", "system"]);
+export const SETTINGS_TAB_ORDER = ["services", "storage", "ai", "gpu", "system"] as const;
+export const DEFAULT_SETTINGS_TAB = SETTINGS_TAB_ORDER[0];
+const SUPPORTED_SETTINGS_TABS = new Set<string>(SETTINGS_TAB_ORDER);
 
 export function resolveSettingsTab(tab?: string | null, hash?: string | null): string | null {
   const normalize = (raw?: string | null): string | null => {
@@ -177,8 +179,8 @@ export default function SettingsPage({
     };
   }, [client, initialAuthenticated]);
 
-  // Tab navigation state
-  const [activeTab, setActiveTab] = useState<string>(initialTab || "ai");
+  // Tab navigation state (defaults to first sidebar tab: Services)
+  const [activeTab, setActiveTab] = useState<string>(initialTab || DEFAULT_SETTINGS_TAB);
 
   // Services live status state
   const [services, setServices] = useState<ServiceStatus[]>(initialServices);
@@ -376,7 +378,7 @@ export default function SettingsPage({
 
   // Release Channel, Version, & System Metadata State (Story 10.2 / 11.1)
   const [updateChannel, setUpdateChannel] = useState<string>("stable");
-  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.35");
+  const [currentVersion, setCurrentVersion] = useState<string>("v1.0.0-rc.36");
   const [hostname, setHostname] = useState<string | undefined>(initialHostname);
   const [fallbackUrl, setFallbackUrl] = useState<string | undefined>(undefined);
   const [updateWindow, setUpdateWindow] = useState<string | undefined>(initialUpdateWindow);
@@ -631,7 +633,7 @@ export default function SettingsPage({
 
   // Keyboard navigation for sidebar tabs (ArrowUp / ArrowDown)
   const handleNavKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
-    const tabs = ["services", "storage", "ai", "gpu", "system"];
+    const tabs: readonly string[] = SETTINGS_TAB_ORDER;
     const currentIndex = tabs.indexOf(activeTab);
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -1113,48 +1115,6 @@ export default function SettingsPage({
             </section>
           ) : (
             <>
-          {/* TAB: AI Backend & Models */}
-          {activeTab === "ai" && (
-            <AISettingsTab
-              t={t}
-              aiSettings={aiSettings}
-              activeModelObj={activeModelObj}
-              isCpuOnly={isCpuOnly}
-              reloadNotice={reloadNotice}
-              setReloadNotice={setReloadNotice}
-              actionError={actionError}
-              setActionError={setActionError}
-              generationPreset={generationPreset}
-              onPresetChange={handlePresetChange}
-              onContextLengthChange={handleContextLengthChange}
-              sliderGpuLayers={sliderGpuLayers}
-              setSliderGpuLayers={setSliderGpuLayers}
-              onGpuLayersChange={handleGpuLayersChange}
-              sliderIdleTimeout={sliderIdleTimeout}
-              setSliderIdleTimeout={setSliderIdleTimeout}
-              onIdleTimeoutChange={handleIdleTimeoutChange}
-              isReloading={isReloading}
-              onReloadEngine={handleReloadEngine}
-              onOpenLogs={handleOpenLogs}
-              models={models}
-              activatingModel={activatingModel}
-              onSwitchModel={handleSwitchModel}
-              setModelToDelete={setModelToDelete}
-              downloadError={downloadError}
-              setDownloadError={setDownloadError}
-              downloadUrl={downloadUrl}
-              setDownloadUrl={setDownloadUrl}
-              downloadSha256={downloadSha256}
-              setDownloadSha256={setDownloadSha256}
-              downloadFilename={downloadFilename}
-              setDownloadFilename={setDownloadFilename}
-              isStartingDownload={isStartingDownload}
-              onStartDownload={handleStartDownload}
-              downloads={downloads}
-              onCancelDownload={handleCancelDownload}
-            />
-          )}
-
           {/* TAB: Services & Add-ons */}
           {activeTab === "services" && (
             <ServicesSettingsTab
@@ -1200,6 +1160,48 @@ export default function SettingsPage({
               onBrowseNASShares={handleBrowseNASShares}
               onTestNAS={handleTestNAS}
               onMountNAS={handleMountNAS}
+            />
+          )}
+
+          {/* TAB: AI Backend & Models */}
+          {activeTab === "ai" && (
+            <AISettingsTab
+              t={t}
+              aiSettings={aiSettings}
+              activeModelObj={activeModelObj}
+              isCpuOnly={isCpuOnly}
+              reloadNotice={reloadNotice}
+              setReloadNotice={setReloadNotice}
+              actionError={actionError}
+              setActionError={setActionError}
+              generationPreset={generationPreset}
+              onPresetChange={handlePresetChange}
+              onContextLengthChange={handleContextLengthChange}
+              sliderGpuLayers={sliderGpuLayers}
+              setSliderGpuLayers={setSliderGpuLayers}
+              onGpuLayersChange={handleGpuLayersChange}
+              sliderIdleTimeout={sliderIdleTimeout}
+              setSliderIdleTimeout={setSliderIdleTimeout}
+              onIdleTimeoutChange={handleIdleTimeoutChange}
+              isReloading={isReloading}
+              onReloadEngine={handleReloadEngine}
+              onOpenLogs={handleOpenLogs}
+              models={models}
+              activatingModel={activatingModel}
+              onSwitchModel={handleSwitchModel}
+              setModelToDelete={setModelToDelete}
+              downloadError={downloadError}
+              setDownloadError={setDownloadError}
+              downloadUrl={downloadUrl}
+              setDownloadUrl={setDownloadUrl}
+              downloadSha256={downloadSha256}
+              setDownloadSha256={setDownloadSha256}
+              downloadFilename={downloadFilename}
+              setDownloadFilename={setDownloadFilename}
+              isStartingDownload={isStartingDownload}
+              onStartDownload={handleStartDownload}
+              downloads={downloads}
+              onCancelDownload={handleCancelDownload}
             />
           )}
 

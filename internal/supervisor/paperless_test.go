@@ -216,8 +216,27 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 		if env["PAPERLESS_FORCE_SCRIPT_NAME"] != "/docs" {
 			t.Errorf("expected PAPERLESS_FORCE_SCRIPT_NAME='/docs', got %s", env["PAPERLESS_FORCE_SCRIPT_NAME"])
 		}
+		if env["GRANIAN_URL_PATH_PREFIX"] != "/docs" {
+			t.Errorf("expected GRANIAN_URL_PATH_PREFIX='/docs', got %s", env["GRANIAN_URL_PATH_PREFIX"])
+		}
+		if env["PAPERLESS_STATIC_URL"] != "/docs/static/" {
+			t.Errorf("expected PAPERLESS_STATIC_URL='/docs/static/', got %s", env["PAPERLESS_STATIC_URL"])
+		}
 		if env["PAPERLESS_URL"] != "http://127.0.0.1:8000/docs" {
 			t.Errorf("expected PAPERLESS_URL='http://127.0.0.1:8000/docs', got %s", env["PAPERLESS_URL"])
+		}
+		if env["PAPERLESS_ALLOWED_HOSTS"] != "*" {
+			t.Errorf("expected PAPERLESS_ALLOWED_HOSTS='*', got %s", env["PAPERLESS_ALLOWED_HOSTS"])
+		}
+		if env["PAPERLESS_USE_X_FORWARD_HOST"] != "true" {
+			t.Errorf("expected PAPERLESS_USE_X_FORWARD_HOST='true', got %s", env["PAPERLESS_USE_X_FORWARD_HOST"])
+		}
+		if env["PAPERLESS_USE_X_FORWARD_PORT"] != "true" {
+			t.Errorf("expected PAPERLESS_USE_X_FORWARD_PORT='true', got %s", env["PAPERLESS_USE_X_FORWARD_PORT"])
+		}
+		if !strings.Contains(env["PAPERLESS_CSRF_TRUSTED_ORIGINS"], "http://sovereign.local") ||
+			!strings.Contains(env["PAPERLESS_CSRF_TRUSTED_ORIGINS"], "http://127.0.0.1:8000") {
+			t.Errorf("expected sovereign.local and 127.0.0.1:8000 in PAPERLESS_CSRF_TRUSTED_ORIGINS, got %q", env["PAPERLESS_CSRF_TRUSTED_ORIGINS"])
 		}
 		if env["PAPERLESS_REDIS"] != "redis://sovereign-redis:6379" {
 			t.Errorf("expected PAPERLESS_REDIS='redis://sovereign-redis:6379', got %s", env["PAPERLESS_REDIS"])
@@ -270,6 +289,7 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 	})
 
 	t.Run("Custom BaseURL Resolution", func(t *testing.T) {
+		t.Setenv("SOVEREIGN_HOST_IP", "192.168.10.25")
 		prov := NewPaperlessProvisioner(tempDir, nil, PaperlessProvisionerOptions{
 			BaseURL: "https://sovereign.lan:8443/",
 		})
@@ -279,6 +299,12 @@ func TestPaperless_EnvironmentVariables(t *testing.T) {
 		}
 		if res.Env["PAPERLESS_URL"] != "https://sovereign.lan:8443/docs" {
 			t.Errorf("expected PAPERLESS_URL='https://sovereign.lan:8443/docs', got %s", res.Env["PAPERLESS_URL"])
+		}
+		if !strings.Contains(res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"], "https://sovereign.lan:8443") {
+			t.Errorf("expected custom origin in PAPERLESS_CSRF_TRUSTED_ORIGINS, got %q", res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"])
+		}
+		if !strings.Contains(res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"], "http://192.168.10.25") {
+			t.Errorf("expected SOVEREIGN_HOST_IP origin in PAPERLESS_CSRF_TRUSTED_ORIGINS, got %q", res.Env["PAPERLESS_CSRF_TRUSTED_ORIGINS"])
 		}
 	})
 }

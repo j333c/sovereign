@@ -240,9 +240,10 @@ func (c *CaddyClient) BuildCaddyConfig(routes []RouteConfig) map[string]any {
 			matchPaths = []string{cleanSubpath + "/*"}
 		}
 
-		// Navidrome runs with ND_BASEURL=/music and expects the /music prefix intact.
+		// Navidrome (ND_BASEURL=/music) and Paperless-ngx (PAPERLESS_FORCE_SCRIPT_NAME=/docs,
+		// GRANIAN_URL_PATH_PREFIX=/docs) expect their subpath prefix intact.
 		spokeHandles := make([]map[string]any, 0, 2)
-		if cleanSubpath != "/music" {
+		if cleanSubpath != "/music" && cleanSubpath != "/docs" {
 			spokeHandles = append(spokeHandles, map[string]any{
 				"handler":           "rewrite",
 				"strip_path_prefix": cleanSubpath,

@@ -439,6 +439,8 @@ export interface DashboardTranslations {
   startService: string;
   notInstalled: string;
   installed: string;
+  partiallyInstalled: string;
+  installMissing: string;
   autoStartLabel: string;
   autoStartUpdateFailed: string;
   manageServices: string;

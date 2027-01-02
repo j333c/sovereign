@@ -425,6 +425,8 @@ export const en: DashboardTranslations = {
     startService: "Start",
     notInstalled: "Not installed",
     installed: "Installed",
+    partiallyInstalled: "Partially installed",
+    installMissing: "Install {name}",
     autoStartLabel: "Auto-start",
     autoStartUpdateFailed: "Could not update auto-start setting.",
     manageServices: "Manage Services",

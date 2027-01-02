@@ -159,6 +159,22 @@ func TestCaddyClient_BuildConfigurationPayload(t *testing.T) {
 		t.Errorf("missing proxy forwarded headers: %v", setHeaders)
 	}
 
+	// Verify route 5 & 6: Paperless redirect and prefix-preserving proxy
+	if caddyRoutes[5]["@id"] != "route-docs-redirect" {
+		t.Errorf("expected route 5 to be route-docs-redirect, got %v", caddyRoutes[5]["@id"])
+	}
+	docsRoute := caddyRoutes[6]
+	if docsRoute["@id"] != "route-spoke-docs" {
+		t.Errorf("expected paperless route id route-spoke-docs, got %v", docsRoute["@id"])
+	}
+	docsHandles, ok := docsRoute["handle"].([]map[string]any)
+	if !ok || len(docsHandles) != 1 {
+		t.Fatalf("expected 1 handle (no strip_path_prefix) in docs route for PAPERLESS_FORCE_SCRIPT_NAME=/docs, got %d", len(docsHandles))
+	}
+	if docsHandles[0]["handler"] != "reverse_proxy" {
+		t.Errorf("expected reverse_proxy handler in docs route, got %v", docsHandles[0])
+	}
+
 	// Verify fallback route (last route)
 	webRoute := caddyRoutes[len(caddyRoutes)-1]
 	if webRoute["@id"] != "route-web" {

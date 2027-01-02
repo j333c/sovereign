@@ -790,7 +790,17 @@ func requiredDevicesMissing(existing, desired []string) bool {
 }
 
 // requiredEnvKeys lists routing environment keys that force a container recreate if drifted on upgrade.
-var requiredEnvKeys = []string{"ND_BASEURL", "BYPASS_EMBEDDING_AND_RETRIEVAL", "HF_HUB_OFFLINE", "LLAMA_ARG_FLASH_ATTN", "LLAMA_ARG_CTX_SIZE"}
+var requiredEnvKeys = []string{
+	"ND_BASEURL",
+	"PAPERLESS_FORCE_SCRIPT_NAME",
+	"GRANIAN_URL_PATH_PREFIX",
+	"PAPERLESS_STATIC_URL",
+	"PAPERLESS_ALLOWED_HOSTS",
+	"BYPASS_EMBEDDING_AND_RETRIEVAL",
+	"HF_HUB_OFFLINE",
+	"LLAMA_ARG_FLASH_ATTN",
+	"LLAMA_ARG_CTX_SIZE",
+}
 
 func requiredEnvMismatch(existing, desired map[string]string) bool {
 	for _, key := range requiredEnvKeys {

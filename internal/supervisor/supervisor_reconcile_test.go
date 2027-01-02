@@ -164,3 +164,43 @@ func TestRestartServicesUsingMount(t *testing.T) {
 		t.Fatalf("expected paperless (not under /media) not to restart, got %d", got)
 	}
 }
+
+func TestReconcileServices_RecreatesPaperlessOnRoutingEnvDrift(t *testing.T) {
+	ctx := context.Background()
+	tmpDir := t.TempDir()
+	mock := NewMockRuntimeEngine()
+
+	// Seed an older paperless container missing GRANIAN_URL_PATH_PREFIX and PAPERLESS_ALLOWED_HOSTS.
+	if err := mock.StartContainer(ctx, ContainerSpec{
+		Name:  ServicePaperless,
+		Image: ImagePaperless,
+		Env: map[string]string{
+			"PAPERLESS_FORCE_SCRIPT_NAME": "/docs",
+		},
+	}); err != nil {
+		t.Fatalf("seed paperless: %v", err)
+	}
+	mock.SetImagePresent(ImagePaperless, true)
+
+	mgr := NewServiceManager(ServiceManagerConfig{
+		DataDir: tmpDir,
+		Engine:  mock,
+	})
+	defer mgr.Close()
+
+	mgr.ReconcileServices(ctx)
+
+	info, err := mock.InspectContainer(ctx, ServicePaperless)
+	if err != nil || info == nil {
+		t.Fatalf("expected paperless container after reconcile, err=%v", err)
+	}
+	if info.Spec.Env["GRANIAN_URL_PATH_PREFIX"] != "/docs" {
+		t.Errorf("expected GRANIAN_URL_PATH_PREFIX=/docs after reconcile, got %q", info.Spec.Env["GRANIAN_URL_PATH_PREFIX"])
+	}
+	if info.Spec.Env["PAPERLESS_ALLOWED_HOSTS"] != "*" {
+		t.Errorf("expected PAPERLESS_ALLOWED_HOSTS=* after reconcile, got %q", info.Spec.Env["PAPERLESS_ALLOWED_HOSTS"])
+	}
+	if info.Spec.Env["PAPERLESS_STATIC_URL"] != "/docs/static/" {
+		t.Errorf("expected PAPERLESS_STATIC_URL=/docs/static/ after reconcile, got %q", info.Spec.Env["PAPERLESS_STATIC_URL"])
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -225,23 +226,30 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		redisURL = "redis://sovereign-redis:6379"
 	}
 
+	baseURL := strings.TrimRight(p.resolveBaseURL(), "/")
 	env := map[string]string{
-		"PAPERLESS_OCR_WORKERS":        strconv.Itoa(workers),
-		"PAPERLESS_TASK_WORKERS":       strconv.Itoa(workers),
-		"PAPERLESS_OCR_PROCESSES":      "1",
-		"PAPERLESS_THREADS_PER_WORKER": "1",
-		"PAPERLESS_FORCE_SCRIPT_NAME":  DefaultPaperlessSubpath,
-		"PAPERLESS_URL":                fmt.Sprintf("%s%s", strings.TrimRight(p.resolveBaseURL(), "/"), DefaultPaperlessSubpath),
-		"PAPERLESS_DATA_DIR":           "/usr/src/paperless/data",
-		"PAPERLESS_MEDIA_ROOT":         "/usr/src/paperless/media",
-		"PAPERLESS_CONSUMPTION_DIR":    "/usr/src/paperless/consume",
-		"PAPERLESS_EXPORT_DIR":         "/usr/src/paperless/export",
-		"PAPERLESS_PORT":               "8000",
-		"PAPERLESS_REDIS":              redisURL,
-		"USERMAP_UID":                  "1000",
-		"USERMAP_GID":                  "1000",
-		"PAPERLESS_OCR_LANGUAGES":      "deu eng",
-		"PAPERLESS_OCR_LANGUAGE":       "eng",
+		"PAPERLESS_OCR_WORKERS":          strconv.Itoa(workers),
+		"PAPERLESS_TASK_WORKERS":         strconv.Itoa(workers),
+		"PAPERLESS_OCR_PROCESSES":        "1",
+		"PAPERLESS_THREADS_PER_WORKER":   "1",
+		"PAPERLESS_FORCE_SCRIPT_NAME":    DefaultPaperlessSubpath,
+		"GRANIAN_URL_PATH_PREFIX":        DefaultPaperlessSubpath,
+		"PAPERLESS_STATIC_URL":           DefaultPaperlessSubpath + "/static/",
+		"PAPERLESS_URL":                  fmt.Sprintf("%s%s", baseURL, DefaultPaperlessSubpath),
+		"PAPERLESS_ALLOWED_HOSTS":        "*",
+		"PAPERLESS_USE_X_FORWARD_HOST":   "true",
+		"PAPERLESS_USE_X_FORWARD_PORT":   "true",
+		"PAPERLESS_CSRF_TRUSTED_ORIGINS": buildPaperlessCSRFOrigins(baseURL),
+		"PAPERLESS_DATA_DIR":             "/usr/src/paperless/data",
+		"PAPERLESS_MEDIA_ROOT":           "/usr/src/paperless/media",
+		"PAPERLESS_CONSUMPTION_DIR":      "/usr/src/paperless/consume",
+		"PAPERLESS_EXPORT_DIR":           "/usr/src/paperless/export",
+		"PAPERLESS_PORT":                 "8000",
+		"PAPERLESS_REDIS":                redisURL,
+		"USERMAP_UID":                    "1000",
+		"USERMAP_GID":                    "1000",
+		"PAPERLESS_OCR_LANGUAGES":        "deu eng",
+		"PAPERLESS_OCR_LANGUAGE":         "eng",
 	}
 
 	p.logger.Info("provisioned paperless-ngx environment successfully",
@@ -256,4 +264,46 @@ func (p *PaperlessProvisioner) Provision(ctx context.Context) (*PaperlessProvisi
 		Devices:    nil,
 		OCRWorkers: workers,
 	}, nil
+}
+
+// buildPaperlessCSRFOrigins constructs a deduplicated comma-separated list of valid Django
+// CSRF_TRUSTED_ORIGINS entries (scheme://host[:port], no paths or scheme wildcards).
+func buildPaperlessCSRFOrigins(baseURL string) string {
+	seen := make(map[string]bool)
+	var origins []string
+	add := func(raw string) {
+		raw = strings.TrimSpace(strings.TrimRight(raw, "/"))
+		if raw == "" || seen[raw] {
+			return
+		}
+		seen[raw] = true
+		origins = append(origins, raw)
+	}
+
+	for _, origin := range []string{
+		"http://sovereign.local",
+		"https://sovereign.local",
+		"http://localhost",
+		"https://localhost",
+		"http://127.0.0.1",
+		"http://localhost:8000",
+		"http://127.0.0.1:8000",
+	} {
+		add(origin)
+	}
+
+	if hostIP := strings.TrimSpace(os.Getenv("SOVEREIGN_HOST_IP")); hostIP != "" {
+		formatted := hostIP
+		if strings.Contains(formatted, ":") && !strings.HasPrefix(formatted, "[") {
+			formatted = "[" + formatted + "]"
+		}
+		add("http://" + formatted)
+		add("https://" + formatted)
+	}
+
+	if parsed, err := url.Parse(baseURL); err == nil && parsed.Scheme != "" && parsed.Host != "" {
+		add(parsed.Scheme + "://" + parsed.Host)
+	}
+
+	return strings.Join(origins, ",")
 }
