@@ -20,7 +20,7 @@ All contributions must preserve Sovereign's foundational architectural guarantee
 4. **CGO-Free WAL Durability**: The Go daemon must compile without CGO (`modernc.org/sqlite`) and configure SQLite with WAL mode (`PRAGMA journal_mode=WAL`) and synchronous disk durability.
 5. **Reassuring Consumer Microcopy**: Error messages and UI notices must never present raw Linux stack traces or network exit codes. Microcopy must explain the situation calmly and outline clear next steps.
 6. **WCAG AA Accessibility**: Web UI components must provide semantic HTML, WAI-ARIA roles, 44px minimum touch targets, visible keyboard focus rings, and high-contrast color pairings.
-7. **Multilingual Parity**: Any new user-facing string added to `web/src/lib/i18n.ts` must be present across all four supported languages: English (`en`), German (`de`), Spanish (`es`), and French (`fr`).
+7. **Multilingual Parity**: Any new user-facing string added to `web/src/lib/i18n/` (`en.ts`, `de.ts`, `es.ts`, `fr.ts`, `setup.ts`, `types.ts`) must be present across all four supported languages: English (`en`), German (`de`), Spanish (`es`), and French (`fr`).
 
 ---
 
@@ -28,8 +28,8 @@ All contributions must preserve Sovereign's foundational architectural guarantee
 
 ### Repository & Upstream Remotes
 Sovereign maintains a dual-remote repository architecture:
-- **Public Community & Distribution Repo**: `https://github.com/j333c/sovereign` (for anonymous users, installation, documentation, issues, and public contributions)
-- **Internal Development Repo**: `http://git.crins:3000/jens/sovereign` (internal team development remote)
+- **Public Community & Distribution Repo**: `https://github.com/j333c/sovereign` (clean user-facing tree for anonymous users, installation, docs, issues, and public contributions; maintainers publish via `./scripts/export-public.sh` so internal dev tooling stays out of GitHub)
+- **Internal Development Repo**: `https://git.crins/jens/sovereign.git` (authoritative internal development remote)
 
 Community contributors can clone directly from GitHub:
 ```bash
@@ -39,15 +39,15 @@ cd sovereign
 
 ### Prerequisites
 - Go 1.27+
-- Node.js 22+ and npm
+- Node.js 24+ and npm
 - Docker Engine & Docker Compose v2
 
 ### Local Verification
 Before submitting any pull request or commit, verify that both the Go and TypeScript test suites pass completely:
 
 ```bash
-# Run all Go backend unit and integration tests
-go test -count=1 ./...
+# Run all Go backend static checks and race-checked tests
+go vet ./... && go test -race -count=1 ./...
 
 # Run all Next.js frontend unit tests and typecheck
 npm --prefix web test

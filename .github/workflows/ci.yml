@@ -83,6 +83,11 @@ jobs:
       - name: Build Next.js Production Bundle
         run: npm --prefix web run build
 
+      - name: Verify OpenAPI TypeScript Codegen Parity
+        run: |
+          npm --prefix web run codegen
+          git diff --exit-code -- web/src/lib/api/schema.d.ts
+
   governance-and-scripts:
     name: Spoke Governance & Script Tests
     runs-on: ubuntu-latest
@@ -124,6 +129,12 @@ jobs:
           dockerfile: web/Dockerfile
           failure-threshold: warning
 
+      - name: Lint Ripper Dockerfile (hadolint)
+        uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: Dockerfile.ripper
+          failure-threshold: warning
+
       - name: Spoke Dependency Governance Tag Audit
         run: ./scripts/audit-spoke-tags.sh
 
@@ -138,3 +149,6 @@ jobs:
 
       - name: Release Publishing Pipeline Test Suite
         run: ./tests/publish_release_test.sh
+
+      - name: Clean Public Export Script Test Suite
+        run: ./tests/export_public_test.sh

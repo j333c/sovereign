@@ -71,7 +71,7 @@ Usage:
 Options:
   -c, --compose <path>        Path to docker-compose.yml (default: docker-compose.yml)
   -s, --supervisor <path>     Path to internal/supervisor directory (default: internal/supervisor)
-  -d, --dockerfile <path>     Path to Dockerfile to audit (repeatable; default: Dockerfile.daemon, web/Dockerfile)
+  -d, --dockerfile <path>     Path to Dockerfile to audit (repeatable; default: Dockerfile.daemon, Dockerfile.ripper, web/Dockerfile)
   -u, --check-upstream        Query upstream registries (Docker Hub, GHCR) for newer releases
   -p, --pr                    Prepare update branch/PR for detected upstream releases
   -b, --target-branch <name>  Target release branch for PR (e.g. release/v1.0 or main)

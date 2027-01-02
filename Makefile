@@ -1,4 +1,4 @@
-.PHONY: all build build-daemon build-web test test-daemon test-web test-scripts test-installer audit-spoke-tags codegen lint clean config-check verify-remotes publish-release
+.PHONY: all build build-daemon build-web test test-daemon test-web test-scripts test-installer audit-spoke-tags codegen lint check-tools clean config-check verify-remotes publish-release
 
 # Default target
 all: build
@@ -17,7 +17,7 @@ build-web:
 test: test-daemon test-web test-scripts
 
 test-daemon:
-	go test -v ./...
+	go test -race -count=1 ./...
 
 test-web:
 	npm --prefix web test
@@ -27,6 +27,7 @@ test-scripts:
 	./tests/installer_test.sh
 	./tests/audit_spoke_tags_test.sh
 	./tests/publish_release_test.sh
+	./tests/export_public_test.sh
 
 test-installer:
 	./tests/installer_test.sh
@@ -46,7 +47,20 @@ config-check:
 # Static analysis and type checking
 lint:
 	go vet ./...
+	./scripts/audit-spoke-tags.sh
 	npm --prefix web run build
+
+check-tools:
+	@missing=0; \
+	for tool in shellcheck hadolint govulncheck actionlint; do \
+		if command -v "$$tool" >/dev/null 2>&1; then \
+			echo "[OK] $$tool"; \
+		else \
+			echo "[MISSING] $$tool (used in GitHub Actions CI)"; \
+			missing=1; \
+		fi; \
+	done; \
+	exit $$missing
 
 # Clean transient build artifacts
 clean:
