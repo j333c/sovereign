@@ -72,6 +72,15 @@ type ModelManagerConfig struct {
 	DiskFree   DiskFreeFunc
 }
 
+const (
+	defaultDownloadProbeTimeout          = 30 * time.Second
+	defaultDownloadResponseHeaderTimeout = 60 * time.Second
+	defaultDownloadStallTimeout          = 2 * time.Minute
+	defaultDownloadRetryBackoff          = 2 * time.Second
+	defaultDownloadMaxConsecutiveRetries = 5
+	defaultDownloadMaxTotalRetries       = 20
+)
+
 // ModelManager handles GGUF model scanning, atomic resumable downloads, model switching,
 // parameter tuning, and scrubbed inference logs.
 type ModelManager struct {
@@ -86,6 +95,12 @@ type ModelManager struct {
 	downloads   map[string]*downloadJob
 	logRecorder *InferenceLogRecorder
 
+	probeTimeout time.Duration
+	stallTimeout time.Duration
+	retryBackoff time.Duration
+	maxRetries   int
+	maxTotalRet  int
+
 	// In-memory parameter cache if store is nil
 	memSettings map[string]string
 }
@@ -96,7 +111,15 @@ func NewModelManager(cfg ModelManagerConfig) *ModelManager {
 		cfg.Logger = slog.Default()
 	}
 	if cfg.HTTPClient == nil {
-		cfg.HTTPClient = netutil.NewSafeHTTPClient(30*time.Minute, false)
+		// Use Timeout: 0 so large multi-GB model downloads are not aborted by an
+		// absolute wall-clock Client.Timeout while actively streaming bytes.
+		// Connection/header hangs are bounded by transport timeouts and the
+		// download worker's inactivity (stall) watchdog.
+		client := netutil.NewSafeHTTPClient(0, false)
+		if tr, ok := client.Transport.(*http.Transport); ok {
+			tr.ResponseHeaderTimeout = defaultDownloadResponseHeaderTimeout
+		}
+		cfg.HTTPClient = client
 	}
 	if cfg.DiskFree == nil {
 		cfg.DiskFree = defaultDiskFree
@@ -106,16 +129,21 @@ func NewModelManager(cfg ModelManagerConfig) *ModelManager {
 	}
 
 	return &ModelManager{
-		modelsDir:   cfg.ModelsDir,
-		store:       cfg.Store,
-		reloader:    cfg.Reloader,
-		arbitrator:  cfg.Arbitrator,
-		logger:      cfg.Logger,
-		httpClient:  cfg.HTTPClient,
-		diskFree:    cfg.DiskFree,
-		downloads:   make(map[string]*downloadJob),
-		logRecorder: NewInferenceLogRecorder(200),
-		memSettings: make(map[string]string),
+		modelsDir:    cfg.ModelsDir,
+		store:        cfg.Store,
+		reloader:     cfg.Reloader,
+		arbitrator:   cfg.Arbitrator,
+		logger:       cfg.Logger,
+		httpClient:   cfg.HTTPClient,
+		diskFree:     cfg.DiskFree,
+		downloads:    make(map[string]*downloadJob),
+		logRecorder:  NewInferenceLogRecorder(200),
+		probeTimeout: defaultDownloadProbeTimeout,
+		stallTimeout: defaultDownloadStallTimeout,
+		retryBackoff: defaultDownloadRetryBackoff,
+		maxRetries:   defaultDownloadMaxConsecutiveRetries,
+		maxTotalRet:  defaultDownloadMaxTotalRetries,
+		memSettings:  make(map[string]string),
 	}
 }
 

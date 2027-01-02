@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -636,5 +638,339 @@ func TestModelManager_ScrubbedInferenceLogs(t *testing.T) {
 
 	if !foundScrubbed {
 		t.Errorf("expected scrubbed prompt indicator in logs")
+	}
+}
+
+func TestModelManager_DefaultHTTPClientHasNoTotalTimeout(t *testing.T) {
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir: t.TempDir(),
+	})
+
+	if mgr.httpClient.Timeout != 0 {
+		t.Fatalf("expected default model download HTTP client Timeout to be 0 (no wall-clock body cap), got %s", mgr.httpClient.Timeout)
+	}
+	tr, ok := mgr.httpClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("expected *http.Transport, got %T", mgr.httpClient.Transport)
+	}
+	if tr.Proxy != nil {
+		t.Fatalf("expected transport.Proxy to remain nil for SSRF protection")
+	}
+	if tr.ResponseHeaderTimeout <= 0 {
+		t.Fatalf("expected ResponseHeaderTimeout > 0 to bound hung header waits, got %s", tr.ResponseHeaderTimeout)
+	}
+}
+
+func TestModelManager_DownloadStreamsPastStallWindow(t *testing.T) {
+	tmpDir := t.TempDir()
+	// Build payload split across 8 chunks sent every 45ms (~360ms total > 150ms stallTimeout)
+	payload := append(createValidGGUFBytes(3, 50, 10), bytes.Repeat([]byte("chunkdata"), 16)...)
+	totalLen := len(payload)
+	chunkSize := (totalLen + 7) / 8
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(totalLen))
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		flusher, ok := w.(http.Flusher)
+		w.Header().Set("Content-Length", strconv.Itoa(totalLen))
+		w.WriteHeader(http.StatusOK)
+		for offset := 0; offset < totalLen; offset += chunkSize {
+			end := offset + chunkSize
+			if end > totalLen {
+				end = totalLen
+			}
+			_, _ = w.Write(payload[offset:end])
+			if ok {
+				flusher.Flush()
+			}
+			if end < totalLen {
+				time.Sleep(45 * time.Millisecond)
+			}
+		}
+	}))
+	defer ts.Close()
+
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir:  tmpDir,
+		HTTPClient: ts.Client(),
+		DiskFree: func(path string) (int64, error) {
+			return 50 * 1024 * 1024 * 1024, nil
+		},
+	})
+	mgr.stallTimeout = 150 * time.Millisecond
+
+	progress, err := mgr.StartDownload(context.Background(), AIModelDownloadRequest{
+		URL:      ts.URL + "/large-model.gguf?download=true",
+		Filename: "large-model.gguf",
+	})
+	if err != nil {
+		t.Fatalf("StartDownload failed: %v", err)
+	}
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for slow active download to finish")
+		case <-time.After(20 * time.Millisecond):
+			for _, d := range mgr.ListDownloads() {
+				if d.ID != progress.ID {
+					continue
+				}
+				if d.Status == "failed" {
+					t.Fatalf("active streaming download should not have stalled/failed: %s", d.Error)
+				}
+				if d.Status == "completed" {
+					got, rErr := os.ReadFile(filepath.Join(tmpDir, "large-model.gguf"))
+					if rErr != nil {
+						t.Fatalf("failed reading downloaded model: %v", rErr)
+					}
+					if !bytes.Equal(got, payload) {
+						t.Fatalf("downloaded payload mismatch: got %d bytes, want %d bytes", len(got), len(payload))
+					}
+					return
+				}
+			}
+		}
+	}
+}
+
+func TestModelManager_DownloadAutoResumesAfterMidStreamDrop(t *testing.T) {
+	tmpDir := t.TempDir()
+	payload := append(createValidGGUFBytes(3, 50, 10), bytes.Repeat([]byte("resumedata"), 32)...)
+	totalLen := len(payload)
+	splitAt := totalLen / 2
+
+	var getAttempts atomic.Int32
+	var sawRangeResume atomic.Bool
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(totalLen))
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		attempt := getAttempts.Add(1)
+		if attempt == 1 {
+			// Send Content-Length for the full body, write only the first half, then hijack and close.
+			w.Header().Set("Content-Length", strconv.Itoa(totalLen))
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write(payload[:splitAt])
+			if flusher, ok := w.(http.Flusher); ok {
+				flusher.Flush()
+			}
+			if hj, ok := w.(http.Hijacker); ok {
+				if conn, _, err := hj.Hijack(); err == nil {
+					_ = conn.Close()
+					return
+				}
+			}
+			return
+		}
+
+		rangeHdr := r.Header.Get("Range")
+		if rangeHdr != "" {
+			var start int64
+			_, _ = fmt.Sscanf(rangeHdr, "bytes=%d-", &start)
+			if start == int64(splitAt) {
+				sawRangeResume.Store(true)
+			}
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, totalLen-1, totalLen))
+			w.Header().Set("Content-Length", strconv.Itoa(totalLen-int(start)))
+			w.WriteHeader(http.StatusPartialContent)
+			_, _ = w.Write(payload[start:])
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(totalLen))
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(payload)
+	}))
+	defer ts.Close()
+
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir:  tmpDir,
+		HTTPClient: ts.Client(),
+		DiskFree: func(path string) (int64, error) {
+			return 50 * 1024 * 1024 * 1024, nil
+		},
+	})
+	mgr.retryBackoff = 10 * time.Millisecond
+
+	progress, err := mgr.StartDownload(context.Background(), AIModelDownloadRequest{
+		URL:      ts.URL + "/resumed.gguf",
+		Filename: "resumed.gguf",
+	})
+	if err != nil {
+		t.Fatalf("StartDownload failed: %v", err)
+	}
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for auto-resumed download to complete")
+		case <-time.After(20 * time.Millisecond):
+			for _, d := range mgr.ListDownloads() {
+				if d.ID != progress.ID {
+					continue
+				}
+				if d.Status == "failed" {
+					t.Fatalf("expected auto-resume to recover, got failure: %s", d.Error)
+				}
+				if d.Status == "completed" {
+					if !sawRangeResume.Load() {
+						t.Errorf("expected retry to resume with Range: bytes=%d-", splitAt)
+					}
+					got, rErr := os.ReadFile(filepath.Join(tmpDir, "resumed.gguf"))
+					if rErr != nil {
+						t.Fatalf("failed reading resumed model: %v", rErr)
+					}
+					if !bytes.Equal(got, payload) {
+						t.Fatalf("resumed payload mismatch: got %d bytes, want %d bytes", len(got), len(payload))
+					}
+					return
+				}
+			}
+		}
+	}
+}
+
+func TestModelManager_DownloadStallTimeoutAndRetryExhaustion(t *testing.T) {
+	tmpDir := t.TempDir()
+	var attempts atomic.Int32
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", "1024")
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		attempts.Add(1)
+		w.Header().Set("Content-Length", "1024")
+		w.WriteHeader(http.StatusOK)
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		// Block until client cancels via stall watchdog.
+		<-r.Context().Done()
+	}))
+	defer ts.Close()
+
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir:  tmpDir,
+		HTTPClient: ts.Client(),
+		DiskFree: func(path string) (int64, error) {
+			return 50 * 1024 * 1024 * 1024, nil
+		},
+	})
+	mgr.stallTimeout = 80 * time.Millisecond
+	mgr.retryBackoff = 10 * time.Millisecond
+	mgr.maxRetries = 1
+	mgr.maxTotalRet = 2
+
+	progress, err := mgr.StartDownload(context.Background(), AIModelDownloadRequest{
+		URL:      ts.URL + "/stalled.gguf",
+		Filename: "stalled.gguf",
+	})
+	if err != nil {
+		t.Fatalf("StartDownload failed: %v", err)
+	}
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for stalled download to fail")
+		case <-time.After(20 * time.Millisecond):
+			for _, d := range mgr.ListDownloads() {
+				if d.ID != progress.ID {
+					continue
+				}
+				if d.Status == "completed" {
+					t.Fatalf("stalled download must not complete")
+				}
+				if d.Status == "failed" {
+					if !strings.Contains(strings.ToLower(d.Error), "stalled") {
+						t.Errorf("expected stall error message, got: %s", d.Error)
+					}
+					if attempts.Load() != 2 {
+						t.Errorf("expected 1 initial attempt + 1 retry (2 total), got %d", attempts.Load())
+					}
+					return
+				}
+			}
+		}
+	}
+}
+
+func TestModelManager_DownloadNoRetryLoopWhenServerIgnoresRange(t *testing.T) {
+	tmpDir := t.TempDir()
+	payload := createValidGGUFBytes(3, 50, 10)
+	tempPath := filepath.Join(tmpDir, "norange.gguf.downloading")
+	if err := os.WriteFile(tempPath, payload[:10], 0644); err != nil {
+		t.Fatalf("failed creating partial temp file: %v", err)
+	}
+
+	var getAttempts atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		getAttempts.Add(1)
+		// Ignore Range header, return 200 OK, and truncate body mid-stream.
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.Copy(w, bytes.NewReader(payload[:12]))
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		if hj, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hj.Hijack(); err == nil {
+				_ = conn.Close()
+			}
+		}
+	}))
+	defer ts.Close()
+
+	mgr := NewModelManager(ModelManagerConfig{
+		ModelsDir:  tmpDir,
+		HTTPClient: ts.Client(),
+		DiskFree: func(path string) (int64, error) {
+			return 50 * 1024 * 1024 * 1024, nil
+		},
+	})
+	mgr.retryBackoff = 10 * time.Millisecond
+
+	progress, err := mgr.StartDownload(context.Background(), AIModelDownloadRequest{
+		URL:      ts.URL + "/norange.gguf",
+		Filename: "norange.gguf",
+	})
+	if err != nil {
+		t.Fatalf("StartDownload failed: %v", err)
+	}
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for non-range failure")
+		case <-time.After(20 * time.Millisecond):
+			for _, d := range mgr.ListDownloads() {
+				if d.ID != progress.ID {
+					continue
+				}
+				if d.Status == "failed" {
+					if getAttempts.Load() != 1 {
+						t.Errorf("expected no retry when server ignores Range (1 attempt), got %d", getAttempts.Load())
+					}
+					return
+				}
+			}
+		}
 	}
 }

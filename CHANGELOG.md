@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [v1.0.0-rc.25] - 2027-01-02
+
+Fixes premature timeouts on large multi-GB GGUF model downloads by removing the 30-minute absolute `http.Client.Timeout` wall-clock cap, adding a 2-minute inactivity stall watchdog, and automatically resuming interrupted downloads via HTTP `Range`.
+
+### Fixed
+- **Large model download timeout (`internal/ai/models.go`, `internal/ai/model_downloader.go`):** Switched the default `ModelManager` HTTP client to `Timeout: 0` with `ResponseHeaderTimeout: 60s` and a `30s` pre-flight probe timeout while keeping dial-time SSRF protection (`netutil.NewSafeHTTPClient` with `Proxy = nil`).
+- **Stall detection & auto-resume (`internal/ai/model_downloader.go`):** Added a 2-minute inactivity watchdog timer that resets as bytes stream in, plus bounded automatic retries (`5` consecutive / `20` total, exponential backoff `2s` → `15s`) resuming from `<filename>.downloading` via HTTP `Range` when servers support partial content.
+
+### Changed
+- Aligned appliance version metadata to `v1.0.0-rc.25` (`sovereign-ripper` remains pinned at `1.0.0-rc.20`).
+
+---
+
 ## [v1.0.0-rc.24] - 2027-01-02
 
 Prevents stacked kernel `D`-state `du` processes during DVD rips over slow/stalled CIFS shares and adds `init: true` (`tini`) PID 1 signal forwarding/reaping to `sovereign-daemon` and `sovereign-ripper`.

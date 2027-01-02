@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"sovereign/internal/netutil"
@@ -139,9 +140,39 @@ func (m *ModelManager) getHTTPClient() *http.Client {
 	return m.httpClient
 }
 
+func (m *ModelManager) getDownloadTimeouts() (probeTimeout, stallTimeout, retryBackoff time.Duration, maxRetries, maxTotalRetries int) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	probeTimeout = m.probeTimeout
+	if probeTimeout <= 0 {
+		probeTimeout = defaultDownloadProbeTimeout
+	}
+	stallTimeout = m.stallTimeout
+	if stallTimeout <= 0 {
+		stallTimeout = defaultDownloadStallTimeout
+	}
+	retryBackoff = m.retryBackoff
+	if retryBackoff <= 0 {
+		retryBackoff = defaultDownloadRetryBackoff
+	}
+	maxRetries = m.maxRetries
+	if maxRetries < 0 {
+		maxRetries = defaultDownloadMaxConsecutiveRetries
+	}
+	maxTotalRetries = m.maxTotalRet
+	if maxTotalRetries < 0 {
+		maxTotalRetries = defaultDownloadMaxTotalRetries
+	}
+	return probeTimeout, stallTimeout, retryBackoff, maxRetries, maxTotalRetries
+}
+
 func (m *ModelManager) probeContentLength(ctx context.Context, rawURL string) (int64, error) {
+	probeTimeout, _, _, _, _ := m.getDownloadTimeouts()
+	probeCtx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+
 	httpClient := m.getHTTPClient()
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, rawURL, nil)
+	req, err := http.NewRequestWithContext(probeCtx, http.MethodHead, rawURL, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -156,7 +187,7 @@ func (m *ModelManager) probeContentLength(ctx context.Context, rawURL string) (i
 	}
 
 	// Fallback to range probe
-	rangeReq, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	rangeReq, err := http.NewRequestWithContext(probeCtx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, err
 	}
@@ -194,167 +225,85 @@ func (m *ModelManager) runDownloadWorker(ctx context.Context, job *downloadJob) 
 	tempFile := filepath.Join(m.modelsDir, filename+".downloading")
 	finalFile := filepath.Join(m.modelsDir, filename)
 
-	var startOffset int64 = 0
-	if fi, err := os.Stat(tempFile); err == nil {
-		startOffset = fi.Size()
-	}
+	_, stallTimeout, retryBackoff, maxRetries, maxTotalRetries := m.getDownloadTimeouts()
+	const maxBackoff = 15 * time.Second
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		job.mu.Lock()
-		job.progress.Status = "failed"
-		job.progress.Error = err.Error()
-		job.mu.Unlock()
-		return
-	}
-
-	if startOffset > 0 {
-		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", startOffset))
-	}
-
-	resp, err := m.getHTTPClient().Do(req)
-	if err != nil {
-		job.mu.Lock()
-		if errors.Is(ctx.Err(), context.Canceled) {
-			job.progress.Status = "cancelled"
-		} else {
-			job.progress.Status = "failed"
-			job.progress.Error = err.Error()
-		}
-		job.mu.Unlock()
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
-		job.mu.Lock()
-		job.progress.Status = "failed"
-		job.progress.Error = fmt.Sprintf("unexpected HTTP response status: %s", resp.Status)
-		job.mu.Unlock()
-		return
-	}
-
-	var totalBytes int64
-	var file *os.File
-
-	if resp.StatusCode == http.StatusPartialContent {
-		// Append to existing temp file
-		file, err = os.OpenFile(tempFile, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
-		if err != nil {
-			job.mu.Lock()
-			job.progress.Status = "failed"
-			job.progress.Error = err.Error()
-			job.mu.Unlock()
-			return
-		}
-		// Content-Range: bytes 500-999/1000
-		cr := resp.Header.Get("Content-Range")
-		if parts := strings.Split(cr, "/"); len(parts) == 2 {
-			if total, pErr := strconv.ParseInt(parts[1], 10, 64); pErr == nil {
-				totalBytes = total
-			}
-		}
-		if totalBytes <= 0 && resp.ContentLength > 0 {
-			totalBytes = startOffset + resp.ContentLength
-		}
-	} else {
-		// 200 OK: restart from beginning
-		startOffset = 0
-		file, err = os.OpenFile(tempFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
-		if err != nil {
-			job.mu.Lock()
-			job.progress.Status = "failed"
-			job.progress.Error = err.Error()
-			job.mu.Unlock()
-			return
-		}
-		totalBytes = resp.ContentLength
-	}
-	defer file.Close()
-
-	job.mu.Lock()
-	job.progress.BytesDownloaded = startOffset
-	if totalBytes > 0 {
-		job.progress.TotalBytes = totalBytes
-		job.progress.Percent = math.Round((float64(startOffset)/float64(totalBytes))*1000) / 10
-	}
-	job.mu.Unlock()
-
-	buf := make([]byte, 64*1024) // 64 KB buffer
-	lastTime := time.Now()
-	var bytesSinceLastSample int64 = 0
+	var finalOffset int64
+	var finalTotal int64
+	consecutiveFailures := 0
+	totalRetries := 0
 
 	for {
-		select {
-		case <-ctx.Done():
+		offset, total, madeProgress, retryable, dlErr := m.runDownloadAttempt(ctx, job, rawURL, tempFile, stallTimeout)
+		if dlErr == nil {
+			finalOffset = offset
+			finalTotal = total
+			break
+		}
+
+		if errors.Is(ctx.Err(), context.Canceled) {
 			job.mu.Lock()
 			job.progress.Status = "cancelled"
 			job.mu.Unlock()
 			return
-		default:
 		}
 
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, wErr := file.Write(buf[:n]); wErr != nil {
-				_ = file.Close()
-				_ = os.Remove(tempFile)
-				job.mu.Lock()
-				job.progress.Status = "failed"
-				job.progress.Error = wErr.Error()
-				job.mu.Unlock()
-				return
-			}
-			startOffset += int64(n)
-			bytesSinceLastSample += int64(n)
-
-			now := time.Now()
-			elapsed := now.Sub(lastTime)
-			if elapsed >= 500*time.Millisecond {
-				speed := int64(float64(bytesSinceLastSample) / elapsed.Seconds())
-				var eta int64 = 0
-				if speed > 0 && totalBytes > startOffset {
-					eta = (totalBytes - startOffset) / speed
-				}
-
-				job.mu.Lock()
-				job.progress.BytesDownloaded = startOffset
-				if totalBytes > 0 {
-					job.progress.Percent = math.Round((float64(startOffset)/float64(totalBytes))*1000) / 10
-				}
-				job.progress.SpeedBytesPerSec = speed
-				job.progress.ETASeconds = eta
-				job.mu.Unlock()
-
-				bytesSinceLastSample = 0
-				lastTime = now
-			}
+		if madeProgress {
+			consecutiveFailures = 0
+		} else {
+			consecutiveFailures++
 		}
 
-		if readErr != nil {
-			if errors.Is(readErr, io.EOF) {
-				break
-			}
+		if !retryable || consecutiveFailures > maxRetries || totalRetries >= maxTotalRetries {
 			job.mu.Lock()
-			if errors.Is(ctx.Err(), context.Canceled) {
-				job.progress.Status = "cancelled"
-			} else {
-				job.progress.Status = "failed"
-				job.progress.Error = readErr.Error()
-			}
+			job.progress.Status = "failed"
+			job.progress.Error = dlErr.Error()
+			job.progress.SpeedBytesPerSec = 0
+			job.progress.ETASeconds = 0
 			job.mu.Unlock()
 			return
 		}
-	}
 
-	_ = file.Sync()
-	_ = file.Close()
+		totalRetries++
+		backoff := retryBackoff
+		for i := 1; i < consecutiveFailures; i++ {
+			backoff *= 2
+			if backoff >= maxBackoff {
+				backoff = maxBackoff
+				break
+			}
+		}
+
+		m.logger.Warn("model download interrupted; retrying from saved offset",
+			"filename", filename,
+			"offset", offset,
+			"attempt", totalRetries,
+			"backoff", backoff,
+			"error", dlErr,
+		)
+
+		job.mu.Lock()
+		job.progress.SpeedBytesPerSec = 0
+		job.progress.ETASeconds = 0
+		job.mu.Unlock()
+
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			job.mu.Lock()
+			job.progress.Status = "cancelled"
+			job.mu.Unlock()
+			return
+		case <-timer.C:
+		}
+	}
 
 	// 2. Verification phase
 	job.mu.Lock()
 	job.progress.Status = "verifying"
-	job.progress.BytesDownloaded = startOffset
-	if totalBytes > 0 {
+	job.progress.BytesDownloaded = finalOffset
+	if finalTotal > 0 {
 		job.progress.Percent = 100.0
 	}
 	job.progress.SpeedBytesPerSec = 0
@@ -425,6 +374,176 @@ func (m *ModelManager) runDownloadWorker(ctx context.Context, job *downloadJob) 
 		"ai-engine",
 		fmt.Sprintf("Downloaded and verified model %s (GGUF v%d, %d tensors)", filename, header.Version, header.TensorCount),
 	)
+}
+
+// runDownloadAttempt executes a single HTTP GET (with Range resume when tempFile exists),
+// guarded by an inactivity (stall) timer rather than a total request wall-clock timeout.
+func (m *ModelManager) runDownloadAttempt(
+	ctx context.Context,
+	job *downloadJob,
+	rawURL string,
+	tempFile string,
+	stallTimeout time.Duration,
+) (offset int64, totalBytes int64, madeProgress bool, retryable bool, err error) {
+	var requestedOffset int64
+	if fi, statErr := os.Stat(tempFile); statErr == nil {
+		requestedOffset = fi.Size()
+		offset = requestedOffset
+	}
+
+	reqCtx, reqCancel := context.WithCancel(ctx)
+	defer reqCancel()
+
+	var stalled atomic.Bool
+	stallTimer := time.AfterFunc(stallTimeout, func() {
+		stalled.Store(true)
+		reqCancel()
+	})
+	defer stallTimer.Stop()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return offset, 0, false, false, err
+	}
+
+	if requestedOffset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", requestedOffset))
+	}
+
+	resp, err := m.getHTTPClient().Do(req)
+	if err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return offset, 0, false, false, ctx.Err()
+		}
+		if errors.Is(err, netutil.ErrSSRFBlocked) {
+			return offset, 0, false, false, err
+		}
+		if stalled.Load() {
+			return offset, 0, false, true, fmt.Errorf("download stalled: no data received for %s", stallTimeout)
+		}
+		return offset, 0, false, true, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusPartialContent {
+		return offset, 0, false, false, fmt.Errorf("unexpected HTTP response status: %s", resp.Status)
+	}
+
+	var file *os.File
+	canResumeRetry := true
+	if resp.StatusCode == http.StatusPartialContent {
+		// Append to existing temp file
+		file, err = os.OpenFile(tempFile, os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0644)
+		if err != nil {
+			return offset, 0, false, false, err
+		}
+		// Content-Range: bytes 500-999/1000
+		cr := resp.Header.Get("Content-Range")
+		if parts := strings.Split(cr, "/"); len(parts) == 2 {
+			if total, pErr := strconv.ParseInt(parts[1], 10, 64); pErr == nil {
+				totalBytes = total
+			}
+		}
+		if totalBytes <= 0 && resp.ContentLength > 0 {
+			totalBytes = offset + resp.ContentLength
+		}
+	} else {
+		// 200 OK: restart from beginning
+		if requestedOffset > 0 {
+			// Server ignored Range header; avoid restarting from byte 0 in a retry loop.
+			canResumeRetry = false
+		}
+		offset = 0
+		file, err = os.OpenFile(tempFile, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0644)
+		if err != nil {
+			return offset, 0, false, false, err
+		}
+		totalBytes = resp.ContentLength
+	}
+	defer file.Close()
+
+	job.mu.Lock()
+	job.progress.BytesDownloaded = offset
+	if totalBytes > 0 {
+		job.progress.TotalBytes = totalBytes
+		job.progress.Percent = math.Round((float64(offset)/float64(totalBytes))*1000) / 10
+	}
+	job.mu.Unlock()
+
+	resetInterval := stallTimeout / 4
+	if resetInterval > time.Second {
+		resetInterval = time.Second
+	}
+	lastTimerReset := time.Now()
+	stallTimer.Reset(stallTimeout)
+
+	buf := make([]byte, 64*1024) // 64 KB buffer
+	lastTime := time.Now()
+	var bytesSinceLastSample int64
+
+	for {
+		select {
+		case <-ctx.Done():
+			return offset, totalBytes, madeProgress, false, ctx.Err()
+		default:
+		}
+
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, wErr := file.Write(buf[:n]); wErr != nil {
+				_ = file.Close()
+				_ = os.Remove(tempFile)
+				return offset, totalBytes, madeProgress, false, wErr
+			}
+			offset += int64(n)
+			bytesSinceLastSample += int64(n)
+			madeProgress = true
+
+			now := time.Now()
+			if now.Sub(lastTimerReset) >= resetInterval {
+				stallTimer.Reset(stallTimeout)
+				lastTimerReset = now
+			}
+
+			elapsed := now.Sub(lastTime)
+			if elapsed >= 500*time.Millisecond {
+				speed := int64(float64(bytesSinceLastSample) / elapsed.Seconds())
+				var eta int64
+				if speed > 0 && totalBytes > offset {
+					eta = (totalBytes - offset) / speed
+				}
+
+				job.mu.Lock()
+				job.progress.BytesDownloaded = offset
+				if totalBytes > 0 {
+					job.progress.Percent = math.Round((float64(offset)/float64(totalBytes))*1000) / 10
+				}
+				job.progress.SpeedBytesPerSec = speed
+				job.progress.ETASeconds = eta
+				job.mu.Unlock()
+
+				bytesSinceLastSample = 0
+				lastTime = now
+			}
+		}
+
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+			if errors.Is(ctx.Err(), context.Canceled) {
+				return offset, totalBytes, madeProgress, false, ctx.Err()
+			}
+			if stalled.Load() {
+				return offset, totalBytes, madeProgress, canResumeRetry, fmt.Errorf("download stalled: no data received for %s", stallTimeout)
+			}
+			return offset, totalBytes, madeProgress, canResumeRetry, readErr
+		}
+	}
+
+	_ = file.Sync()
+	_ = file.Close()
+	return offset, totalBytes, madeProgress, false, nil
 }
 
 // ListDownloads returns all active and historical download jobs.
